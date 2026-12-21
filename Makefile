@@ -72,3 +72,17 @@ build/test-photo: tests/photoreal.cpp $(HEADERS) | build
 check-photo: build/test-photo build/studio
 	./build/test-photo
 	python3 tests/check_photo.py
+
+.PHONY: check-portrait benchmark-portrait
+build/portrait: examples/portrait/main.cpp examples/portrait/mira.hpp studio/scene.hpp studio/textures.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -Istudio -pthread $< -o $@
+
+build/test-portrait: tests/portrait.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+check-portrait: build/test-portrait build/portrait
+	./build/test-portrait
+	python3 examples/portrait/render.py --check
+
+benchmark-portrait: build/portrait
+	python3 examples/portrait/render.py --benchmark

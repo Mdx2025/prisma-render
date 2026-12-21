@@ -200,6 +200,10 @@ OBJ files matched byte for byte. [Tests and troubleshooting](docs/testing.md)
 | :---: | :---: | :---: |
 | ![Blue glazed trefoil rotating under fixed lights](docs/knot.webp) | ![Amber perfume inside a thick glass bottle](benchmarks/atelier/images/amber.png) | ![Three rings reflecting one another](benchmarks/atelier/images/alloy.png) |
 
+- **[Portrait](docs/portrait.md)** projects a synthetic reference onto a
+  parametric bust. Compare the [CPU render](docs/portrait/front.png) with
+  [untextured geometry and strands](docs/portrait/fibers.png), or run
+  `make check-portrait` to measure first-hit hair coverage.
 - **[Knot](docs/knot.md)** uses C++ alone. Run `make build/knot`, then
   `./build/knot 48 320 4 out/spin` for an OBJ and 48 frames (one turn in two seconds at 24 fps).
 - **[Atelier](benchmarks/atelier/README.md)** changes the glass, liquid and

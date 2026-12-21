@@ -14,4 +14,6 @@ Run from the repository root. On the MDX fleet, run commands through test-remote
 5. For Knot, run `make check-knot` (Python 3.9+) and follow `docs/knot.md` in a new output directory. Inspect the blue gradient, highlights and one full turn. The OBJ is unposed and contains no lights or material.
 6. For Atelier, run `make check-atelier` and `python3 benchmarks/atelier/report.py`. For fresh optical measurements follow `benchmarks/atelier/README.md`.
 7. For WebGPU changes, follow `docs/compute.md` and run `python3 tests/check_gpu.py`. A software run with `--allow-software` tests correctness, not GPU speed. For browser changes open the generated offline HTML and check scene selection, rendering, comparison modes and the no-adapter state.
-8. Report the commands and any skipped checks. These are offline files, not a deployment.
+8. For Studio run `make check-studio`. For optional booleans run `make check-csg` after the setup in `docs/studio.md`. For Studio WebGPU use `python3 tests/studio_gpu.py` or add `--allow-software` for validation only.
+9. Follow `benchmarks/espresso/README.md` to generate the offline Espresso viewer. Run `node tests/espresso-view.cjs build/espresso/Prisma-Espresso.html` with Playwright 1.56.1. Inspect both finishes and compare the tray, dial and lever in motion. Distinguish Three.js previews from CPU renders.
+10. Report the commands and any skipped checks. These are offline files, not a deployment.

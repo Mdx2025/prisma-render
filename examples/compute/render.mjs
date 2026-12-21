@@ -82,7 +82,7 @@ async function main() {
   device.lost.then(info => { if (info.reason !== 'destroyed') failure = Error(info.message); });
   try {
     const source = name => readFileSync(new URL(name + '.wgsl', import.meta.url), 'utf8');
-    const code = source('common') + source(knot ? 'knot' : 'atelier');
+    const code = source('common') + (knot ? source('knot') : source('transport') + source('atelier'));
     const prepare = await makeKernel(device, globals, subject, code);
     const setup = elapsed(start);
     const exported = performance.now();

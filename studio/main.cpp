@@ -1,0 +1,167 @@
+// Persistent geometry and rendering worker. The public entry point is ./prisma.
+#include "light.hpp"
+#include "../examples/compute/stream.hpp"
+#include <bit>
+#include <iomanip>
+#include <iostream>
+#include <chrono>
+using namespace workbench;
+using Clock = std::chrono::steady_clock;
+static_assert(sizeof(float) == 4 && std::endian::native == std::endian::little);
+
+static void send(const std::vector<char> &bytes) {
+  std::cout << "data " << bytes.size() << '\n';
+  std::cout.write(bytes.data(), bytes.size());
+}
+static void geometryBytes(const Mesh &m) {
+  std::vector<char> data;
+  auto put = [&](auto word) {
+    auto bytes = std::bit_cast<std::array<char, 4>>(word);
+    data.insert(data.end(), bytes.begin(), bytes.end());
+  };
+  auto vec = [&](V v) {
+    put(v.x);
+    put(v.y);
+    put(v.z);
+  };
+  data.reserve(32 + m.points.size() * 24 + m.faces.size() * 12);
+  put(uint32_t(m.points.size()));
+  put(uint32_t(m.faces.size()));
+  Box b;
+  for (auto &v : m.points)
+    b.add(v.p * .001f);
+  vec(b.lo);
+  vec(b.hi);
+  for (auto &v : m.points)
+    vec(v.p * .001f);
+  for (auto &v : m.points)
+    vec(v.n);
+  for (auto f : m.faces) {
+    put(uint32_t(f.a));
+    put(uint32_t(f.b));
+    put(uint32_t(f.c));
+  }
+  send(data);
+}
+static Vapor vaporSettings(Reader &r) {
+  Vapor config{r.vec() * .01f, r.number() * .01f, r.number(), r.number()};
+  if (config.height <= 0 || config.density < 0 || config.density > 10)
+    throw std::invalid_argument("invalid vapor parameters");
+  return config;
+}
+
+static void pixels(const Scene &scene, Reader &r, bool linear) {
+  int w = r.count(4096), spp = r.count(256), workers = r.count(128), depth = r.count(2);
+  V eye = r.vec(), target = r.vec(), bg = r.vec();
+  float fov = r.number(), light = r.number();
+  auto vapor = vaporSettings(r);
+  r.end();
+  Lens lens(eye * .01f, target * .01f, fov);
+  Lighting studio(scene, bg, light);
+  auto frame =
+      integrate(w, spp, workers ? workers : defaultWorkers(), [&](int x, int y, const Samples &s) {
+        return studio.shade(lens.ray((x + s.at(0)) / w, (y + s.at(1)) / w, s), s, depth, vapor);
+      });
+  if (linear) {
+    static_assert(sizeof(V) == 12);
+    const auto bytes = frame.linear.size() * sizeof(V);
+    std::cout << "data " << bytes << '\n';
+    std::cout.write(reinterpret_cast<const char *>(frame.linear.data()), bytes);
+    return;
+  }
+  std::vector<char> data;
+  data.reserve(w * w * 3);
+  for (auto v : frame.linear)
+    for (int k = 0; k < 3; k++)
+      data.push_back(char(printChannel(v[k])));
+  send(data);
+}
+
+static void gpu(const Scene &scene, Reader &r) {
+  V eye = r.vec() * .01f, target = r.vec() * .01f, bg = r.vec();
+  float fov = r.number(), angle = r.number();
+  auto vapor = vaporSettings(r);
+  r.end();
+  Lighting set(scene, bg, angle);
+  compute::Stream stream(scene.mesh, set.boxes, 1);
+  stream.put(eye, tanf(rad(fov) * .5f) * length(target - eye));
+  stream.put(bg, 0);
+  // Studio has one pose. Use the three frame vectors for the forward
+  // direction and world bounds, then a table indexed by instance ID.
+  stream.put(target - eye, 0);
+  stream.put(scene.mesh.bounds().lo, 0);
+  stream.put(scene.mesh.bounds().hi, 0);
+  stream.put(vapor.base, vapor.height);
+  stream.put({vapor.density, vapor.seconds, 0}, 0);
+  for (auto &o : scene.objects) {
+    auto m = scene.palette[o.ink];
+    stream.put(m.color, m.metal);
+    stream.put({m.rough, m.ior, m.grain}, m.coat);
+    stream.put(o.pos, m.anisotropy);
+    stream.put(o.axes.x, 0);
+    stream.put(o.axes.y, 0);
+    stream.put(o.axes.z, 0);
+  }
+  auto n = stream.words.size() * 4;
+  std::cout << "data " << n << '\n';
+  std::cout.write(reinterpret_cast<const char *>(stream.words.data()), n);
+}
+
+int main() {
+  std::ios::sync_with_stdio(false);
+  std::cout << std::setprecision(9);
+  Scene scene;
+  std::string line;
+  while (std::getline(std::cin, line)) {
+    try {
+      auto start = Clock::now();
+      Reader r(line);
+      auto command = r.read<std::string>();
+      if (command == "update") {
+        auto mode = scene.update(r);
+        double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        auto b = scene.mesh.bounds();
+        std::cout << "ok " << mode << " " << ms << " " << scene.mesh.faces.size() << " "
+                  << scene.cache.size();
+        for (V v : {b.lo, b.hi})
+          for (int j = 0; j < 3; j++)
+            std::cout << " " << v[j] * 100;
+        std::cout << '\n';
+      } else if (command == "primitive") {
+        auto local = makeShape(r);
+        r.end();
+        geometryBytes(local);
+      } else if (scene.objects.empty())
+        throw std::invalid_argument("no scene");
+      else if (command == "gpu")
+        gpu(scene, r);
+      else if (command == "pixels" || command == "linear")
+        pixels(scene, r, command == "linear");
+      else if (command == "bounds") {
+        r.end();
+        std::cout << "ok";
+        size_t offset = 0;
+        for (auto &instance : scene.objects) {
+          Box bounds;
+          for (size_t j = 0; j < instance.shape->points.size(); ++j)
+            bounds.add(scene.mesh.points[offset++].p);
+          for (V v : {bounds.lo, bounds.hi})
+            for (int j = 0; j < 3; ++j)
+              std::cout << " " << v[j] * 100;
+        }
+        std::cout << '\n';
+      } else if (command == "mesh") {
+        int i = r.count(int(scene.objects.size()) - 1);
+        r.end();
+        geometryBytes(*scene.objects[i].shape);
+      } else
+        throw std::invalid_argument("unknown command");
+    } catch (const std::exception &e) {
+      std::cout << "error " << e.what() << '\n';
+    }
+    std::cout.flush();
+    if (!std::cout)
+      return 1;
+  }
+  return std::cin.eof() ? 0 : 1;
+}

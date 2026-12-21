@@ -126,10 +126,11 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   for (var s=params.start; s<params.end; s++) {
     total += min(shade(vec2f(id.xy),hash32(index),s),vec3f(10));
   }
-  if (params.end==params.spp) {
-    let c = total/f32(params.spp);
+  // A zero target requests a progressive checkpoint. Preserve linear sums
+  // for the next dispatch, and show the mean of samples taken so far.
+  if (params.end!=params.spp) { sums[index]=vec4f(total,0); }
+  if (params.end==params.spp || params.spp==0u) {
+    let c = total/f32(params.end);
     outputPixels[index] = channel(c.x) | (channel(c.y)<<8u) | (channel(c.z)<<16u);
-  } else {
-    sums[index]=vec4f(total,0);
   }
 }

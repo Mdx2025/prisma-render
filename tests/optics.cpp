@@ -19,6 +19,20 @@ static void slab() {
     mesh.face(a, a + (side < 0 ? 2 : 1), a + (side < 0 ? 1 : 2), Crystal);
   }
   mesh.build();
+  Surface lacquer;
+  lacquer.coat = 1;
+  lacquer.f0 = V(0);
+  lacquer.anisotropy = 1;
+  lacquer.tangent = {1, 0, 0};
+  lacquer.roughness = .4f;
+  auto finish = [&](Vertex, Kind, bool) { return lacquer; };
+  auto white = [](Ray, float) { return V(1); };
+  auto black = [](Vertex, V) { return V(); };
+  // Normal incidence: a dark base plus a single 4% dielectric highlight.
+  V coated = transport(mesh, {{0, 0, 3}, {0, 0, -1}}, finish, white, black, 4, 0);
+  assert(near(coated, V(.04f)));
+  assert(lacquer.width({1, 0, 0}, {0, 0, 1}) < lacquer.roughness);
+  assert(lacquer.width({0, 1, 0}, {0, 0, 1}) > lacquer.roughness);
   auto glass = [](Vertex, Kind, bool) { return Surface::boundary({1.5f, {0, .5f, 1}}); };
   auto room = [](Ray r, float) { return V(r.d.z < 0 ? 1 : 0); };
   auto dark = [](Vertex, V) { return V(); };

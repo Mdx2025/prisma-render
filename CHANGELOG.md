@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add Prisma Studio: C++ procedural solids, named JSON parts and transforms, transactional live edits, bounds inspection and warm preview timings. Optional Manifold booleans are isolated from the core.
+- Export animated GLB with recoverable Studio source, grouped OBJ, PNG and linear float OpenEXR. Add nine material presets, directional highlights and a thin clearcoat.
+- Add Lab 03 Espresso with two finishes, verified through-bores, a mechanical sequence, an offline 3D viewer, CPU measurements and progressive WebGPU checks.
+
 - Pack sibling BVH bounds for SSE2/NEON or scalar traversal, reuse reflection hits, refit animated geometry and buffer OBJ/PPM output. CPU examples select workers automatically; explicit overrides remain available.
 - Add optional WebGPU rendering for Knot and Atelier, a self-contained browser demo, a hardware benchmark and paired CPU timings with output checksums.
 - Add a perspective lens, RGB absorption, dielectric interfaces, bounded reflections and optional adaptive sampling. The original orthographic API is unchanged.

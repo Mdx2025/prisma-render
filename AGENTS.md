@@ -12,6 +12,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 
 - For interactive review links, use `make preview` after installing example dependencies. Serve only `build/preview/`. Reuse `viewer/camera.mjs` for smooth interaction; do not replace the viewer with stills.
 - Run `make check` for the core. Use the README for Berry POP dependencies and `make demo`.
+- Studio: `make check-studio` checks the worker and the JSON CLI. See `docs/studio.md` for optional CSG, `docs/compute.md` for Studio WebGPU and `benchmarks/espresso/README.md` for the offline proof. Use fresh output paths.
 - Knot: `make check-knot` for CPU. Optional WebGPU for Knot and Atelier in `examples/compute/`: follow `docs/compute.md` to build the exporter and run `python3 tests/check_gpu.py`. Do not report software adapter timings as hardware speed.
 - For optics and CLI edits, run `make check-atelier`. Use `python3 benchmarks/atelier/report.py` to read the archive, not to time a new render.
 - On the MDX fleet host, builds, typechecks, lint and tests run through `test-remote run <slug> -- <command>`, never as bare commands.
@@ -25,6 +26,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 
 ## Structure
 
+- `studio/`: C++ worker, Python CLI and preset data. `benchmarks/espresso/`: example, two renders, timings, sequence and viewer sources. Keep generated GLB, binaries and HTML out of git.
 - `examples/berry-pop/`: geometry exporter, scene and PNG writer.
 - `benchmarks/speed/`: matched CPU comparisons against the previous revision.
 - `benchmarks/atelier/`: C++ product scenes, paired CPU measurements and motion controls built against the public headers.

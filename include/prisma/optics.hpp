@@ -65,6 +65,16 @@ struct Surface {
   float roughness = 0;
   bool clear = false;
   Medium inside{}, outside{};
+  // Optional clear surface layer and directional reflection width.
+  // Supply a unit tangent perpendicular to the shading normal.
+  float coat = 0, anisotropy = 0;
+  V tangent{};
+  float width(V view, V normal) const {
+    if (!anisotropy)
+      return roughness;
+    float along = dot(tangent, view), across = dot(cross(normal, tangent), view);
+    return sat(roughness * (1 + .85f * anisotropy * (sq(across) - sq(along))));
+  }
   static Surface boundary(Medium inner, Medium outer = {}) {
     Surface m;
     m.clear = true;
@@ -107,14 +117,23 @@ V transportFromHit(const Mesh &mesh, Ray ray, Hit first, Material &&material,
       Ray bounce{v.p + g * (3 * eps), mirror};
       if (!m.clear) {
         weight = weight * medium.transmit(h.t);
-        V f = mix(m.f0, V(1), p5(1 - sat(-dot(r.d, n))));
-        V reflected = environment(bounce, m.roughness);
+        float edge = p5(1 - sat(-dot(r.d, n)));
+        if (m.coat > 0) {
+          // Thin dielectric overcoat: reflect a share of the incident
+          // energy into the studio, then shade the base with the rest.
+          float layer = m.coat * (.04f + .96f * edge);
+          sum += weight * layer * environment(bounce, .08f);
+          weight *= 1 - layer;
+        }
+        V f = mix(m.f0, V(1), edge);
+        float width = m.width(r.d, n);
+        V reflected = environment(bounce, width);
         // A sharp secondary view of nearby objects, faded for broad finishes.
-        if (splits && left && m.roughness < .5f) {
+        if (splits && left && width < .5f) {
           Hit next = mesh.trace(bounce);
           if (next.id >= 0)
             reflected = mix(reflected, self(self, bounce, left, splits - 1, V(1), medium, next),
-                            1 - ease(.02f, .5f, m.roughness));
+                            1 - ease(.02f, .5f, width));
         }
         return sum + weight * ((V(1) - f) * m.albedo * direct(v, n) + f * reflected);
       }

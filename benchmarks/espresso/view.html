@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Espresso · Prisma Studio</title>
+<style>
+:root {
+  --ink:#15181f; --grey:#515965; --line:#d9dce2; --paper:#f9fafb; --blue:#1653d7;
+  --unit:8px; --gap:calc(2 * var(--unit)); --margin:calc(2 * var(--gap));
+  --control:48px; --radius:8px; --caption:.875rem; --text:1rem;
+  --brand:1.5rem; --display:3.5rem; --label:.75rem; --title:2.5rem;
+  --stroke:1px solid var(--line); --bar:var(--control);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:var(--paper);font:var(--text)/1.5 Inter,system-ui,sans-serif}
+main{margin:auto;max-width:75rem;padding:0 var(--margin) var(--margin)}
+header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:var(--unit)}
+header{padding:var(--gap) 0;border-bottom:var(--stroke)}
+header strong{font-size:var(--brand);letter-spacing:-.05em}
+small,footer,p{font-size:var(--caption);color:var(--grey)}
+article{display:grid;align-items:start;grid-template-columns:minmax(0,1.55fr) minmax(21rem,1fr);gap:calc(3 * var(--gap));padding-block:var(--margin)}
+figure{position:relative;margin:0;aspect-ratio:1;overflow:hidden;border-radius:var(--radius);background:radial-gradient(ellipse at 40% 42%,#628086,#26373a 80%)}
+img,canvas{display:block;width:100%;height:100%;position:absolute;inset:0}
+canvas{touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+section,fieldset{display:grid;gap:var(--gap);min-width:0}
+section{align-self:stretch;align-content:space-between}
+h1,p,fieldset{margin:0}
+h1{font-size:var(--display);letter-spacing:-.06em;line-height:1.04}
+figure[data-green]{background:radial-gradient(ellipse at 40% 42%,#b8aa93,#433932 80%)}
+#finish button::before{content:"";display:inline-block;width:.75em;height:.75em;border-radius:50%;margin-right:var(--unit);background:linear-gradient(120deg,#73818a,#efefef 45%,#748688);box-shadow:0 0 0 1px var(--line)}
+#finish #green::before{background:#186050}
+.tag{color:var(--blue);font:600 var(--label)/1.5 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+fieldset{padding:0;border:0}
+button,select,input{font:inherit;cursor:pointer;accent-color:var(--blue);min-width:0;margin:0;min-height:var(--bar)}
+button,select{border:var(--stroke);border-radius:var(--radius);padding:var(--unit) var(--gap);background:white;color:inherit}
+button:hover:not(:disabled),select:hover:not(:disabled){border-color:var(--blue)}
+button:disabled,select:disabled{cursor:default;opacity:.55}
+button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+button:focus-visible,canvas:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+canvas:focus-visible{outline-color:white;outline-offset:-4px}
+.row>*{flex:1}
+.row input{flex:2;width:0}
+.row output{flex:0 0 auto;font-variant-numeric:tabular-nums;font-size:var(--caption)}
+label{font-size:var(--caption);font-weight:600}
+.control{display:grid;gap:var(--unit)}
+#status{min-height:3em}
+footer{padding-top:var(--gap);border-top:var(--stroke);flex-wrap:wrap}
+a{color:var(--blue);text-underline-offset:.2em;font-weight:600;padding-block:var(--unit)}
+@media(max-width:24rem){button,select{padding-inline:var(--unit)}}
+@media(max-width:63rem){
+  main{padding-inline:var(--gap)}
+  article{margin:auto;max-width:40rem;grid-template-columns:minmax(0,1fr);gap:var(--gap);padding-block:var(--gap)}
+  figure{width:min(100%,58dvh);justify-self:center}
+  section{gap:var(--unit)}
+  h1{font-size:var(--title)}
+  header{padding-block:var(--unit)}
+  fieldset{gap:var(--unit)}
+}
+</style>
+<main>
+<header><strong>Prisma</strong><small>Studio &nbsp; / &nbsp; Lab 03</small></header>
+<article>
+<figure>
+<img id="poster" alt="Cafetera de palanca en cromo, latón y nogal con una taza sobre la bandeja" src="data:image/png;base64,POSTER_BYTES">
+<img id="greenPoster" hidden alt="La misma cafetera en laca verde y aluminio, vista desde el lado del indicador de agua" src="data:image/png;base64,GREEN_POSTER">
+<canvas id="view" hidden tabindex="0" aria-label="Cafetera 3D. Flechas para girar, más y menos para acercar y alejar. Inicio restablece la cámara."></canvas>
+</figure>
+<section>
+<div><div class="tag">Estudio de producto</div><h1>Espresso</h1></div>
+<p id="facts">PART_STATS</p>
+<div class="row" role="group" aria-label="Acabado" id="finish"><button id="chrome" aria-pressed="true">Cromo</button><button id="green" aria-pressed="false">Laca verde</button></div>
+<div class="row"><button id="still" aria-pressed="true">Render CPU</button><button id="live" disabled aria-pressed="false">Modelo 3D</button></div>
+<p id="status" role="status">Cargando la escena local…</p>
+<fieldset id="controls" disabled aria-label="Modelo 3D">
+<div class="control">
+<label for="detail">Vista</label>
+<select id="detail">
+<option value="all">Máquina completa</option>
+<option value="explode">Despiece por conjuntos</option>
+<option value="tray">Bandeja · 91 perforaciones</option>
+<option value="gauge">Manómetro</option>
+<option value="group">Palanca y portafiltro</option>
+<option value="cup">Taza y café</option>
+</select>
+</div>
+<div class="control"><label for="cursor">Ciclo de extracción</label>
+<div class="row"><button id="play">Animar</button><input type="range" min="0" max="4" step=".01" value="0" id="cursor"><output id="seconds" for="cursor">0,00 s</output></div>
+</div>
+<div class="row"><button id="wire" aria-pressed="false">Malla</button><button id="reset">Restablecer</button></div>
+</fieldset>
+</section>
+</article>
+<footer><span>Prisma · C++20 / glTF 2.0</span><a href="data:model/gltf-binary;base64,MODEL_BYTES" id="download" download="Espresso.glb">Descargar GLB ↓</a><a hidden href="data:model/gltf-binary;base64,GREEN_MODEL" id="greenDownload" download="Lacquer.glb">Descargar GLB ↓</a></footer>
+</main>
+<script>BUNDLE_CODE</script>
+</html>

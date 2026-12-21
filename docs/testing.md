@@ -32,6 +32,57 @@ incomplete normals, one-based indices and rejection of invalid geometry.
 total internal reflection, the focus plane, a vertical softbox, shader
 failures and sampling budgets. All run under `make check`.
 
+## Studio and Espresso
+
+```sh
+make check-studio
+```
+
+[Geometry tests](../tests/geometry.cpp) check winding, unit normals, signed
+volume, reversed edge pairs, Euler characteristic, reflection and through-rays.
+[CLI tests](../tests/check_studio.py) exercise invalid JSONL and rollback,
+no overwrite, material reuse, mesh refit, cold-frame equivalence, repeated
+parts, mirrored OBJ, EXR scanlines, vapor occlusion and a GLB-to-scene round trip.
+They check that every welded surface is connected and inspect
+the **exported** GLB, including 455 clear paths through the tray, metal between
+openings and a negative control that blocks a hole. These are not tests of
+structural or mechanical safety.
+
+For a longer [edit regression](../tests/studio_edits.py), use
+`python3 tests/studio_edits.py` after building the worker. It alternates
+120 seeded edits with 120 rejected transactions, then restores the original
+model. Every fifth edit compares the saved document against an independently
+updated copy. Both GLB and PPM must match a fresh process byte for byte.
+
+After [optional CSG setup](studio.md#booleans-optional), `make check-csg`
+checks known solid volumes, a through-cut and an empty intersection.
+For [WebGPU](compute.md#studio), use `python3 tests/studio_gpu.py`. For the
+[offline assembly viewer](../benchmarks/espresso/README.md#offline-viewer)
+run `node tests/espresso-view.cjs build/espresso/Prisma-Espresso.html` after
+bundling with Playwright available as described under [Viewer](#viewer).
+The viewer test switches both finishes, checks both embedded downloads against
+disk, exercises movement and controls, and simulates unavailable WebGL 2.
+The viewer build loads the GLBs independently of the worker, cross-checks
+materials and each object's world bounds in Three.js at 0, 0.615, 2.5 and
+3.75 seconds, and compares the positions, normals and indices across finishes.
+
+### Optional Blender import
+
+After building the viewer, create reference bounds from the public CLI.
+The [Blender check](../tests/espresso_blender.py) takes a directory with
+`Espresso.glb`, `Lacquer.glb` and `inspection.jsonl`. Run in a new background
+process, never an open project. It uses an empty scene for each import.
+
+```sh
+s=benchmarks/espresso/espresso.json
+for t in 0 3 4; do ./prisma inspect "$s" --time "$t"; done > build/espresso/inspection.jsonl
+blender --background --factory-startup --python-exit-code 1 --python tests/espresso_blender.py -- build/espresso
+```
+
+This checks material assignments, triangle count, a four-second track and the
+world-space bounds of all 150 instances in both finishes at three times. It
+does not compare Blender shading, playback between keys or render times.
+
 ## Atelier
 
 ```sh

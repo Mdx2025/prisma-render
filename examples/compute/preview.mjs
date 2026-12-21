@@ -10,6 +10,7 @@ if (!output || process.argv.length !== 3) throw Error('usage: node examples/comp
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const encode = buffer => gzipSync(buffer).toString('base64');
 const shaders = Object.fromEntries(['common', 'knot', 'atelier'].map(k => [k, read(k + '.wgsl')]));
+shaders.atelier = read('transport.wgsl') + shaders.atelier;
 const cases = [
   ['Knot', 'knot', 'A glazed trefoil under fixed studio lights.'],
   ['Amber', 'perfume', 'Thick glass, amber liquid and a fluted gold cap.', 19],

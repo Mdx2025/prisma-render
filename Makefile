@@ -47,5 +47,20 @@ build/test-optics: tests/optics.cpp $(HEADERS) | build
 check-atelier: build/atelier
 	python3 tests/check_atelier.py
 
-build/gpu-scene: examples/compute/export.cpp examples/knot/scene.hpp benchmarks/atelier/models.hpp benchmarks/atelier/studio.hpp benchmarks/atelier/number.hpp $(HEADERS) | build
+build/gpu-scene: examples/compute/export.cpp examples/compute/stream.hpp examples/knot/scene.hpp benchmarks/atelier/models.hpp benchmarks/atelier/studio.hpp benchmarks/atelier/number.hpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/test-geometry: tests/geometry.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/studio: studio/main.cpp examples/compute/stream.hpp $(wildcard studio/*.hpp) $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-studio
+check-studio: build/test-geometry build/studio
+	./build/test-geometry
+	python3 tests/check_studio.py
+
+.PHONY: check-csg
+check-csg: build/studio
+	python3 tests/check_csg.py

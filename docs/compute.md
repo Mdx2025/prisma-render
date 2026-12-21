@@ -1,8 +1,8 @@
-# WebGPU · Knot and Atelier
+# WebGPU · Knot, Atelier and Studio
 
 [Overview](../README.md) · [Results and images](../benchmarks/speed/README.md) · [CPU Atelier](../benchmarks/atelier/README.md)
 
-This experimental renderer implements **Knot, perfume, alloy and lens** in
+This experimental renderer implements **Knot, perfume, alloy, lens and Studio scenes** in
 [WGSL](../examples/compute/). It is not an automatic converter for arbitrary
 C++ shaders. It does not port Berry POP, Lab 01 or Néctar. The C++ library
 still works without Node, WebGPU or a graphics driver.
@@ -58,6 +58,36 @@ phase times are in `timings.json`. Setup starts after module imports;
 cycles. Frame wall time also includes RGB packing and PPM output. For a
 sequence, render multiple frames in one invocation to share the pipeline,
 mesh upload and output buffers.
+
+## Studio
+
+With the same Node setup above, build the Studio worker. The CLI passes the
+assembled mesh, flattened BVH, material table, transforms and camera to Dawn
+without writing an intermediate scene. Use a new path for each output.
+
+```sh
+make build/studio
+s=benchmarks/espresso/espresso.json
+./prisma preview "$s" --webgpu --width 512 --spp 16 --progressive out/stages --out out/gpu.png
+./prisma preview "$s" --width 512 --spp 16 --workers 4 --depth 1 --out out/cpu.png
+python3 tests/studio_gpu.py
+```
+
+Optional `--progressive NEW_DIRECTORY` reuses the device's **linear sums**
+and saves intermediate P6 PPMs after 1, 4, 16 and 64 samples when below the
+requested total. A 16-spp job writes 1- and 4-spp previews, not 21 samples.
+No recomputation is needed. The final PNG or PPM is a separate file.
+The intermediate readbacks and file I/O invalidate compute-only timing.
+Studio shares the CPU geometry worker across live requests, not the Node
+process or GPU pipeline. Compare identical sample counts and **depth 1**:
+WebGPU supports a maximum width of 2048, one reflected split, no CPU
+worker override and no linear EXR output.
+
+On a software-only Vulkan host, add `--allow-software` to the WebGPU
+command and to the test, **not** to the CPU command. Software timings are
+suppressed. The [Espresso controls](../benchmarks/espresso/README.md) compare
+both poses and an alternate finish and check the intermediate outputs
+against independent draws. Studio is separate from the five-view browser demo.
 
 ## Compare like for like
 

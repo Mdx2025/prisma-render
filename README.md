@@ -4,7 +4,7 @@
 
 Prisma is an experimental C++20 rendering library for developers and AI coding agents.
 You define the geometry, materials and motion in a program that runs offline
-on the CPU. **Knot and Atelier** also have an experimental [WebGPU renderer](docs/compute.md).
+on the CPU. **Knot, Atelier and Studio** also have an experimental [WebGPU renderer](docs/compute.md).
 The Node command requests Metal on macOS and Vulkan on Linux. The CPU library
 needs neither Node nor a GPU.
 
@@ -46,6 +46,29 @@ To render a turntable, change the frame count and use a new output directory:
 That's one full turn in 48 frames, or two seconds at 24 fps.
 [Edit the model, change the finish and encode an MP4](docs/knot.md).
 
+## Prisma Studio · edit without recompiling
+
+| [Chrome · right view](benchmarks/espresso/hero.png) | [Green lacquer · left view](benchmarks/espresso/lacquer.png) |
+| :---: | :---: |
+| [![A chrome lever espresso machine, gauge, walnut handles and coffee cup](benchmarks/espresso/hero.png)](benchmarks/espresso/README.md) | [![The same geometry in green lacquer under warmer light](benchmarks/espresso/lacquer.png)](benchmarks/espresso/README.md) |
+
+With Python 3.9+ and the same C++ toolchain, edit an actual product scene,
+render it and export an animated GLB. No mesh editor or package install is
+needed for these commands.
+
+```sh
+make build/studio
+s=benchmarks/espresso/espresso.json
+./prisma preview "$s" --out out/espresso.png
+./prisma live "$s" < benchmarks/espresso/finish.jsonl
+./prisma export out/espresso-lacquer.json --out out/lacquer.glb
+```
+
+[Lab 03 · Espresso](benchmarks/espresso/README.md) uses 150 solid instances,
+16 materials and a plate with 91 through-bores. The alternative changes the
+finishes, camera and light, **not** the geometry. Try the [JSONL editing
+session, shape reference and agent commands](docs/studio.md).
+
 ## Try WebGPU
 
 For a local comparison with no server, build a single HTML file using Node.js 24:
@@ -83,6 +106,7 @@ metal and studio colors change. [Lens and material guide](docs/optics.md)
 | Goal | Start here |
 | --- | --- |
 | Draw your first triangle | [A minimal scene](docs/scenes.md) walks through vertices, faces, the camera and sampling. |
+| Edit an assembly | [Studio](docs/studio.md) validates scenes, previews edits, measures frame time and exports GLB, OBJ, PNG or linear EXR. |
 | Create a model | [Knot](examples/knot/scene.hpp) sweeps a circle along a curve, joins the seams and [exports OBJ](include/prisma/obj.hpp). |
 | Light a product | [Berry POP](docs/berry-pop.md) uses area lights and a translucent gel material to render PNGs. |
 | Animate an object | [Knot's turntable](docs/knot.md) rotates vertices and normals together while the lights stay still. |

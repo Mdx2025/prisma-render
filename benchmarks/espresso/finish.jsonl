@@ -1,0 +1,2 @@
+{"set":{"materials.chrome":{"preset":"lacquer"},"materials.steel":{"preset":"brushedAluminum"},"materials.walnut":{"preset":"walnut","coat":0.72},"materials.brass":{"preset":"polishedBrass"},"materials.porcelain":{"preset":"porcelain"},"materials.glass":{"preset":"opticalGlass"},"materials.brush":{"preset":"stainlessSteel","anisotropy":0.88},"materials.rubber":{"preset":"rubber"},"camera.eye":[-409,371,763],"light":-28,"background":[0.145,0.122,0.093]}}
+{"save":"out/espresso-lacquer.json"}

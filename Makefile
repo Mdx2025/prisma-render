@@ -64,3 +64,11 @@ check-studio: build/test-geometry build/studio
 .PHONY: check-csg
 check-csg: build/studio
 	python3 tests/check_csg.py
+
+build/test-photo: tests/photoreal.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-photo
+check-photo: build/test-photo build/studio
+	./build/test-photo
+	python3 tests/check_photo.py

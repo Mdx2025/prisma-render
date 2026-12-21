@@ -197,6 +197,12 @@ The result has one finish and flat face normals. Empty results are rejected.
 Operand trees are capped at depth 8, 63 operands and 32,768 triangles per
 operand/result. Extremely fine or self-intersecting geometry can still fail.
 
+## Photographic output
+
+The default CPU path is Fast. The [Photoreal guide](photoreal.md) covers
+`--photo SETTINGS.json`, per-request JSONL settings, maps and measured limits.
+This is independent of the model recipe and does not change GLB export.
+
 ## Output and inspection
 
 | Action | Result |

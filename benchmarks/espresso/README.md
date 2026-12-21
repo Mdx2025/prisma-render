@@ -18,6 +18,9 @@ take](finish.jsonl) changes materials, light, background and camera. The
 viewer build compares all indices, positions and normals of both exported
 assemblies by name.
 
+For the separate, opt-in path tracer see [Espresso V2](photo/README.md).
+The original recipes, Fast images and timings on this page remain the baseline.
+
 ## Reproduce a take
 
 Use a fresh output directory. From the repository root:

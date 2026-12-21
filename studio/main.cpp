@@ -1,5 +1,5 @@
 // Persistent geometry and rendering worker. The public entry point is ./prisma.
-#include "light.hpp"
+#include "develop.hpp"
 #include "../examples/compute/stream.hpp"
 #include <bit>
 #include <iomanip>
@@ -50,18 +50,39 @@ static Vapor vaporSettings(Reader &r) {
   return config;
 }
 
-static void pixels(const Scene &scene, Reader &r, bool linear) {
+static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic) {
   int w = r.count(4096), spp = r.count(256), workers = r.count(128), depth = r.count(2);
   V eye = r.vec(), target = r.vec(), bg = r.vec();
   float fov = r.number(), light = r.number();
   auto vapor = vaporSettings(r);
-  r.end();
-  Lens lens(eye * .01f, target * .01f, fov);
-  Lighting studio(scene, bg, light);
+  std::unique_ptr<PhotoSet> set;
+  if (photographic)
+    set = std::make_unique<PhotoSet>(scene, r);
+  else
+    r.end();
+  Lens lens =
+      set ? set->camera(eye * .01f, target * .01f, fov) : Lens(eye * .01f, target * .01f, fov);
+  std::unique_ptr<Lighting> studio;
+  if (!set)
+    studio = std::make_unique<Lighting>(scene, bg, light);
+  std::unique_ptr<Develop> develop;
+  if (set && set->denoise && !linear && spp > 1)
+    develop = std::make_unique<Develop>(w);
   auto frame =
       integrate(w, spp, workers ? workers : defaultWorkers(), [&](int x, int y, const Samples &s) {
-        return studio.shade(lens.ray((x + s.at(0)) / w, (y + s.at(1)) / w, s), s, depth, vapor);
+        auto ray = lens.ray((x + s.at(0)) / w, (y + s.at(1)) / w, s);
+        if (set) {
+          V L = set->trace(ray, s, vapor);
+          if (develop)
+            develop->add(x, y, L);
+          return L;
+        }
+        return studio->shade(ray, s, depth, vapor);
       });
+  if (develop) {
+    Lens guide(eye * .01f, target * .01f, set->focal ? 2 * atanf(18 / set->focal) * 180 / pi : fov);
+    develop->filter(frame, spp, workers ? workers : defaultWorkers(), *set, guide);
+  }
   if (linear) {
     static_assert(sizeof(V) == 12);
     const auto bytes = frame.linear.size() * sizeof(V);
@@ -73,7 +94,7 @@ static void pixels(const Scene &scene, Reader &r, bool linear) {
   data.reserve(w * w * 3);
   for (auto v : frame.linear)
     for (int k = 0; k < 3; k++)
-      data.push_back(char(printChannel(v[k])));
+      data.push_back(char(set ? photo::film(v[k] * set->exposure) : printChannel(v[k])));
   send(data);
 }
 
@@ -136,7 +157,9 @@ int main() {
       else if (command == "gpu")
         gpu(scene, r);
       else if (command == "pixels" || command == "linear")
-        pixels(scene, r, command == "linear");
+        pixels(scene, r, command == "linear", false);
+      else if (command == "photo-linear" || command == "photo-pixels")
+        pixels(scene, r, command == "photo-linear", true);
       else if (command == "bounds") {
         r.end();
         std::cout << "ok";

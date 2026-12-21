@@ -1,0 +1,144 @@
+#pragma once
+#include "math.hpp"
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+
+namespace prisma::photo {
+inline float luma(V v) { return dot(v, {.2126f, .7152f, .0722f}); }
+
+// Linear lat-long panorama. The CDF is over exact pixel solid angles, so
+// neither pole attracts a disproportionate share of the shadow rays.
+class Panorama {
+  int width = 0, height = 0;
+  std::vector<V> pixels;
+  std::vector<double> cdf;
+  static constexpr int buckets = 16384;
+  std::vector<int> first;
+  std::vector<double> boundaries;
+  std::vector<float> density;
+  float rotation = 0;
+  static int byte(std::istream &in) {
+    int b = in.get();
+    if (b < 0)
+      throw std::runtime_error("truncated HDR");
+    return b;
+  }
+  static std::string line(std::istream &in) {
+    char buf[1024];
+    if (!in.getline(buf, sizeof(buf)))
+      throw std::runtime_error("invalid HDR header");
+    std::string s(buf);
+    if (!s.empty() && s.back() == '\r')
+      s.pop_back();
+    return s;
+  }
+  double latitude(int y) const { return boundaries[y]; }
+
+public:
+  float mean = 0;
+  Panorama() = default;
+  explicit Panorama(std::istream &in, float angle = 0) : rotation(angle) {
+    auto magic = line(in);
+    if (magic != "#?RADIANCE" && magic != "#?RGBE")
+      throw std::runtime_error("not a Radiance HDR");
+    bool format = false;
+    for (int i = 0; i < 128; i++) {
+      auto s = line(in);
+      if (s.empty())
+        break;
+      if (s == "FORMAT=32-bit_rle_rgbe")
+        format = true;
+    }
+    std::istringstream shape(line(in));
+    std::string a, b;
+    if (!format || !(shape >> a >> height >> b >> width) || a != "-Y" || b != "+X" || width < 8 ||
+        width > 4096 || height < 1 || height > 2048)
+      throw std::runtime_error("expected -Y +X RLE RGBE up to 4096x2048");
+    std::vector<unsigned char> row(4 * width);
+    double total = 0;
+    const size_t size = size_t(width) * height;
+    pixels.reserve(size);
+    cdf.reserve(size);
+    density.reserve(size);
+    for (int y = 0; y <= height; ++y)
+      boundaries.push_back(std::cos(3.141592653589793 * y / height));
+    for (int y = 0; y < height; y++) {
+      if (byte(in) != 2 || byte(in) != 2 || byte(in) != width / 256 || byte(in) != width % 256)
+        throw std::runtime_error("unsupported HDR scanline");
+      for (int k = 0; k < 4; k++) {
+        int i = k * width, end = i + width;
+        while (i < end) {
+          int code = byte(in), count = code > 128 ? code - 128 : code;
+          if (!count || count > end - i)
+            throw std::runtime_error("bad HDR run");
+          int value = code > 128 ? byte(in) : 0;
+          for (int j = 0; j < count; j++)
+            row[i++] = code > 128 ? value : byte(in);
+        }
+      }
+      double omega = (latitude(y) - latitude(y + 1)) * tau / width;
+      for (int x = 0; x < width; x++) {
+        int exponent = row[3 * width + x];
+        V rgb = row[3 * width + x] ? V(row[x], row[width + x], row[2 * width + x]) *
+                                         std::ldexp(1.f, exponent - 136)
+                                   : V();
+        if (max(rgb.x, max(rgb.y, rgb.z)) > 1e10f)
+          throw std::runtime_error("HDR value out of range");
+        pixels.push_back(rgb);
+        density.push_back(luma(rgb));
+        total += omega * density.back();
+        cdf.push_back(total);
+      }
+    }
+    if (!(total > 0))
+      throw std::runtime_error("empty HDR illumination");
+    // Bracket the inverse CDF, not an approximation to it. A power-of-two
+    // bucket count gives exact boundaries for the normalized float sample.
+    first.reserve(buckets + 1);
+    auto it = cdf.begin();
+    for (int j = 0; j <= buckets; ++j) {
+      double upper = (double(j) / buckets) * total;
+      while (it != cdf.end() && *it <= upper)
+        ++it;
+      first.push_back(int(it - cdf.begin()));
+    }
+    mean = float(total / (2 * tau));
+    for (float &p : density)
+      p = float(p / total);
+  }
+  V sample(float u, float v, float w, float &pdf) const {
+    if (cdf.empty())
+      throw std::logic_error("no panorama");
+    // Keep the upper endpoint in the final nonempty interval, even if
+    // trailing texels are black. u01() already returns a half-open sample.
+    float q = min(sat(u), 0x1.fffffep-1f);
+    int k = min(int(q * buckets), buckets - 1);
+    int i = int(std::upper_bound(cdf.begin() + first[k], cdf.begin() + first[k + 1],
+                                 double(q) * cdf.back()) - cdf.begin());
+    int y = i / width;
+    float phi = ((i % width + v) / width - .5f) * tau + rotation;
+    float c = float(mix(latitude(y), latitude(y + 1), w)), s = sqrtf(max(0.f, 1 - c * c));
+    pdf = density[i];
+    return {s * sinf(phi), c, s * cosf(phi)};
+  }
+  V lookup(V d, float &pdf) const {
+    if (!width) {
+      pdf = 0;
+      return {};
+    }
+    float x = fract((atan2f(d.x, d.z) - rotation) / tau + .5f) * width;
+    float y = acosf(std::clamp(d.y, -1.f, 1.f)) * height / pi;
+    pdf = density[min(int(y), height - 1) * width + min(int(x), width - 1)];
+    x -= .5f;
+    y -= .5f;
+    int i = (int(floorf(x)) + width) % width, j = (i + 1) % width;
+    auto at = [&](int row) {
+      int k = std::clamp(row, 0, height - 1) * width;
+      return mix(pixels[k + i], pixels[k + j], fract(x));
+    };
+    int r = int(floorf(y));
+    return mix(at(r), at(r + 1), fract(y));
+  }
+};
+} // namespace prisma::photo

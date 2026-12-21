@@ -69,6 +69,23 @@ s=benchmarks/espresso/espresso.json
 finishes, camera and light, **not** the geometry. Try the [JSONL editing
 session, shape reference and agent commands](docs/studio.md).
 
+### Photoreal · final CPU frames
+
+| [Studio](benchmarks/espresso/photo/studio.png) | [Italian Morning](benchmarks/espresso/photo/morning.png) | [Macro](benchmarks/espresso/photo/macro.png) |
+| :---: | :---: | :---: |
+| [![Espresso against a neutral paper sweep](benchmarks/espresso/photo/studio.png)](benchmarks/espresso/photo/README.md) | [![Morning light across walnut, chrome and marble](benchmarks/espresso/photo/morning.png)](benchmarks/espresso/photo/README.md) | [![Espresso hitting the crema in a porcelain demitasse](benchmarks/espresso/photo/macro.png)](benchmarks/espresso/photo/README.md) |
+
+Fast remains the default. For softer shadows, HDR reflections, textured
+materials and lens blur, try [Photoreal](docs/photoreal.md) on the same model:
+
+```sh
+./prisma render benchmarks/espresso/espresso.json --photo benchmarks/espresso/photo/studio.json --width 512 --spp 64 --out out/photo.png
+```
+
+[Espresso V2](benchmarks/espresso/photo/README.md) includes three editable
+takes and a separate CPU control against Cycles. More samples cost more time;
+the speed numbers for Fast do not apply to these final frames.
+
 ## Try WebGPU
 
 For a local comparison with no server, build a single HTML file using Node.js 24:

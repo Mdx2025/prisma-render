@@ -1,0 +1,130 @@
+{
+  "date": "2026-12-21",
+  "cpu": "AMD EPYC-Milan Processor",
+  "bounces": 8,
+  "warmup_runs": 1,
+  "settings": {
+    "file": "control.json",
+    "sha256": "fa49c442b4a5e08047bdf95a7d0f7971aa75244b066e5c35d9aaaf3bd0722b6a"
+  },
+  "width": 1024,
+  "height": 1024,
+  "crop_xyxy_exclusive": [
+    205,
+    102,
+    819,
+    922
+  ],
+  "controls": [
+    {
+      "model": "morning",
+      "mesh_instances": 418,
+      "triangles": 138046,
+      "glb_sha256": "daac0cc1c4574ef9d5373cb5fbae18da4f2174c839e073cab0b7bbc33ead557b",
+      "reference": {
+        "engine": "Cycles",
+        "spp": 512,
+        "seed": 761,
+        "file": "controls1024/morning-reference.png",
+        "sha256": "1966c27af27dff5bd714a577a4b1cdf0d8ee05ad5b85aebdf74293341d7713a4"
+      },
+      "observations": [
+        {
+          "engine": "Cycles",
+          "blender": "5.2.3 LTS",
+          "width": 1024,
+          "threads": 3,
+          "spp": 64,
+          "seconds": [
+            37.02864466101164,
+            36.97039882797981,
+            36.77838879200863
+          ],
+          "median": 36.97039882797981,
+          "display_rgb_mae_255": 2.5771964391072593,
+          "crop_mae_255": 3.3366211170255027,
+          "rmse_255": 5.220613097558584,
+          "blender_peak_kib": 519816,
+          "file": "controls1024/morning-cycles-64.png",
+          "sha256": "65bd92ce3f3f32f347881126f34442ba55f59b41a55d811abb11b14fba721b3a"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "width": 1024,
+          "spp": 64,
+          "seconds": [
+            18.277064558002166,
+            17.48327459100983,
+            17.58747126799426
+          ],
+          "median": 17.58747126799426,
+          "display_rgb_mae_255": 3.0568857192993164,
+          "crop_mae_255": 4.051978893567437,
+          "rmse_255": 5.904747908183032,
+          "cli_peak_kib": 60592,
+          "worker_peak_kib": 47044,
+          "file": "controls1024/morning-prisma-64.png",
+          "sha256": "5b1cb9cc500a44fccff1a2756dd352cc6785a25f4bb261f3babfed2527e7ea98"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "width": 1024,
+          "spp": 96,
+          "seconds": [
+            25.970614190999186,
+            25.14264091500081,
+            25.3706530109921
+          ],
+          "median": 25.3706530109921,
+          "display_rgb_mae_255": 2.718239148457845,
+          "crop_mae_255": 3.5948657344879638,
+          "rmse_255": 5.182543397345424,
+          "cli_peak_kib": 60480,
+          "worker_peak_kib": 46868,
+          "file": "controls1024/morning-prisma-96.png",
+          "sha256": "30560885dca7b30531df45cb2304967cb7be0fef9a8b1705404075f461600bec"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "width": 1024,
+          "spp": 112,
+          "seconds": [
+            28.964559896994615,
+            29.611435246973997,
+            28.907942543999525
+          ],
+          "median": 28.964559896994615,
+          "display_rgb_mae_255": 2.6715122858683267,
+          "crop_mae_255": 3.494779666852043,
+          "rmse_255": 4.971684738793021,
+          "cli_peak_kib": 60508,
+          "worker_peak_kib": 46972,
+          "file": "controls1024/morning-prisma-112.png",
+          "sha256": "86fb5037672722f368018ae6075c36af898f021fd0501f34fdbc984de4218280"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "width": 1024,
+          "spp": 128,
+          "seconds": [
+            33.53992135601584,
+            33.39464146699174,
+            33.664953613013495
+          ],
+          "median": 33.53992135601584,
+          "display_rgb_mae_255": 2.4175761540730796,
+          "crop_mae_255": 3.2182185323481898,
+          "rmse_255": 4.658500008282578,
+          "cli_peak_kib": 60612,
+          "worker_peak_kib": 46876,
+          "file": "controls1024/morning-prisma-128.png",
+          "sha256": "82f159771d5529a8aff0f73d8ffead4f51cc08ae9ba51455b43438e96aff5dfd"
+        }
+      ]
+    }
+  ]
+}

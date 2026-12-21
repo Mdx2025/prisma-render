@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import export
+import photo
 from model import (
     Model,
     count,
@@ -194,7 +195,7 @@ class Session:
         fields(
             opts,
             "out",
-            "width spp workers depth webgpu allow_software progressive vapor",
+            "width spp workers depth webgpu allow_software progressive vapor photo",
         )
         gpu = opts.get("webgpu", False)
         allow = opts.get("allow_software", False)
@@ -206,6 +207,13 @@ class Session:
         spp = count(opts.get("spp", 1 if draft else 16))
         workers = count(opts.get("workers", 0), 0, 128)
         depth = count(opts.get("depth", 1 if draft or gpu else 2), 0, 2)
+        extra = []
+        if "photo" in opts:
+            require(
+                not gpu and "depth" not in opts,
+                "Photoreal is CPU only; use bounces instead of depth",
+            )
+            extra = list(photo.settings(opts["photo"], self.model.materials))
         path = opts["out"]
         require(
             isinstance(path, str) and path.endswith((".png", ".ppm", ".exr")),
@@ -264,15 +272,22 @@ class Session:
             header, _, rgb = result.stdout.partition(b"\n")
             meta = json.loads(header)
         else:
+            if extra:
+                meta = {
+                    "backend": "photoreal",
+                    "bounces": opts["photo"].get("bounces", 7),
+                }
             rgb = self.request(
                 tokens(
                     [
-                        "linear" if linear else "pixels",
+                        ("photo-" if extra else "")
+                        + ("linear" if linear else "pixels"),
                         w,
                         spp,
                         workers,
                         depth,
                         *camera,
+                        *extra,
                     ]
                 )
             )
@@ -291,7 +306,7 @@ class Session:
             **save(path, body),
             width=w,
             spp=spp,
-            depth=depth,
+            **({} if extra else {"depth": depth}),
             **meta,
             render_ms=None if meta.get("fallback") else render_ms,
             total_ms=None if meta.get("fallback") else elapsed(start),
@@ -366,6 +381,11 @@ def main():
         if name in ("preview", "render", "export", "inspect", "live", "benchmark"):
             p.add_argument("--time", type=float, default=0)
         if name in ("preview", "render"):
+            p.add_argument(
+                "--photo",
+                metavar="SETTINGS.json",
+                help="CPU path tracing; local asset paths relative to working directory",
+            )
             p.add_argument("--webgpu", action="store_true")
             p.add_argument(
                 "--vapor",
@@ -441,9 +461,12 @@ def main():
                     "allow_software",
                     "progressive",
                     "vapor",
+                    "photo",
                 )
                 and v is not None
             }
+            if "photo" in opts:
+                opts["photo"] = read(opts["photo"])
             if "vapor" in opts:
                 opts["vapor"] = parse(opts["vapor"])
             status.update(session.action({job: opts}))

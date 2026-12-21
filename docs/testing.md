@@ -14,6 +14,19 @@ For [Knot and Atelier WebGPU](compute.md), run `python3 tests/check_gpu.py` afte
 Use `python3 tests/check_gpu.py --benchmark hardware.json` for a matched hardware test.
 Software validation is not a hardware speed measurement.
 
+## Photoreal
+
+Run `make check-photo` for the HDR reader, direction PDFs, scattering, white-furnace energy,
+worker determinism, per-material maps, displacement isolation, invalid asset
+handling, filter error against an unfiltered 128-sample frame, EXR display
+independence, light occlusion, penumbra,
+indirect color transfer and all three Espresso V2 recipes. Run
+`make check-studio` separately for the original worker and export contracts.
+See the [CPU control](../benchmarks/espresso/photo/README.md) for the paired
+renders. Recompute all sixteen sets of timings and RGB metrics from the
+archived trials and images with `python3 benchmarks/espresso/photo/report.py`.
+Neither the tests nor the report require Blender or third-party Python packages.
+
 ## Core
 
 ```sh

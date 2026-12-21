@@ -1,0 +1,239 @@
+{
+  "date": "2026-12-21",
+  "cpu": "AMD EPYC-Milan Processor",
+  "width": 384,
+  "height": 384,
+  "bounces": 8,
+  "warmup_runs": 1,
+  "crop_xyxy_exclusive": [
+    77,
+    38,
+    307,
+    346
+  ],
+  "settings": {
+    "file": "control.json",
+    "sha256": "fa49c442b4a5e08047bdf95a7d0f7971aa75244b066e5c35d9aaaf3bd0722b6a"
+  },
+  "controls": [
+    {
+      "model": "original",
+      "mesh_instances": 150,
+      "triangles": 55626,
+      "glb_sha256": "02284790798c2b3aa276c28fa8784390cd10f0640acb5fbe92c1ac4c4d0eb13a",
+      "reference": {
+        "engine": "Cycles",
+        "spp": 512,
+        "seed": 761,
+        "file": "controls/original-reference.png",
+        "sha256": "1041e471c2bf69b7a8c32cb8d53a89c3fdb55c35e782100752027221d3a45068"
+      },
+      "observations": [
+        {
+          "engine": "Cycles",
+          "blender": "5.2.3 LTS",
+          "threads": 3,
+          "spp": 64,
+          "seconds": [
+            6.583529891009675,
+            5.62902835800196,
+            5.496680121985264
+          ],
+          "median": 5.62902835800196,
+          "display_rgb_mae_255": 3.1330498589409723,
+          "crop_mae_255": 4.115575004705439,
+          "rmse_255": 5.87964799176695,
+          "file": "controls/original-cycles-64.png",
+          "sha256": "e9f741e6062f8962d80afff4cc935f60b2f45f4a899405e3df314658a0a043b9"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "spp": 64,
+          "seconds": [
+            2.5587189389916603,
+            2.5801764630014077,
+            2.5652103039901704
+          ],
+          "median": 2.5652103039901704,
+          "display_rgb_mae_255": 3.5582637080439814,
+          "crop_mae_255": 4.716384340297384,
+          "rmse_255": 6.342316976325204,
+          "file": "controls/original-prisma-64.png",
+          "sha256": "68a08513c733aa48f41605368731d0fd8ff2c3a853fd6250dfcd3b002d3b08ae"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "spp": 96,
+          "seconds": [
+            3.822370735986624,
+            5.556515986012528,
+            5.111884858022677
+          ],
+          "median": 5.111884858022677,
+          "display_rgb_mae_255": 3.130176685474537,
+          "crop_mae_255": 4.125103519668737,
+          "rmse_255": 5.429499938473761,
+          "file": "controls/original-prisma-96.png",
+          "sha256": "b8bbd0842d31f98a708175208e63a676fd37d5aaf6e142125c701868bc3d25a8"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "spp": 128,
+          "seconds": [
+            7.869620935991406,
+            8.136642489000224,
+            9.225128067017067
+          ],
+          "median": 8.136642489000224,
+          "display_rgb_mae_255": 2.7438331886574074,
+          "crop_mae_255": 3.6452616224355356,
+          "rmse_255": 4.8194352197818375,
+          "file": "controls/original-prisma-128.png",
+          "sha256": "03b4823573c6eed5171cc4769e077936672d8ddfc84e94d0c342a1a26137d56c"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "spp": 144,
+          "seconds": [
+            14.319956621999154,
+            10.45065875700675,
+            9.803313606011216
+          ],
+          "median": 10.45065875700675,
+          "display_rgb_mae_255": 2.789340549045139,
+          "crop_mae_255": 3.6652926783361566,
+          "rmse_255": 4.715521232950666,
+          "file": "controls/original-prisma-144.png",
+          "sha256": "e565d69602c8875a741713b6a2c52b128bcefaf4690f7bd25720d23625391289"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "spp": 192,
+          "seconds": [
+            12.910629773017718,
+            13.492497948987875,
+            14.105086279974785
+          ],
+          "median": 13.492497948987875,
+          "display_rgb_mae_255": 2.4526276765046298,
+          "crop_mae_255": 3.262083568605308,
+          "rmse_255": 4.2470496082234135,
+          "file": "controls/original-prisma-192.png",
+          "sha256": "781e413317dfa6c61b821b6aeade39fed73cde2fc8afea330445573a22646db9"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "spp": 256,
+          "seconds": [
+            12.811350176023552,
+            14.704729225981282,
+            14.005075452994788
+          ],
+          "median": 14.005075452994788,
+          "display_rgb_mae_255": 2.2566731770833335,
+          "crop_mae_255": 3.0069875776397517,
+          "rmse_255": 3.893994083626959,
+          "file": "controls/original-prisma-256.png",
+          "sha256": "3cb9d2bc74b2e84805c0af14662859385a0a628aa134fd585da804dfa28e52bd"
+        }
+      ]
+    },
+    {
+      "model": "morning",
+      "mesh_instances": 418,
+      "triangles": 138046,
+      "glb_sha256": "daac0cc1c4574ef9d5373cb5fbae18da4f2174c839e073cab0b7bbc33ead557b",
+      "memory_probe": {
+        "spp": 64,
+        "threads": 3,
+        "method": "Linux VmHWM after the fourth EXR in fresh processes",
+        "cli_peak_kib": 38816,
+        "worker_peak_kib": 40416,
+        "blender_peak_kib": 464108,
+        "prisma_seconds": [2.479516480991151, 2.4703480490134098, 2.4648221060051583],
+        "cycles_seconds": [5.027445366984466, 5.155569108988857, 5.193976423004642],
+        "display_rgb_match": true
+      },
+      "reference": {
+        "engine": "Cycles",
+        "spp": 512,
+        "seed": 761,
+        "file": "controls/morning-reference.png",
+        "sha256": "f2e5587d75fa4231ace3ae253c8245027e55a9117f035ba1e608293bf014b160"
+      },
+      "observations": [
+        {
+          "engine": "Cycles",
+          "blender": "5.2.3 LTS",
+          "threads": 3,
+          "spp": 64,
+          "seconds": [
+            5.21012694601086,
+            5.2186289580131415,
+            5.256059581995942
+          ],
+          "median": 5.2186289580131415,
+          "display_rgb_mae_255": 2.6919962565104165,
+          "crop_mae_255": 3.5676265763222283,
+          "rmse_255": 5.447701515761686,
+          "file": "controls/morning-cycles-64.png",
+          "sha256": "117722b114fe4d75e0c89907da92b933cfaa81b2697437212885b2175b45acf1"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "spp": 64,
+          "seconds": [
+            2.783909488003701,
+            2.8069788400025573,
+            2.809862972004339
+          ],
+          "median": 2.8069788400025573,
+          "display_rgb_mae_255": 3.187389232494213,
+          "crop_mae_255": 4.293318275926971,
+          "rmse_255": 6.124215857957272,
+          "file": "controls/morning-prisma-64.png",
+          "sha256": "4ac448b99494949387b79ec1642eeee01217d1636a486ff5e1073b4fb8f42e9d"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "spp": 96,
+          "seconds": [
+            5.527392254996812,
+            5.762215993978316,
+            6.01990905898856
+          ],
+          "median": 5.762215993978316,
+          "display_rgb_mae_255": 2.816349735966435,
+          "crop_mae_255": 3.7714191605495953,
+          "rmse_255": 5.307573841111245,
+          "file": "controls/morning-prisma-96.png",
+          "sha256": "42db3a81033a22bf1138c699564261e0766fcf5c1d0e6f6b27e34a94ba222f6c"
+        },
+        {
+          "engine": "Prisma",
+          "threads": 3,
+          "spp": 128,
+          "seconds": [
+            7.14864392002346,
+            6.622405233007157,
+            5.840952925995225
+          ],
+          "median": 6.622405233007157,
+          "display_rgb_mae_255": 2.5025160047743054,
+          "crop_mae_255": 3.3716591379634857,
+          "rmse_255": 4.724197832116409,
+          "file": "controls/morning-prisma-128.png",
+          "sha256": "bf8cdc0d251a1f9192edd1e800d30f2baebf8632837f5a762d64b6f03a77f98a"
+        }
+      ]
+    }
+  ]
+}

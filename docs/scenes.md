@@ -59,6 +59,12 @@ through [mesh loading](../examples/berry-pop/geometry.hpp) and
 [scene setup](../examples/berry-pop/main.cpp). The temporary mesh files are
 local implementation details, not a general interchange format.
 
+## From one triangle to a moving model
+
+Follow [Knot](knot.md) to sweep a closed mesh along a curve, export it to OBJ
+and render a full turn under fixed lights. The same `Mesh`, `Studio` and
+`render` calls apply.
+
 ## Source map
 
 | Task | Source |
@@ -66,5 +72,6 @@ local implementation details, not a general interchange format.
 | Follow a complete scene from mesh to image | [Berry POP](../examples/berry-pop/main.cpp) |
 | Understand vectors, optics and deterministic sampling | [math.hpp](../include/prisma/math.hpp) |
 | Build a bounding volume hierarchy (BVH) and trace rays | [mesh.hpp](../include/prisma/mesh.hpp) |
+| Export a triangle mesh | [obj.hpp](../include/prisma/obj.hpp) |
 | Change area lights, occlusion, reflections and gel transmission | [studio.hpp](../include/prisma/studio.hpp) |
 | Follow the orthographic camera, thread pool and PPM output | [render.hpp](../include/prisma/render.hpp) |

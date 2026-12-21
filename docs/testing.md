@@ -2,7 +2,7 @@
 
 [Setup](setup.md) · [Render commands](../README.md) · [Benchmark protocol](../benchmarks/nectar/README.md)
 
-Run from the repository root. The three checks below are separate: a passing
+Run from the repository root. The checks below are separate: a passing
 core test does not confirm that a browser can load the viewer.
 
 [Lab 01: optics, particles and simulation checks](../benchmarks/lab01/README.md)
@@ -17,6 +17,21 @@ make check
 and misses, masks, ray limits, normals, PPM header and payload, background and
 center pixels. It requires identical bytes with one and three workers.
 Keep assertions enabled; do not supply `-DNDEBUG` for this check.
+
+The [OBJ test](../tests/obj.cpp) also runs under `make check`. It exercises
+incomplete normals, one-based indices and rejection of invalid geometry.
+
+## Knot
+
+```sh
+make check-knot
+```
+
+The [sequence test](../tests/check_knot.py) uses Python 3.9+ to inspect a
+still and an eight-frame turntable in a temporary directory. It checks the
+exported vertex normals, edge pairing across both seams, frame numbering,
+distinct views, repeatability of the initial pose and invalid inputs. This
+is not a test for self-intersections or perceptual motion quality.
 
 ## Berry POP
 
@@ -69,7 +84,7 @@ For new measurements, use the [separate Linux harness](../benchmarks/nectar/READ
 
 | Symptom | What to check |
 | --- | --- |
-| Repository not found | Confirm your GitHub account can read the private repository and Git uses that account. |
+| Repository not found | Check the public HTTPS clone URL in [setup](setup.md#clone-and-verify) and your network connection. |
 | Missing `std::jthread` or `starts_with` | Check both compiler and standard library versions. Restore `-std=c++20` if overriding flags. |
 | Missing `three` | Install from the repository root with `pnpm --dir examples/berry-pop install --frozen-lockfile --ignore-scripts`. |
 | Cannot open a mesh or find the executable | Run `make all meshes` before calling the Python script directly. Run it from the repository root. |
@@ -87,6 +102,7 @@ This is a record of the guide validation, not a live CI badge.
 | Check | Observed result |
 | --- | --- |
 | C++ core and standalone example | Thread outputs identical; 256 × 256 triangle rendered and inspected |
+| Knot | OBJ reimported with Three.js (24,576 triangles); 48 distinct frames at 320 × 320 and a two-second H.264 encode at 24 fps |
 | Berry POP | Both 640 × 640 renders matched every reference RGB channel; 320 × 320 macro rendered |
 | Chromium | Mobile (390 × 844) and desktop (1280 × 800) captures inspected; interaction checks passed on Ubuntu 24.04 |
 | Néctar archive | Six CSV rows regenerated exactly from timestamps |

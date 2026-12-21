@@ -7,7 +7,7 @@ dependencies. The benchmarks are separate from both.
 
 | Task | Tools |
 | --- | --- |
-| Core and triangle | Git, GNU Make, C++20 compiler and standard library with `std::jthread` |
+| Core, triangle and [Knot](knot.md) | Git, GNU Make, C++20 compiler and standard library with `std::jthread` |
 | Berry POP PNGs | Core tools plus Node.js 24, pnpm 11, Python 3.9+ (standard library only) |
 | [Interactive viewer](viewer.md) | GNU Make, Node.js, pnpm, a local HTTP server and a WebGL 2 browser |
 | Browser automation | Viewer tools plus npm and Playwright Chromium; [isolated install](testing.md#viewer) |
@@ -50,8 +50,7 @@ pnpm and Python there too, rather than mixing Windows executables with WSL.
 
 ## Clone and verify
 
-Use an authenticated Git credential manager or an SSH key with repository access.
-Do not put a token in the clone URL.
+The public repository can be cloned over HTTPS without a GitHub account.
 
 ```sh
 git clone --branch dev https://github.com/Mdx2025/prisma-render.git
@@ -62,6 +61,10 @@ make check
 The test writes `build/single.ppm` and `build/multi.ppm`. If you change compiler,
 flags or operating system, use a fresh checkout or force a rebuild with
 `make -B check` and `make -B check-demo`. Never copy the binary meshes between hosts.
+
+For a first model and animation, follow [Knot](knot.md). No Node.js packages
+are required. The optional sequence test uses Python 3.9+ and video encoding
+uses FFmpeg.
 
 ## Optional example tools
 

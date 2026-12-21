@@ -13,7 +13,10 @@ meshes: | build
 	node $(EX)/export.js
 build/test: tests/core.cpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
-check: build/test
+build/test-obj: tests/obj.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+check: build/test build/test-obj
+	./build/test-obj
 	./build/test
 demo: all meshes
 	python3 $(EX)/render.py --width 640 --spp 12 0 1
@@ -25,3 +28,10 @@ check-demo: demo
 .PHONY: preview
 preview:
 	node $(EX)/build-preview.mjs
+
+build/knot: examples/knot/main.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-knot
+check-knot: build/knot
+	python3 tests/check_knot.py

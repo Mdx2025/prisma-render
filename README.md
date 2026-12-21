@@ -1,50 +1,89 @@
 # Prisma Engine
 
-Prisma is an experimental, header-only **C++20 CPU renderer** for product images.
-It renders triangle meshes offline without a GPU, browser or external graphics engine.
+**Model a 3D object in code, light it, and render a still or a sequence of frames on the CPU.**
+
+Prisma is an experimental C++20 rendering library for developers and AI coding agents.
+You define the geometry, materials and motion in a program that runs offline
+without a GPU. Change one parameter and render the same scene again, from the
+same angle, under the same lights.
+
+| [Néctar · macro detail](benchmarks/nectar/README.md) | [Knot · model and animate](docs/knot.md) | [Coins · glass](benchmarks/lab01/README.md#coins) |
+| :---: | :---: | :---: |
+| [<img src="benchmarks/nectar/results/prisma.png" width="300" alt="Fine fibers along the edge of a raspberry">](benchmarks/nectar/results/prisma.png) | [<img src="docs/knot.webp" width="300" alt="A blue glazed trefoil rotating under fixed studio lights">](docs/knot.md) | [<img src="benchmarks/lab01/images/prisma-1.png" width="300" alt="Three tilted glass discs with narrow bands of color along their rims">](benchmarks/lab01/images/glass.png) |
+
+Knot runs on the **core library**. Néctar and Coins are **research scenes** with
+their own rendering code. Their specialized materials are not built-in presets.
+
+## First render
+
+You'll need Git, GNU Make and a C++20 compiler with thread support.
+[Setup for Linux, macOS and Windows (WSL 2)](docs/setup.md).
+
+```sh
+git clone --branch dev https://github.com/Mdx2025/prisma-render.git
+cd prisma-render
+make build/knot
+./build/knot 1 512 8 out/still
+```
+
+Open `out/still/knot.obj` in a 3D editor to inspect the **24,576 triangles**.
+Open `out/still/frame-000.ppm` in a PPM viewer to see the glaze and reflections.
+The OBJ contains geometry and normals, not the shader or lights.
+
+To render a turntable, change the frame count and use a new output directory:
+
+```sh
+./build/knot 48 320 4 out/spin
+```
+
+That's one full turn in 48 frames, or two seconds at 24 fps.
+[Edit the model, change the finish and encode an MP4](docs/knot.md).
+
+## Build your own scene
+
+| Goal | Start here |
+| --- | --- |
+| Draw your first triangle | [A minimal scene](docs/scenes.md) walks through vertices, faces, the camera and sampling. |
+| Create a model | [Knot](examples/knot/main.cpp) sweeps a circle along a curve, joins the seams and [exports OBJ](include/prisma/obj.hpp). |
+| Light a product | [Berry POP](docs/berry-pop.md) uses area lights and a translucent gel material to render PNGs. |
+| Animate an object | [Knot's turntable](docs/knot.md) rotates vertices and normals together while the lights stay still. |
+| Check a change | [Tests and troubleshooting](docs/testing.md) covers geometry, image comparisons and repeatability. |
+
+The [header-only core](include/prisma/) traces triangle meshes with an orthographic
+camera. It does not include a visual modeler, a timeline or a text-to-3D model.
+For example, ask an agent to narrow the tube in Knot without moving the camera,
+then compare the first frame of each take.
 
 ## Néctar · one raspberry, two renderers
+
+How long does it take to generate the geometry, assemble the scene and save a PNG?
 
 | Blender Cycles · 31.045 s | Prisma Lab · 12.226 s |
 | :---: | :---: |
 | [![Cycles raspberry with a glossy upper rim and visible fibers](benchmarks/nectar/results/cycles.png)](benchmarks/nectar/results/cycles.png) | [![Prisma Lab raspberry with granular highlights and deep red shadows](benchmarks/nectar/results/prisma.png)](benchmarks/nectar/results/prisma.png) |
 
-Each image comes from the median **complete run**, from an empty configured
-scene to a saved PNG. Both paths used 310,859 triangles, 1080 × 1080 pixels,
-24 samples per pixel and four CPU threads on the same AMD EPYC-Milan.
+These are the **median runs out of three per renderer**. Both used the same
+310,859 triangles, 1080 × 1080 pixels, 24 samples per pixel and four CPU threads
+on the same AMD EPYC-Milan. The materials and lighting differ. This measures
+two workflows, not speed at equal image quality.
 
-| Stage (seconds) | Blender Cycles 5.2.3 LTS | Prisma Lab |
-| --- | ---: | ---: |
-| Generation and remaining setup | 0.135 | 0.094 |
-| Mesh assembly | 0.923 | 0.130 |
-| Render and save | 29.987 | 12.002 |
-| **Total** | **31.045** | **12.226** |
-
-The Lab snapshot includes a specialized lens and raspberry shader **not present
-in the base library**. Materials, lighting and work per sample differ. The images
-show those differences; these times do not establish a general speedup at equal
-quality. [Inspect all six runs, earlier controls and reproduction commands](benchmarks/nectar/README.md).
+[Reproduce Néctar](benchmarks/nectar/README.md) · [Inspect all six runs](benchmarks/nectar/results/benchmark.csv)
 
 ## More rendering tests
 
-| [Coins · glass dispersion](benchmarks/lab01/README.md#coins) | [Mist · point shadows](benchmarks/lab01/README.md#mist-and-flow) | [Flow · motion](benchmarks/lab01/README.md#mist-and-flow) |
+| [Mist · shadows](benchmarks/lab01/README.md#mist-and-flow) | [Flow · motion](benchmarks/lab01/README.md#mist-and-flow) | [Velvet · fibers](benchmarks/lab01/README.md#ruby-and-fibers) |
 | :---: | :---: | :---: |
-| ![Three tilted glass discs with colored rims](benchmarks/lab01/images/prisma-1.png) | ![A dense cloud with a shadowed center](benchmarks/lab01/images/prisma-2.png) | ![A flowing sheet of fine particles](benchmarks/lab01/images/prisma-3.png) |
+| <img src="benchmarks/lab01/images/prisma-2.png" width="300" alt="A dense cloud with a shadowed center"> | <img src="benchmarks/lab01/images/prisma-3.png" width="300" alt="A flowing sheet of fine particles"> | <img src="benchmarks/lab01/images/velvet.png" width="300" alt="Close-up of a raspberry covered in fine fibers"> |
 
-[Compare all four Lab 01 scenes with Cycles](benchmarks/lab01/README.md) · [Water simulation](benchmarks/lab01/README.md#water-impact) · [Fiber rendering](benchmarks/lab01/README.md#ruby-and-fibers)
+[Lab 01](benchmarks/lab01/README.md) includes glass, two studies with 85,000 particles,
+a [water simulation](benchmarks/lab01/README.md#water-impact) and a
+[96-frame rendering exercise](benchmarks/lab01/README.md#run-the-studies).
 
-## First render
+## Where Prisma is heading
 
-Use Git, GNU Make and a C++20 compiler with thread support.
-[Setup for Linux, macOS and Windows](docs/setup.md).
+The goal is to create detailed models and cinematic animation from reusable scene
+descriptions. The next tests should answer three questions: does the model
+match its reference from multiple angles, do its materials hold up under new
+lighting, and do those details stay stable in motion?
 
-```sh
-git clone --branch dev https://github.com/Mdx2025/prisma-render.git
-cd prisma-render
-make check
-```
-
-The test renders a 32 × 32 scene with one and three workers. A pass means
-`build/single.ppm` and `build/multi.ppm` are byte-for-byte identical.
-
-[Write your first scene](docs/scenes.md) · [Render Berry POP as PNG](docs/berry-pop.md) · [Tests and troubleshooting](docs/testing.md)
+[Propose a scene or reproduce a benchmark](docs/challenges.md).

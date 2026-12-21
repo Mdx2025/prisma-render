@@ -111,6 +111,17 @@ Three runs describe this scene on this host. They do not establish performance
 on other assets, GPUs or hardware. Matching samples per pixel does not match
 work per sample, image quality or error.
 
+### Where the time went
+
+Stages from the selected runs, in seconds (not independent stage medians):
+
+| Stage | Blender Cycles 5.2.3 LTS | Prisma Lab |
+| --- | ---: | ---: |
+| Generation and remaining setup | 0.135 | 0.094 |
+| Mesh assembly | 0.923 | 0.130 |
+| Render and save | 29.987 | 12.002 |
+| **Total** | **31.045** | **12.226** |
+
 ## Earlier isolated tests
 
 These measurements used different boundaries. **Do not add them together**

@@ -179,7 +179,14 @@ public:
       tri[i] = {a, points[f.b].p - a, points[f.c].p - a, 1u << f.kind};
     }
   }
-  const Box &bounds() const { return nodes.front().box; }
+  const Box &bounds() const {
+    if (nodes.empty() || tri.size() != faces.size())
+      throw std::logic_error("build the mesh before tracing");
+    return nodes.front().box;
+  }
+  V geometricNormal(Hit h) const {
+    return unit(cross(tri[h.id].ab, tri[h.id].ac));
+  }
   template <bool any = false>
   Hit trace(Ray ray, uint32_t select = visible, float tmax = 1.e15f) const {
     auto inverse = [](float x) { return abs(x) > 1e-18f ? 1 / x : copysignf(1e18f, x); };

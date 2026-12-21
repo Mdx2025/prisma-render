@@ -39,6 +39,24 @@ To render a turntable, change the frame count and use a new output directory:
 That's one full turn in 48 frames, or two seconds at 24 fps.
 [Edit the model, change the finish and encode an MP4](docs/knot.md).
 
+## Glass, liquid and metal
+
+| [Amber · glass and liquid](benchmarks/atelier/README.md) | [Marine · same geometry](benchmarks/atelier/README.md) | [Alloy · reflected light](benchmarks/atelier/README.md) |
+| :---: | :---: | :---: |
+| ![Amber perfume in a thick glass bottle with a ribbed gold cap](benchmarks/atelier/images/amber.png) | ![Blue liquid and a silver cap at a different angle](benchmarks/atelier/images/marine.png) | ![Three rings reflecting each other against a dark blue studio](benchmarks/atelier/images/alloy.png) |
+
+Atelier uses the public C++ headers. Try a material change without rebuilding:
+
+```sh
+make build/atelier
+./build/atelier perfume out/amber --yaw 19
+./build/atelier perfume out/blue --yaw 19 --marine 1
+```
+
+Compare the two `frame-000.ppm` files. The OBJ is identical; the liquid,
+metal and studio colors change. [Lens and material guide](docs/optics.md)
+· [CPU timings, image errors and a 96-frame turn](benchmarks/atelier/README.md).
+
 ## Build your own scene
 
 | Goal | Start here |
@@ -49,8 +67,8 @@ That's one full turn in 48 frames, or two seconds at 24 fps.
 | Animate an object | [Knot's turntable](docs/knot.md) rotates vertices and normals together while the lights stay still. |
 | Check a change | [Tests and troubleshooting](docs/testing.md) covers geometry, image comparisons and repeatability. |
 
-The [header-only core](include/prisma/) traces triangle meshes with an orthographic
-camera. It does not include a visual modeler, a timeline or a text-to-3D model.
+The [header-only core](include/prisma/) traces triangle meshes with orthographic
+or perspective cameras. It does not include a visual modeler, a timeline or a text-to-3D model.
 For example, ask an agent to narrow the tube in Knot without moving the camera,
 then compare the first frame of each take.
 

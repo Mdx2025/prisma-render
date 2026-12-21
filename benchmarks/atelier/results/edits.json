@@ -1,0 +1,44 @@
+[
+  {
+    "command": "./build/atelier perfume out/edits/first --width 256 --spp 12 --obj 0",
+    "wall_ms": 516.237,
+    "render_ms": 479.721,
+    "rgb_sha256": "6885eea5d37e78065cecec6c9af517a94afbd0a572ecdda06e87fbc63d4b3895"
+  },
+  {
+    "command": "./build/atelier perfume out/edits/light --width 256 --spp 12 --obj 0 --light -35",
+    "wall_ms": 596.692,
+    "render_ms": 562.969,
+    "rgb_sha256": "7975e29da40a0b36412d83ed5720dc4ff900513f8bb85db322991a338f4e1515"
+  },
+  {
+    "command": "./build/atelier perfume out/edits/dilute --width 256 --spp 12 --obj 0 --density 0.55",
+    "wall_ms": 534.475,
+    "render_ms": 494.973,
+    "rgb_sha256": "82874d0d81c4af99c8bbb3ddba3911b0a5c82174e8d8d6e517490adb8a599e53"
+  },
+  {
+    "command": "./build/atelier perfume out/edits/blue --width 256 --spp 12 --obj 0 --marine 1",
+    "wall_ms": 581.317,
+    "render_ms": 531.428,
+    "rgb_sha256": "ecd9ad4bf45664053484f53e1d129430b28c39986e90fcdc22d25e614a511b9d"
+  },
+  {
+    "command": "./build/atelier alloy out/edits/polished --width 256 --spp 12 --obj 0 --rough 0.07",
+    "wall_ms": 306.098,
+    "render_ms": 243.061,
+    "rgb_sha256": "04eebe9d07b453034f3bf3cca18cd0a8c30988e4c38783404ff6e4e64318755e"
+  },
+  {
+    "command": "./build/atelier alloy out/edits/satin --width 256 --spp 12 --obj 0 --rough 0.39",
+    "wall_ms": 266.504,
+    "render_ms": 201.397,
+    "rgb_sha256": "1ae582f2ec3cbab4c637b61c00404d2b1969ba3ed7e3d5fd73756cbdce34294a"
+  },
+  {
+    "command": "./build/atelier lens out/edits/focus --width 256 --spp 12 --obj 0 --aperture 0.15",
+    "wall_ms": 488.389,
+    "render_ms": 443.525,
+    "rgb_sha256": "51f3d69f2786fc50f546822fd4a93d6c74ab4787f7b7704536b1c25937d2b31c"
+  }
+]

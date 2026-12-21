@@ -21,6 +21,24 @@ Keep assertions enabled; do not supply `-DNDEBUG` for this check.
 The [OBJ test](../tests/obj.cpp) also runs under `make check`. It exercises
 incomplete normals, one-based indices and rejection of invalid geometry.
 
+[Optics tests](../tests/optics.cpp) cover a two-interface slab, absorption,
+total internal reflection, the focus plane, a vertical softbox, shader
+failures and sampling budgets. All run under `make check`.
+
+## Atelier
+
+```sh
+make check-atelier
+python3 benchmarks/atelier/report.py
+```
+
+Python 3.9+ is sufficient. The first command renders tiny scenes and checks
+topology, dimensions, normals, CLI errors, repeatability across thread counts
+and geometry preservation across material edits. The liquid surface is
+intentionally open at its rim. The second command **reads the recorded
+measurements**, not a fresh timing run. See [Atelier](../benchmarks/atelier/README.md)
+to reproduce the experiment and inspect the 96-frame sequence.
+
 ## Knot
 
 ```sh

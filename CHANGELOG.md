@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add a perspective lens, RGB absorption, dielectric interfaces, bounded reflections and optional adaptive sampling. The original orthographic API is unchanged.
+- Fix vertical softboxes, detect unbuilt meshes and invalid framebuffers, and propagate shader failures across worker threads.
+- Add Atelier: a perfume bottle, metal finishes, a refraction grid, CLI edits, paired timing runs and a 96-frame motion study.
+
 ### 2026-12-20
 
 - Added a standalone OBJ writer for triangle meshes and a procedural trefoil example with studio lighting and turntable output.

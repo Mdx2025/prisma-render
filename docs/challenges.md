@@ -2,7 +2,9 @@
 
 [Prisma](../README.md) · [Existing tests](testing.md) · [Néctar protocol](../benchmarks/nectar/README.md)
 
-These are **proposed experiments**, not published results. A fast frame can
+[Atelier](../benchmarks/atelier/README.md) now implements the synthetic bottle,
+lighting edits and turntable. Matching a **real** bottle to held-out
+photographs is still a proposed experiment. A fast frame can
 still have the wrong silhouette, an implausible reflection or a flickering edge.
 
 ## First challenge: a perfume bottle

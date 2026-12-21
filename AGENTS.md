@@ -12,6 +12,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 
 - For interactive review links, use `make preview` after installing example dependencies. Serve only `build/preview/`. Reuse `viewer/camera.mjs` for smooth interaction; do not replace the viewer with stills.
 - Run `make check` for the core. Use the README for Berry POP dependencies and `make demo`.
+- For optics and CLI edits, run `make check-atelier`. Use `python3 benchmarks/atelier/report.py` to read the archive, not to time a new render.
 - On the MDX fleet host, builds, typechecks, lint and tests run through `test-remote run <slug> -- <command>`, never as bare commands.
 - Size tests to the change (`~/.openclaw/workspace/docs/fast-tests-playbook.md` §0): add a test only for a real risk, open only the screens the change touches, and keep browser suites in CI selected by impact with a nightly full sweep.
 
@@ -24,6 +25,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 ## Structure
 
 - `examples/berry-pop/`: geometry exporter, scene and PNG writer.
+- `benchmarks/atelier/`: C++ product scenes, paired CPU measurements and motion controls built against the public headers.
 - `include/prisma/`: header-only library; keep scene assets and JS out of this directory.
 - `tests/`: tests.
 

@@ -15,7 +15,8 @@ build/test: tests/core.cpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
 build/test-obj: tests/obj.cpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
-check: build/test build/test-obj
+check: build/test build/test-obj build/test-optics
+	./build/test-optics
 	./build/test-obj
 	./build/test
 demo: all meshes
@@ -35,3 +36,13 @@ build/knot: examples/knot/main.cpp $(HEADERS) | build
 .PHONY: check-knot
 check-knot: build/knot
 	python3 tests/check_knot.py
+
+build/atelier: benchmarks/atelier/main.cpp benchmarks/atelier/models.hpp benchmarks/atelier/studio.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/test-optics: tests/optics.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-atelier
+check-atelier: build/atelier
+	python3 tests/check_atelier.py

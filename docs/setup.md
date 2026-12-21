@@ -8,6 +8,7 @@ dependencies. The benchmarks are separate from both.
 | Task | Tools |
 | --- | --- |
 | Core, triangle and [Knot](knot.md) | Git, GNU Make, C++20 compiler and standard library with `std::jthread` |
+| [Atelier](../benchmarks/atelier/README.md) | Core tools with floating-point `std::from_chars`; Python 3.9+ for measurement scripts |
 | Berry POP PNGs | Core tools plus Node.js 24, pnpm 11, Python 3.9+ (standard library only) |
 | [Interactive viewer](viewer.md) | GNU Make, Node.js, pnpm, a local HTTP server and a WebGL 2 browser |
 | Browser automation | Viewer tools plus npm and Playwright Chromium; [isolated install](testing.md#viewer) |

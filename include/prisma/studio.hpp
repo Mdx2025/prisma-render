@@ -14,7 +14,11 @@ struct Softbox {
   Softbox(V center, V target, V color, float w, float h, float flux, float spec, float tilt)
       : p(center), normal(unit(target - center)), rgb(color), width(w), height(h), power(flux),
         reflection(spec) {
-    V x = unit(cross(normal, {0, 1, 0})), y = cross(x, normal);
+    if (!(dot(normal, normal) > .99f && w > 0 && h > 0))
+      throw std::invalid_argument("softbox needs a direction and positive dimensions");
+    // A straight overhead panel has no horizontal cross product with world up.
+    V reference = abs(normal.y) > .999999f ? V{0, 0, 1} : V{0, 1, 0};
+    V x = unit(cross(normal, reference)), y = cross(x, normal);
     axis = x * cosf(tilt) + y * sinf(tilt);
     up = y * cosf(tilt) - x * sinf(tilt);
   }

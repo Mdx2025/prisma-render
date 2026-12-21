@@ -34,7 +34,11 @@ use a dot and a zero-based index, e.g. `camera.eye.0`. To add fields, replace
 their parent object or edit the JSON directly. Names start with an ASCII
 letter and contain at most 64 ASCII letters, digits, underscores or hyphens.
 
-A complete small scene:
+### A six-part model
+
+A base, a cap and four screws use just two material slots. Save this as
+`model.json` in the repository root, then use `s=model.json` in the
+[Fast and Photoreal example](../README.md#build-your-own-scene).
 
 ```json
 {
@@ -60,6 +64,24 @@ Lengths are **millimetres**, Y is up. `eye` and `target` define a perspective
 camera; their XZ projections must be distinct. `fov` is in degrees. Optional
 `background` is linear RGB, `light` rotates the four studio lights in degrees.
 The lighting rig is tuned for tabletop products near the origin.
+
+### Turn the dial
+
+The [brass dial](../examples/studio/dial.json) uses the same shapes plus a
+torus and circular arrays. Its `rotor` group rotates the grip, face, rim and
+pointer together without moving the scale. After [rendering the original](../README.md#build-your-own-scene),
+change the Y rotation from 108 to 243 degrees:
+
+```sh
+./prisma set examples/studio/dial.json parts.rotor.rot.1 243 --out out/turned.json
+./prisma render out/turned.json --photo examples/studio/tabletop.json \
+  --width 512 --spp 128 --out out/turned.png
+```
+
+The [Tabletop settings](../examples/studio/tabletop.json) are for a small
+object centered at the origin, resting on the floor at `y = 0`. For a different
+scene, change the light positions, targets and sizes in millimetres.
+Focus follows the scene's camera target unless you set `focus_mm`.
 
 ## Keep a worker alive
 

@@ -73,8 +73,13 @@ other**. The 768-pixel comparison above keeps geometry and samples fixed.
 
 On the original Linux toolchain, verify the five [full-size PNG digests](finals.sha256)
 with `(cd out/finals && sha256sum -c ../../benchmarks/espresso/photo/finals.sha256)`.
-Different compilers, math libraries or PNG compression can change exact
-bytes. The small previews in this repository are separate renders.
+For a single shot, add `--ignore-missing` to GNU `sha256sum -c` in the
+output directory and check that the expected filename reports `OK`.
+A repeat of Italian Morning matched the 2048 px digest on Linux x86-64
+with GCC 13.3.0, the default Makefile flags (`-O3 -ffp-contract=off`),
+Python 3.12.12 and zlib 1.3.1. Different compilers, math libraries or PNG
+compression can change exact bytes. The small previews in this repository
+are separate renders.
 
 For one shot, append `--shots macro`. To start with editable inputs only:
 

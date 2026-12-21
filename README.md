@@ -1,169 +1,156 @@
 # Prisma Engine
 
-**Model a 3D object in code, light it, and render a still or a sequence of frames.**
+**Model, light and animate 3D objects in code.** Prisma is an experimental
+C++20 renderer for developers and AI coding agents. Edit a JSON scene,
+preview it without recompiling and render offline on the CPU.
 
-Prisma is an experimental C++20 rendering library for developers and AI coding agents.
-You define the geometry, materials and motion in a program that runs offline
-on the CPU. **Knot, Atelier and Studio** also have an experimental [WebGPU renderer](docs/compute.md).
-The Node command requests Metal on macOS and Vulkan on Linux. The CPU library
-needs neither Node nor a GPU.
-
-| [Néctar · macro detail](benchmarks/nectar/README.md) | [Knot · model and animate](docs/knot.md) | [Coins · glass](benchmarks/lab01/README.md#coins) |
+| Italian Morning | Studio | Macro |
 | :---: | :---: | :---: |
-| [<img src="benchmarks/nectar/results/prisma.png" width="300" alt="Fine fibers along the edge of a raspberry">](benchmarks/nectar/results/prisma.png) | [<img src="docs/knot.webp" width="300" alt="A blue glazed trefoil rotating under fixed studio lights">](docs/knot.md) | [<img src="benchmarks/lab01/images/prisma-1.png" width="300" alt="Three tilted glass discs with narrow bands of color along their rims">](benchmarks/lab01/images/glass.png) |
+| [![Chrome lever machine, walnut tamper and two cups on marble](benchmarks/espresso/photo/morning.png)](benchmarks/espresso/photo/morning.png) | [![Lever machine against a seamless grey backdrop](benchmarks/espresso/photo/studio.png)](benchmarks/espresso/photo/studio.png) | [![Espresso pouring into a porcelain cup, with bubbles in the crema](benchmarks/espresso/photo/macro.png)](benchmarks/espresso/photo/macro.png) |
 
-Knot runs on the **core library**. Néctar and Coins are **research scenes** with
-their own rendering code. Their specialized materials are not built-in presets.
+[**Espresso V2**](benchmarks/espresso/photo/README.md) · [Photoreal](docs/photoreal.md) previews at
+512 × 512 and 96 samples per pixel. The repo includes the model generator,
+HDR panorama, materials, lights and camera settings for all three shots.
+Italian Morning has 418 parts and 19 material slots.
 
-## First render
+[Start](#render-espresso-v2) · [Your scene](#build-your-own-scene) · [Benchmarks](#cpu-benchmarks) · [Changelog](CHANGELOG.md)
 
-You'll need Git, GNU Make and a C++20 compiler with thread support.
+## Render Espresso V2
+
+You need Git, GNU Make, a C++20 compiler with thread support, Python 3.9+
+and a little-endian CPU.
+No GPU, Blender, Node.js or third-party Python packages are needed for these shots.
 [Setup for Linux, macOS and Windows (WSL 2)](docs/setup.md).
 
+Run from the repository root after cloning. Use a new directory for each
+run of `takes.py` and fresh filenames for individual exports.
+
 ```sh
-git clone --branch dev https://github.com/Mdx2025/prisma-render.git
+git clone https://github.com/Mdx2025/prisma-render.git
 cd prisma-render
-make build/knot
-./build/knot 1 512 8 out/still
-```
-
-Open `out/still/knot.obj` in a 3D editor to inspect the **24,576 triangles**.
-Open `out/still/frame-000.ppm` in a PPM viewer to see the glaze and reflections.
-The OBJ contains geometry and normals, not the shader or lights.
-
-The CPU examples select a worker count automatically. To cap Knot at four
-workers, run `./build/knot 1 512 8 out/four 4`. For a quick **draft**, try
-`./build/knot 1 256 2 out/draft`; that is a smaller workload, not a speed comparison.
-In [six matched CPU tests](benchmarks/speed/README.md), end-to-end time fell by
-12.7–31.8% with identical images and OBJ files. Those numbers are not GPU timings.
-
-To render a turntable, change the frame count and use a new output directory:
-
-```sh
-./build/knot 48 320 4 out/spin
-```
-
-That's one full turn in 48 frames, or two seconds at 24 fps.
-[Edit the model, change the finish and encode an MP4](docs/knot.md).
-
-## Prisma Studio · edit without recompiling
-
-| [Chrome · right view](benchmarks/espresso/hero.png) | [Green lacquer · left view](benchmarks/espresso/lacquer.png) |
-| :---: | :---: |
-| [![A chrome lever espresso machine, gauge, walnut handles and coffee cup](benchmarks/espresso/hero.png)](benchmarks/espresso/README.md) | [![The same geometry in green lacquer under warmer light](benchmarks/espresso/lacquer.png)](benchmarks/espresso/README.md) |
-
-With Python 3.9+ and the same C++ toolchain, edit an actual product scene,
-render it and export an animated GLB. No mesh editor or package install is
-needed for these commands.
-
-```sh
 make build/studio
-s=benchmarks/espresso/espresso.json
-./prisma preview "$s" --out out/espresso.png
-./prisma live "$s" < benchmarks/espresso/finish.jsonl
-./prisma export out/espresso-lacquer.json --out out/lacquer.glb
+python3 benchmarks/espresso/photo/takes.py out/espresso --width 512 --spp 96
 ```
 
-[Lab 03 · Espresso](benchmarks/espresso/README.md) uses 150 solid instances,
-16 materials and a plate with 91 through-bores. The alternative changes the
-finishes, camera and light, **not** the geometry. Try the [JSONL editing
-session, shape reference and agent commands](docs/studio.md).
-
-### Photoreal · final CPU frames
-
-| [Studio](benchmarks/espresso/photo/studio.png) | [Italian Morning](benchmarks/espresso/photo/morning.png) | [Macro](benchmarks/espresso/photo/macro.png) |
-| :---: | :---: | :---: |
-| [![Espresso against a neutral paper sweep](benchmarks/espresso/photo/studio.png)](benchmarks/espresso/photo/README.md) | [![Morning light across walnut, chrome and marble](benchmarks/espresso/photo/morning.png)](benchmarks/espresso/photo/README.md) | [![Espresso hitting the crema in a porcelain demitasse](benchmarks/espresso/photo/macro.png)](benchmarks/espresso/photo/README.md) |
-
-Fast remains the default. For softer shadows, HDR reflections, textured
-materials and lens blur, try [Photoreal](docs/photoreal.md) on the same model:
+Open `out/espresso/` to find `morning.png`, `studio.png` and `macro.png`.
+For **Italian Morning at 2048 × 2048** and 256 samples per pixel, run:
 
 ```sh
-./prisma render benchmarks/espresso/espresso.json --photo benchmarks/espresso/photo/studio.json --width 512 --spp 64 --out out/photo.png
+python3 benchmarks/espresso/photo/takes.py out/final --width 2048 --spp 256 --shots morning
 ```
 
-[Espresso V2](benchmarks/espresso/photo/README.md) includes three editable
-takes and a separate CPU control against Cycles. More samples cost more time;
-the speed numbers for Fast do not apply to these final frames.
+The full-size images are generated locally. To verify just this shot on Linux,
+compare `sha256sum out/final/morning.png` to the `morning.png` entry in
+[finals.sha256](benchmarks/espresso/photo/finals.sha256). The
+[reproduction notes](benchmarks/espresso/photo/README.md#make-and-edit-a-take)
+explain why the exact bytes can vary across systems.
 
-## Try WebGPU
+## Edit in Prisma Studio without recompiling
 
-For a local comparison with no server, build a single HTML file using Node.js 24:
+The [quick start](#render-espresso-v2) writes two JSON files per shot.
+In `out/espresso/`, `studio.json` describes
+the model and camera, while `studio-photo.json` sets the lighting, lens and
+surface textures. Try making the walnut handles less glossy:
 
 ```sh
-make build/gpu-scene build/knot build/atelier
-node examples/compute/preview.mjs build/prisma.html
+./prisma set out/espresso/studio.json materials.walnut.rough 0.45 --out out/wood.json
+./prisma preview out/wood.json --out out/draft.png
+./prisma render out/wood.json --photo out/espresso/studio-photo.json \
+  --width 512 --spp 64 --out out/wood.png
+./prisma export out/wood.json --out out/wood.glb
 ```
 
-Open `build/prisma.html` in a WebGPU-capable browser. Choose a scene and
-**Render with WebGPU**. Compare the result to the embedded CPU reference or
-inspect the amplified difference. [Command-line benchmarks](docs/compute.md)
-include process startup and file output; the browser experiment does not.
+- **Fast** is the default renderer. Use it for framing and quick edits. Keep the worker
+  running with [`prisma live` and JSONL](docs/studio.md#keep-a-worker-alive).
+- **[Photoreal](docs/photoreal.md)** is the optional CPU path tracer. Pass
+  `--photo` for multi-bounce lighting, HDR reflections, soft shadows, material
+  maps and depth of field. Save a PNG or a linear OpenEXR.
+- **Animated GLB** carries geometry, basic PBR materials and mechanical motion,
+  not the photographic lighting or procedural textures. Keep both JSON files
+  and their assets to reproduce the look. [Export formats](docs/studio.md#output-and-inspection)
 
-## Glass, liquid and metal
-
-| [Amber · glass and liquid](benchmarks/atelier/README.md) | [Marine · same geometry](benchmarks/atelier/README.md) | [Alloy · reflected light](benchmarks/atelier/README.md) |
-| :---: | :---: | :---: |
-| ![Amber perfume in a thick glass bottle with a ribbed gold cap](benchmarks/atelier/images/amber.png) | ![Blue liquid and a silver cap at a different angle](benchmarks/atelier/images/marine.png) | ![Three rings reflecting each other against a dark blue studio](benchmarks/atelier/images/alloy.png) |
-
-Atelier uses the public C++ headers. Try a material change without rebuilding:
-
-```sh
-make build/atelier
-./build/atelier perfume out/amber --yaw 19
-./build/atelier perfume out/blue --yaw 19 --marine 1
-```
-
-Compare the two `frame-000.ppm` files. The OBJ is identical; the liquid,
-metal and studio colors change. [Lens and material guide](docs/optics.md)
-· [CPU timings, image errors and a 96-frame turn](benchmarks/atelier/README.md).
+[Compare Fast and Photoreal on identical geometry](benchmarks/espresso/photo/README.md#same-geometry-two-render-modes)
+· [Original Espresso and live editing example](benchmarks/espresso/README.md)
 
 ## Build your own scene
 
-| Goal | Start here |
-| --- | --- |
-| Draw your first triangle | [A minimal scene](docs/scenes.md) walks through vertices, faces, the camera and sampling. |
-| Edit an assembly | [Studio](docs/studio.md) validates scenes, previews edits, measures frame time and exports GLB, OBJ, PNG or linear EXR. |
-| Create a model | [Knot](examples/knot/scene.hpp) sweeps a circle along a curve, joins the seams and [exports OBJ](include/prisma/obj.hpp). |
-| Light a product | [Berry POP](docs/berry-pop.md) uses area lights and a translucent gel material to render PNGs. |
-| Animate an object | [Knot's turntable](docs/knot.md) rotates vertices and normals together while the lights stay still. |
-| Check a change | [Tests and troubleshooting](docs/testing.md) covers geometry, image comparisons and repeatability. |
+**Does Photoreal work on other objects?** Yes. You supply the geometry and
+materials. The 91 holes in Espresso's drip tray are real openings in the
+mesh. Even the stream of coffee and the bubbles are modeled surfaces.
 
-The [header-only core](include/prisma/) traces triangle meshes with orthographic
-or perspective cameras. It does not include a visual modeler, a timeline or a text-to-3D model.
-For example, ask an agent to narrow the tube in Knot without moving the camera,
-then compare the first frame of each take.
+The [brass dial](examples/studio/dial.json) uses simple shapes and a circular
+array of 120 ribs. Both images use the same geometry, camera and 128 samples
+per pixel. Look at how the grip reflects in the lacquer.
 
-## Néctar · one raspberry, two renderers
-
-How long does it take to generate the geometry, assemble the scene and save a PNG?
-
-| Blender Cycles · 31.045 s | Prisma Lab · 12.226 s |
+| Fast · default | Photoreal · tabletop lighting |
 | :---: | :---: |
-| [![Cycles raspberry with a glossy upper rim and visible fibers](benchmarks/nectar/results/cycles.png)](benchmarks/nectar/results/cycles.png) | [![Prisma Lab raspberry with granular highlights and deep red shadows](benchmarks/nectar/results/prisma.png)](benchmarks/nectar/results/prisma.png) |
+| [![Brass dial in the default Fast studio](examples/studio/dial-fast.png)](examples/studio/dial-fast.png) | [![Brass dial and green lacquer on marble in Photoreal](examples/studio/dial.png)](examples/studio/dial.png) |
 
-These are the **median runs out of three per renderer**. Both used the same
-310,859 triangles, 1080 × 1080 pixels, 24 samples per pixel and four CPU threads
-on the same AMD EPYC-Milan. The materials and lighting differ. This measures
-two workflows, not speed at equal image quality.
+```sh
+make build/studio
+s=examples/studio/dial.json
+./prisma render "$s" --width 512 --spp 128 --out out/dial-fast.png
+./prisma render "$s" --photo examples/studio/tabletop.json \
+  --width 512 --spp 128 --out out/dial.png
+```
 
-[Reproduce Néctar](benchmarks/nectar/README.md) · [Inspect all six runs](benchmarks/nectar/results/benchmark.csv)
+**To light your own Studio model**, substitute its path for the dial JSON
+and choose new output filenames. [Tabletop](examples/studio/tabletop.json)
+uses the bundled HDR panorama, two area lights and a marble surface.
+It works with any material names. The [Espresso preset](benchmarks/espresso/photo/studio.json)
+expects six specific names. [Adjust the lights and focus](docs/photoreal.md)
+to suit your object's size.
 
-## More rendering tests
+- **Studio JSON:** start with [six parts](docs/studio.md#a-six-part-model)
+  or [turn the dial](docs/studio.md#turn-the-dial). Combine [primitives, lathed profiles, sweeps and arrays](docs/studio.md#shape-reference)
+  or use [optional boolean operations (CSG)](docs/studio.md#booleans-optional).
+- **C++:** [draw your first triangle](docs/scenes.md) with the
+  [header-only library](include/prisma/). No Python required.
 
-| [Mist · shadows](benchmarks/lab01/README.md#mist-and-flow) | [Flow · motion](benchmarks/lab01/README.md#mist-and-flow) | [Velvet · fibers](benchmarks/lab01/README.md#ruby-and-fibers) |
+Prisma has no visual modeler or built-in text-to-3D model.
+
+## More examples
+
+| [Knot · animation](docs/knot.md) | [Atelier · glass and liquid](benchmarks/atelier/README.md) | [Atelier · metal](docs/optics.md) |
 | :---: | :---: | :---: |
-| <img src="benchmarks/lab01/images/prisma-2.png" width="300" alt="A dense cloud with a shadowed center"> | <img src="benchmarks/lab01/images/prisma-3.png" width="300" alt="A flowing sheet of fine particles"> | <img src="benchmarks/lab01/images/velvet.png" width="300" alt="Close-up of a raspberry covered in fine fibers"> |
+| ![Blue glazed trefoil rotating under fixed lights](docs/knot.webp) | ![Amber perfume inside a thick glass bottle](benchmarks/atelier/images/amber.png) | ![Three rings reflecting one another](benchmarks/atelier/images/alloy.png) |
 
-[Lab 01](benchmarks/lab01/README.md) includes glass, two studies with 85,000 particles,
-a [water simulation](benchmarks/lab01/README.md#water-impact) and a
-[96-frame rendering exercise](benchmarks/lab01/README.md#run-the-studies).
+- **[Knot](docs/knot.md)** uses C++ alone. Run `make build/knot`, then
+  `./build/knot 48 320 4 out/spin` for an OBJ and 48 frames (one turn in two seconds at 24 fps).
+- **[Atelier](benchmarks/atelier/README.md)** changes the glass, liquid and
+  lighting without changing the bottle geometry.
+- **[Berry POP](docs/berry-pop.md)** pairs procedural fruit with a translucent
+  gel material. [Install the example tools](docs/setup.md#optional-example-tools)
+  to run `make demo` or open the [interactive viewer](docs/viewer.md).
+- **[Experimental WebGPU](docs/compute.md)** supports Knot, Atelier and Studio.
+  [Compare the browser output with CPU references](docs/compute.md#render-in-a-browser).
+  WebGPU does not run Photoreal.
 
-## Where Prisma is heading
+## CPU benchmarks
 
-The goal is to create detailed models and cinematic animation from reusable scene
-descriptions. The next tests should answer three questions: does the model
-match its reference from multiple angles, do its materials hold up under new
-lighting, and do those details stay stable in motion?
+[Espresso V2 vs. Blender Cycles](benchmarks/espresso/photo/README.md#cpu-control)
+uses the same model, camera and two area lights, **not** the gallery lighting.
+At **1024 × 1024** on three AMD EPYC-Milan CPU threads, Prisma at 128
+samples per pixel took **33.54 s** versus **36.97 s** for Cycles at 64 (medians of three runs).
+Prisma had lower mean absolute RGB error against a 512-sample Cycles reference
+(2.418 vs. 2.577 on a 0–255 display scale). At 64 samples Prisma was faster but
+had more error. At 384 × 384, Prisma at 128 took longer than Cycles at 64.
+
+[Raw 1024 px results](benchmarks/espresso/photo/results-1024.json) · [Recalculate the metrics](docs/testing.md#photoreal) · [Tests and troubleshooting](docs/testing.md)
+
+Separately, [six Knot and Atelier workloads](benchmarks/speed/README.md)
+took 12.7–31.8% less time than the previous CPU implementation. All 53 images
+and six OBJ files matched byte for byte. These are not Photoreal or GPU timings.
+
+## Research scenes
+
+| [Néctar · fibers](benchmarks/nectar/README.md) | [Coins · glass](benchmarks/lab01/README.md#coins) | [Flow · particles](benchmarks/lab01/README.md#mist-and-flow) |
+| :---: | :---: | :---: |
+| ![Fine fibers on a raspberry](benchmarks/nectar/results/prisma.png) | ![Three tilted glass discs](benchmarks/lab01/images/prisma-1.png) | ![A flowing sheet of particles](benchmarks/lab01/images/prisma-3.png) |
+
+These experiments use their own rendering code, not Studio presets.
+[Néctar](benchmarks/nectar/README.md) compares complete raspberry workflows
+with different lighting and materials. [Lab 01](benchmarks/lab01/README.md)
+explores glass, shadows, fibers, particles and [water impact](benchmarks/lab01/README.md#water-impact).
 
 [Propose a scene or reproduce a benchmark](docs/challenges.md).

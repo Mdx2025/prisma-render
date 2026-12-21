@@ -22,9 +22,11 @@ Use fresh output paths. The first command after compilation uses Fast. The
 second and third use the same **original** scene; for the remodeled cup and
 the three final takes use [takes.py](../benchmarks/espresso/photo/takes.py).
 
-For a **different model**, start with `--photo benchmarks/espresso/photo/control.json`
-(no named material overrides) or point `--photo` at a file containing
-`{}`. To light an arbitrary Studio object with the bundled panorama, save:
+For a **different model**, try the [brass dial example](../README.md#build-your-own-scene).
+Its `--photo examples/studio/tabletop.json` settings use two lights, the
+bundled HDR panorama and a marble floor without assuming any material names.
+For a neutral comparison, use `--photo benchmarks/espresso/photo/control.json`
+or point `--photo` at a file containing `{}`. For the panorama alone, save:
 
 ```json
 {

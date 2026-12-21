@@ -6,6 +6,9 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#if defined(__linux__)
+#include <sched.h>
+#endif
 
 namespace prisma {
 inline unsigned char printChannel(float x) {
@@ -24,14 +27,50 @@ inline void save(const std::vector<V> &linear, int w, int h, const std::string &
       throw std::invalid_argument("non-finite framebuffer");
   std::ofstream out(path, std::ios::binary);
   out << "P6\n" << w << " " << h << "\n255\n";
-  for (int i = 0; i < w * h; i++) {
-    V c = linear[i];
-    for (int j = 0; j < 3; j++)
-      out.put(printChannel(c[j]));
+  std::vector<char> row(3 * w);
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      V c = linear[y * w + x];
+      row[3 * x] = char(printChannel(c.x));
+      row[3 * x + 1] = char(printChannel(c.y));
+      row[3 * x + 2] = char(printChannel(c.z));
+    }
+    out.write(row.data(), row.size());
   }
   out.close();
   if (!out)
     throw std::runtime_error("cannot write " + path);
+}
+
+// A portable default for offline examples. Explicit worker counts win.
+inline int defaultWorkers() {
+#if defined(__linux__) && defined(CPU_COUNT)
+  cpu_set_t allowed;
+  int workers = sched_getaffinity(0, sizeof(allowed), &allowed) == 0
+                    ? std::clamp(CPU_COUNT(&allowed), 1, 128)
+                    : int(std::clamp(std::thread::hardware_concurrency(), 1u, 128u));
+  // A container can see the host's CPUs yet be limited to a few cores.
+  // On cgroup v2 respect both the job's quota and tighter parent quotas.
+  std::ifstream membership("/proc/self/cgroup");
+  std::string path;
+  while (std::getline(membership, path) && !path.starts_with("0::/")) {
+  }
+  path = path.starts_with("0::/") ? path.substr(3) : "/";
+  if (path.find("..") != std::string::npos)
+    path = "/";
+  for (;;) {
+    std::ifstream cpu("/sys/fs/cgroup" + path + "/cpu.max");
+    uint64_t quota, period;
+    if (cpu >> quota >> period && quota && period)
+      workers = int(min<uint64_t>(workers, 1 + (quota - 1) / period));
+    if (path == "/")
+      break;
+    path.resize(max<size_t>(1, path.rfind('/')));
+  }
+  return workers;
+#else
+  return int(std::clamp(std::thread::hardware_concurrency(), 1u, 128u));
+#endif
 }
 
 struct Frame {

@@ -93,10 +93,10 @@ struct Campaign {
 
   V direct(const Vertex &v, V normal) const {
     V irradiance(.18f);
+    V point = turn(v.p, -angle), facing = turn(normal, -angle);
     for (const auto &box : panels) {
-      V delta = box.p - turn(v.p, -angle);
-      irradiance +=
-          box.rgb * (box.power * sat(dot(turn(normal, -angle), unit(delta))) / dot(delta, delta));
+      V delta = box.p - point;
+      irradiance += box.rgb * (box.power * sat(dot(facing, unit(delta))) / dot(delta, delta));
     }
     return irradiance;
   }
@@ -154,20 +154,19 @@ struct Campaign {
 
   V trace(const Mesh &mesh, Ray ray) const {
     auto shader = [&](const Vertex &v, Kind, bool front) { return material(v, front); };
-    bool missed = false;
-    auto room = [&](Ray r, float b) {
-      if (r.o.y == ray.o.y && r.o.z == ray.o.z && r.o.x == ray.o.x)
-        missed = true;
-      return environment(r, b);
-    };
+    auto room = [&](Ray r, float b) { return environment(r, b); };
     auto diffuse = [&](const Vertex &v, V n) { return direct(v, n); };
-    V c = transport(mesh, ray, shader, room, diffuse);
-    if (missed && !grid && ray.d.y < -.001f) {
+    Hit first = mesh.trace(ray);
+    if (first.id >= 0)
+      return transportFromHit(mesh, ray, first, shader, room, diffuse, 12, 1);
+    V c = environment(ray, 0);
+    if (!grid && ray.d.y < -.001f) {
       V p = ray.at(-ray.o.y / ray.d.y);
       if (dot(p, p) < 12) {
         Ray up{p, {ray.d.x, -ray.d.y, ray.d.z}};
-        if (mesh.trace<true>(up).id >= 0)
-          c = mix(c, transport(mesh, up, shader, room, diffuse, 10, 0),
+        Hit reflected = mesh.trace(up);
+        if (reflected.id >= 0)
+          c = mix(c, transportFromHit(mesh, up, reflected, shader, room, diffuse, 10, 0),
                   .22f * ease(11, .8f, dot(p, p)));
       }
     }

@@ -36,7 +36,7 @@ def main():
     p.add_argument('frames', nargs='+', type=int, choices=(0, 1), help='0: raspberry, 1: strawberry')
     p.add_argument('--width', type=int, default=1280, help='Square output, multiple of 16')
     p.add_argument('--spp', type=int, default=8, help='Camera samples per pixel')
-    p.add_argument('--threads', type=int, default=4)
+    p.add_argument('--threads', type=int, help='CPU workers (default: automatic)')
     p.add_argument('--macro', action='store_true', help='Use a tighter crop')
     p.add_argument('--out', type=Path, default=Path('out'))
     args = p.parse_args()
@@ -48,7 +48,8 @@ def main():
         for frame in args.frames:
             stem = f'F{frame:03}' + ('-macro' if args.macro else '')
             path = Path(temp) / (stem + '.ppm')
-            cmd = [program, str(frame), str(args.width), str(args.spp), str(args.threads), path]
+            workers = 'auto' if args.threads is None else str(args.threads)
+            cmd = [program, str(frame), str(args.width), str(args.spp), workers, path]
             if args.macro:
                 cmd.append('--macro')
             subprocess.run(cmd, check=True)

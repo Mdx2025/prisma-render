@@ -29,6 +29,8 @@ else:
             raise ValueError('expected the local Atelier executable')
         folder = args.out / Path(argv[2]).name
         argv[2] = str(folder)
+        # Pin the original four-worker workload even on larger hosts.
+        argv.extend(['--workers', '4'])
         start = time.perf_counter()
         subprocess.run(argv, check=True)
         wall = round(1000 * (time.perf_counter() - start), 3)

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Prisma · Render lab</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#15181f;--grey:#5d6571;--line:#d9dce2;--blue:#1653d7}
+body{margin:0;background:#f9fafb;color:var(--ink);font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+main{max-width:1120px;margin:auto;padding:0 40px 60px}
+header,footer,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer{padding:23px 0;border-bottom:1px solid var(--line)}
+header b{font-size:25px;letter-spacing:-1.2px}
+header span{font-size:15px;color:var(--grey);border-left:1px solid var(--line);padding-left:16px;margin-left:16px}
+small,footer,summary,.sub{font-size:14px;color:var(--grey)}
+.tag{font:600 12px/1.4 ui-monospace,monospace;color:var(--blue);letter-spacing:.06em;text-transform:uppercase}
+section{display:grid;grid-template-columns:1.12fr 1fr;gap:6%;align-items:center;margin:40px 0 48px}
+h1,h2{margin:4px 0 0;letter-spacing:-.05em;font-size:clamp(42px,5vw,62px);line-height:1.08}
+h2{font-size:36px}
+p{margin:8px 0 16px;color:var(--grey)}
+button,input,summary{cursor:pointer}
+button{font:inherit;color:inherit;border:0;padding:0;background:none;border-radius:8px}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #4385fb;outline-offset:3px}
+button:disabled{cursor:default;opacity:.54}
+img,canvas{display:block;width:100%;aspect-ratio:1;object-fit:contain}
+#view{overflow:hidden;border-radius:16px;position:relative;background:#e7ecf3}
+#view span{position:absolute;top:16px;left:16px;border-radius:6px;font-size:12px;font-weight:600;padding:6px 10px;color:#fff;background:#10141de0}
+#choose{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:22px 0}
+#choose button{font-size:13px;font-weight:500}
+#choose canvas{border-radius:8px;margin:0 0 6px}
+#choose button[aria-pressed=true] canvas{outline:2px solid var(--blue);outline-offset:3px}
+#choose button[aria-pressed=true]{color:var(--blue);font-weight:bold}
+#spec{font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}
+#run{background:var(--blue);color:white;display:flex;justify-content:space-between;width:100%;padding:13px 18px;font-weight:600;align-items:center}
+#run:hover:not(:disabled){background:#103ca5}
+#run svg{width:20px;height:20px}
+.actions{margin-top:14px;font-size:14px;flex-wrap:wrap}
+#tabs{display:flex;padding:3px;background:#eaedf1;border-radius:9px}
+#tabs button{border-radius:7px;padding:6px 12px;font-size:13px;font-weight:500}
+#tabs button[aria-pressed=true]{background:#fff;box-shadow:0 1px 3px #0002}
+#save{color:var(--blue);font-weight:600}
+#status{font-size:14px;margin:10px 0;min-height:2.9em}
+dl{display:grid;grid-template-columns:repeat(3,1fr);margin:18px 0;padding-top:15px;border-top:1px solid var(--line);gap:6px}
+dt{font-size:12px;color:var(--grey)}
+dd{margin:4px 0 0;font-size:clamp(18px,1.8vw,23px);font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+details p{font-size:14px}
+#work{border-top:1px solid var(--line);padding:36px 0 6px}
+#gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 16px;margin:22px 0 40px}
+#gallery button{font-size:14px;font-weight:600;text-align:left}
+#gallery img{border-radius:10px;margin-bottom:8px}
+dialog{background:#fff;color:var(--ink);border:0;padding:14px;border-radius:14px;width:min(96vw,82vh,1120px)}
+dialog::backdrop{background:#0b0d13cd}
+dialog .row{margin-top:10px;font-size:14px}
+dialog button{font-weight:600;padding:6px 12px;background:#edf0f4}
+footer{border-bottom:0;border-top:1px solid var(--line)}
+@media(max-width:760px){
+ main{padding:0 20px 24px}
+ header{padding:16px 0}
+ header b{font-size:21px}
+ header span{font-size:14px;margin-left:10px;padding-left:10px}
+ .tag{font-size:11px}
+ section{grid-template-columns:1fr;gap:18px;margin:20px 0 30px}
+ #choose{gap:10px;margin:17px 0}
+ #choose button{font-size:12px}
+ #tabs button{font-size:12px;padding:6px 8px}
+ #spec{font-size:12px}
+ #status{min-height:0}
+ #gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 10px}
+ #gallery button,footer{font-size:12px}
+ #work{padding-top:26px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><div><b>Prisma</b><span>Render lab</span></div><div class="tag">WebGPU · Offline</div></header>
+<section>
+  <div>
+    <div id="view"><canvas id="screen" width="512" height="512" aria-label="Selected render"></canvas><span id="label">CPU reference</span></div>
+    <div class="actions">
+      <div id="tabs" role="group" aria-label="Display mode">
+        <button aria-pressed="true">CPU</button><button disabled>WebGPU</button><button disabled>Difference ×16</button>
+      </div>
+      <button id="save" disabled>Save PNG ↓</button>
+    </div>
+  </div>
+  <div>
+    <div id="which" class="tag">Scene 01 / 05</div>
+    <h1 id="title">Knot</h1>
+    <p id="caption"></p>
+    <div id="spec"></div>
+    <div id="choose" role="group" aria-label="Choose a scene"></div>
+    <button id="run" disabled><span>Render with WebGPU</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.8" fill="none"/></svg></button>
+    <p id="status" role="status">Loading reference renders…</p>
+    <dl>
+      <div><dt>Setup</dt><dd id="setup">–</dd></div>
+      <div><dt>Render + read</dt><dd id="time">–</dd></div>
+      <div><dt>PSNR vs CPU</dt><dd id="psnr">–</dd></div>
+    </dl>
+    <details><summary>What does this measure?</summary>
+      <p>WebGPU traces the selected model on this device. Setup includes device creation, shader compilation, scene decompression and upload. Render + read measures dispatch to mapped pixels. Repeat the render to reuse the pipeline.</p>
+      <p>The CPU image was rendered beforehand with the same geometry, camera and uniform samples. It is not a timing on this computer. PSNR compares 8-bit RGB values, not optical accuracy. Difference multiplies absolute channel changes by 16.</p>
+    </details>
+  </div>
+</section>
+<div id="work"><div class="tag">Atelier</div><h2>Materials in detail</h2>
+<p>Open a CPU render to inspect the finish. These gallery images are not the timed workload.</p></div>
+<div id="gallery"></div>
+<footer><span>Prisma Engine · Procedural scenes</span><span>Local files only</span></footer>
+</main>
+<dialog><img alt=""><div class="row"><span></span><button>Close</button></div></dialog>
+<script type="module">
+/* kernel */
+/* assets */
+const $ = id => document.getElementById(id);
+const { scenes, shaders, gallery } = assets;
+const tabs = [...$('tabs').children];
+const names = ['Amber · 19°', 'Marine · −26°', 'Light · +35°', 'Polished · 0.07', 'Satin · 0.39',
+  'Alloy · three finishes', 'Lens · refraction', 'Full turn · 12 fps preview', 'Sampling · difference ×16'];
+const modal = document.querySelector('dialog');
+gallery.forEach((url, i) => {
+  const b = document.createElement('button');
+  const img = new Image();
+  img.src = url; img.alt = '';
+  b.append(img, names[i]);
+  b.onclick = () => {
+    modal.querySelector('img').src = url;
+    modal.querySelector('img').alt = names[i];
+    modal.querySelector('span').textContent = names[i];
+    modal.showModal();
+  };
+  $('gallery').append(b);
+});
+modal.querySelector('button').onclick = () => modal.close();
+async function inflate(input) {
+  const raw = Uint8Array.from(atob(input), c => c.charCodeAt(0));
+  const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+function paint(canvas, pixels) {
+  canvas.width = canvas.height = pixels.width;
+  canvas.getContext('2d').putImageData(pixels, 0, 0);
+}
+function image(bytes, width, step) {
+  const rgba = new ImageData(width, width);
+  for (let i=0, j=0; i<bytes.length; i+=step, j+=4) {
+    rgba.data[j] = bytes[i]; rgba.data[j+1] = bytes[i+1]; rgba.data[j+2] = bytes[i+2];
+    rgba.data[j+3] = 255;
+  }
+  return rgba;
+}
+let scene, device, draw, failure, software, gpuResult, difference;
+const label = ['CPU reference', 'WebGPU render', 'Absolute difference ×16'];
+function show(mode) {
+  paint($('screen'), [scene.cpu, gpuResult, difference][mode]);
+  $('label').textContent = label[mode];
+  tabs.forEach((button, i) => {
+    button.disabled = i !== 0 && !gpuResult;
+    button.setAttribute('aria-pressed', String(i === mode));
+  });
+}
+tabs.forEach((button, i) => button.onclick = () => show(i));
+$('save').onclick = () => {
+  const link = document.createElement('a');
+  link.download = scene.name + '-' + $('label').textContent.split(' ')[0] + '.png';
+  link.href = $('screen').toDataURL();
+  link.click();
+};
+const available = Boolean(navigator.gpu);
+function select(item) {
+  device?.destroy();
+  draw = device = gpuResult = difference = failure = null;
+  scene = item;
+  delete $('run').dataset.software;
+  $('which').textContent = 'Scene 0' + (scenes.indexOf(item)+1) + ' / 05';
+  $('title').textContent = item.name;
+  $('caption').textContent = item.caption;
+  $('spec').textContent = item.width+' × '+item.width+' px   ·   '+item.spp+' spp   ·   '+item.triangles.toLocaleString('en-US')+' triangles';
+  scenes.forEach(s => s.button.setAttribute('aria-pressed', String(s === item)));
+  $('run').disabled = !available;
+  $('run').firstChild.textContent = 'Render with WebGPU';
+  $('status').textContent = available ? 'The CPU reference is ready. Render locally to compare pixels.' :
+    'WebGPU is unavailable in this browser. You can still inspect every CPU reference.';
+  $('setup').textContent = $('time').textContent = $('psnr').textContent = '–';
+  $('save').disabled = false;
+  show(0);
+}
+function compare() {
+  const a = scene.cpu.data, b = gpuResult.data;
+  difference = new ImageData(scene.width, scene.width);
+  let sum = 0;
+  for (let i=0; i<a.length; ++i) {
+    if (i%4 === 3) { difference.data[i] = 255; continue; }
+    const delta = Math.abs(a[i]-b[i]);
+    sum += delta*delta;
+    difference.data[i] = Math.min(delta*16, 255);
+  }
+  const mse = sum/(scene.width*scene.width*3);
+  $('psnr').textContent = mse ? (10*Math.log10(255*255/mse)).toFixed(2)+' dB' : 'Identical';
+}
+function duration(ms) { return ms < 1000 ? ms.toFixed(1)+' ms' : (ms/1000).toFixed(2)+' s'; }
+
+$('run').onclick = async () => {
+  $('run').disabled = true;
+  scenes.forEach(s => s.button.disabled = true);
+  try {
+    $('status').textContent = 'Preparing WebGPU…';
+    if (!draw) {
+      const start = performance.now();
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!adapter) throw Error('No WebGPU adapter found. Showing the CPU reference.');
+      software = isSoftware(adapter.info || {}) || adapter.isFallbackAdapter;
+      if (software && !$('run').dataset.software) {
+        $('run').dataset.software = 'yes';
+        $('run').firstChild.textContent = 'Validate in software';
+        $('status').textContent = 'Software adapter. This check can take a minute and will not report hardware timings.';
+        return;
+      }
+      device = await adapter.requestDevice();
+      const current = device;
+      failure = null;
+      device.addEventListener('uncapturederror', e => { if (current === device) failure = e.error; });
+      device.lost.then(info => { if (current === device && info.reason !== 'destroyed') failure = Error(info.message); });
+      const code = shaders.common + (scene.subject === 'knot' ? shaders.knot : shaders.atelier);
+      const prepare = await makeKernel(device, globalThis, scene.subject, code);
+      device.pushErrorScope('validation');
+      draw = prepare(await inflate(scene.mesh), 1, scene.width, scene.spp, scene.settings);
+      await device.queue.onSubmittedWorkDone();
+      const error = await device.popErrorScope();
+      if (failure || error) throw failure || error;
+      $('setup').textContent = software ? 'Software' : duration(elapsed(start));
+    } else if (!software) $('setup').textContent = 'Reused';
+    $('status').textContent = 'Tracing rays and reading pixels…';
+    device.pushErrorScope('validation');
+    let result;
+    const ms = await draw(0, pixels => result = image(pixels, scene.width, 4));
+    const error = await device.popErrorScope();
+    if (failure || error) throw failure || error;
+    gpuResult = result;
+    compare();
+    show(1);
+    $('time').textContent = software ? '–' : duration(ms);
+    $('status').textContent = software ? 'Software validation only. No hardware speed measurement.' :
+      'Rendered on this device. Switch views to inspect the differences.';
+    $('run').firstChild.textContent = 'Render again';
+  } catch (error) {
+    device?.destroy();
+    device = draw = null;
+    $('status').textContent = error.message || 'Render failed. The CPU reference remains available.';
+  } finally {
+    $('run').disabled = false;
+    scenes.forEach(s => s.button.disabled = false);
+  }
+};
+try {
+  for (const item of scenes) {
+    item.cpu = image(await inflate(item.reference), item.width, 3);
+    const b = item.button = document.createElement('button');
+    const c = document.createElement('canvas');
+    paint(c, item.cpu);
+    b.append(c, item.name);
+    b.onclick = () => { if (item !== scene) select(item); };
+    b.disabled = true;
+    $('choose').append(b);
+  }
+  scenes.forEach(s => s.button.disabled = false);
+  select(scenes[0]);
+} catch {
+  $('status').textContent = 'This browser cannot open compressed scene data. Use the gallery below.';
+}
+</script>
+</body>
+</html>

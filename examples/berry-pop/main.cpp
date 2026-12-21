@@ -59,7 +59,8 @@ int main(int argc, char **argv) try {
   if (argc != 6 && !macro)
     throw std::invalid_argument("Usage: prisma FRUIT_ID WIDTH SPP THREADS file.ppm [--macro]");
   int f = number<int>(argv[1]);
-  int w = number<int>(argv[2]), s = number<int>(argv[3]), workers = number<int>(argv[4]);
+  int w = number<int>(argv[2]), s = number<int>(argv[3]);
+  int workers = std::string(argv[4]) == "auto" ? defaultWorkers() : number<int>(argv[4]);
   if (!(f >= 0 && f <= 1) || w < 64 || w > 8192 || w % 16 || s < 1 || s > 4096 || workers < 1 ||
       workers > 128)
     throw std::out_of_range("outside render limits");

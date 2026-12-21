@@ -7,6 +7,13 @@ core test does not confirm that a browser can load the viewer.
 
 [Lab 01: optics, particles and simulation checks](../benchmarks/lab01/README.md)
 
+## Performance and optional compute
+
+Run the [matched CPU benchmark](../benchmarks/speed/README.md) against the pinned baseline.
+For [Knot and Atelier WebGPU](compute.md), run `python3 tests/check_gpu.py` after setup.
+Use `python3 tests/check_gpu.py --benchmark hardware.json` for a matched hardware test.
+Software validation is not a hardware speed measurement.
+
 ## Core
 
 ```sh
@@ -128,3 +135,11 @@ This is a record of the guide validation, not a live CI badge.
 
 The native still check does not benchmark Blender. [Recorded paired runs](../benchmarks/nectar/README.md#recorded-runs)
 are separate evidence. Native Windows, WSL and macOS were not exercised in this validation.
+
+## Offline compute preview
+
+After following [the browser demo setup](compute.md#render-in-a-browser), use
+`node tests/compute-preview.cjs` with Playwright Chromium on `NODE_PATH`
+as in the viewer test. It checks repeated software rendering, state reset
+on scene changes, offline operation and the mobile no-WebGPU fallback.
+This is a functional test, not a physical GPU benchmark.

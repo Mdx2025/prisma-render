@@ -63,7 +63,8 @@ with TemporaryDirectory() as tmp:
     inspect(root/'lens/model.obj', 48768, 0)
     take('alloy','alloy')
     inspect(root/'alloy/model.obj', 64512, 0)
-    for bad in (['--rough','nan'], ['--seed','-1'], ['--spp','513'], ['--light']):
+    for bad in (['--rough','nan'], ['--seed','-1'], ['--spp','513'], ['--light'],
+                ['--yaw','-1.5x'], ['--density',''], ['--aperture',' .1'], ['--light','inf']):
         assert run([program, 'perfume', root/'bad', *bad], capture_output=True).returncode != 0
         assert not (root/'bad').exists()
     assert run([program, 'perfume', root/'a'], capture_output=True).returncode != 0

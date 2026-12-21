@@ -24,6 +24,15 @@ static void slab() {
   auto dark = [](Vertex, V) { return V(); };
   V c = transport(mesh, {{0, 0, 3}, {0, 0, -1}}, glass, room, dark, 4, 0);
   assert(near(c, V(1, expf(-1), expf(-2)) * sq(.96f), .0001f));
+  Ray ray{{0, 0, 3}, {0, 0, -1}};
+  auto first = mesh.trace(ray);
+  assert(near(c, transportFromHit(mesh, ray, first, glass, room, dark, 4, 0)));
+  first.id = int(mesh.faces.size());
+  try {
+    transportFromHit(mesh, ray, first, glass, room, dark, 4, 0);
+    assert(false);
+  } catch (const std::invalid_argument &) {
+  }
 }
 
 static void optics() {

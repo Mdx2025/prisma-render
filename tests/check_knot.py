@@ -47,6 +47,11 @@ with TemporaryDirectory() as tmp:
             assert len(data) == 64 * 64 * 3 and data != data[:3] * (64 * 64)
             pixels.add(data)
         assert len(pixels) == count
+    run(['build/knot', '1', '64', '2', root/'solo', '1'], check=True)
+    assert (root/'solo/frame-000.ppm').read_bytes() == (root/'1/frame-000.ppm').read_bytes()
+    for workers in ('0', '129', '4x'):
+        assert run(['build/knot', '1', '64', '2', root/'bad', workers], capture_output=True).returncode
+        assert not (root/'bad').exists()
     for invalid in ('0', '361', '2x'):
         assert run(['build/knot', invalid, '64', '2', root / 'bad']).returncode != 0
         assert not (root / 'bad').exists()

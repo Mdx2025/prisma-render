@@ -5,7 +5,8 @@
 What can we change without rebuilding the model? What is the cost of a preview?
 Atelier renders three procedural models with the **public C++20 headers**.
 There are no imported meshes, photographic textures, AI-generated frames,
-denoisers or GPU calls.
+denoisers or GPU calls in these CPU measurements. The optional [WebGPU
+port](../../docs/compute.md) supports the same models with uniform sampling.
 
 | Amber · 19° | Marine · −26° |
 | :---: | :---: |
@@ -39,7 +40,7 @@ at the cavity. A one-frame preview defaults to 384 × 384 at up to 16 spp.
 
 | Control | Range and meaning |
 | --- | --- |
-| `--width`, `--spp`, `--workers` | 16–2048 square pixels, 1–512 samples, 1–128 workers (default 4) |
+| `--width`, `--spp`, `--workers` | 16–2048 square pixels, 1–512 samples, 1–128 workers (automatic by default; pass 4 for the archived workload) |
 | `--frames`, `--yaw` | 1–360 poses over a full turn; start angle −360° to 360°. The camera and studio rotate together. |
 | `--light` | −180° to 180° rotation of the panels relative to the camera |
 | `--rough` | 0.01–0.6 finish width for the metal study and cap; each metal responds differently |
@@ -72,7 +73,11 @@ sampling mistakes that are difficult to see on a smooth finish.
 
 ## Sampling benchmark
 
-**Same renderer, same scene, different sampling.** Linux x86-64, AMD EPYC-Milan,
+**Same renderer, same scene, different sampling.** These archived measurements
+are from [f073445](https://github.com/Mdx2025/prisma-render/tree/f07344515cd99cd001a8ac2b4f629a60ac960b66/benchmarks/atelier).
+For the subsequent CPU changes see the [same-output comparison](../speed/README.md).
+
+Linux x86-64, AMD EPYC-Milan,
 GCC 15.2, `-O3 -ffp-contract=off`, four CPU workers. One warm-up per mode
 per case, then four pairs in alternating order (AB, BA, AB, BA). The median
 render time includes the camera and lighting setup but excludes model
@@ -165,6 +170,8 @@ python3 benchmarks/atelier/iterations.py
 python3 benchmarks/atelier/iterations.py --tokens
 ```
 
+The replay script now appends `--workers 4` to keep the historical CPU budget.
+The token count still measures the original literal lines in `iterations.txt`.
 The commands used 24–32 tokens each (median 30; `o200k_base`, excluding
 newlines). This counts **only the CLI text**, not reasoning, images, context,
 tool results or a model's total bill. A useful edit test is to change just

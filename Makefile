@@ -30,14 +30,14 @@ check-demo: demo
 preview:
 	node $(EX)/build-preview.mjs
 
-build/knot: examples/knot/main.cpp $(HEADERS) | build
+build/knot: examples/knot/main.cpp examples/knot/scene.hpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
 
 .PHONY: check-knot
 check-knot: build/knot
 	python3 tests/check_knot.py
 
-build/atelier: benchmarks/atelier/main.cpp benchmarks/atelier/models.hpp benchmarks/atelier/studio.hpp $(HEADERS) | build
+build/atelier: benchmarks/atelier/main.cpp benchmarks/atelier/models.hpp benchmarks/atelier/studio.hpp benchmarks/atelier/number.hpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
 
 build/test-optics: tests/optics.cpp $(HEADERS) | build
@@ -46,3 +46,6 @@ build/test-optics: tests/optics.cpp $(HEADERS) | build
 .PHONY: check-atelier
 check-atelier: build/atelier
 	python3 tests/check_atelier.py
+
+build/gpu-scene: examples/compute/export.cpp examples/knot/scene.hpp benchmarks/atelier/models.hpp benchmarks/atelier/studio.hpp benchmarks/atelier/number.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@

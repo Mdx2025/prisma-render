@@ -1,7 +1,7 @@
+#include "number.hpp"
 #include "studio.hpp"
 #include <prisma/obj.hpp>
 #include <prisma/render.hpp>
-#include <charconv>
 #include <chrono>
 #include <iostream>
 #include <sstream>
@@ -13,18 +13,12 @@ static double ms(Clock::time_point start) {
   return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 }
 
-template <class T> static T number(std::string_view s, T low, T high) {
-  T n{};
-  auto [p, ec] = std::from_chars(s.data(), s.data() + s.size(), n);
-  if (ec != std::errc{} || p != s.data() + s.size() || !(n >= low && n <= high))
-    throw std::invalid_argument("out of range: " + std::string(s));
-  return n;
-}
-
 int main(int argc, char **argv) try {
   if (argc == 2 && std::string_view(argv[1]) == "--help") {
     std::cout << "atelier perfume|alloy|lens NEW_DIRECTORY [options with defaults]\n"
-                 "--frames 1 --width 384 --spp 16 --workers 4 --seed 0 --adaptive 0.12 --obj 1\n"
+                 "--frames 1 --width 384 --spp 16 --workers "
+              << defaultWorkers()
+              << " --seed 0 --adaptive 0.12 --obj 1\n"
                  "--yaw 14 --light 0 --rough 0.19 --density 1 --aperture 0 --marine 0\n";
     return 0;
   }
@@ -34,7 +28,7 @@ int main(int argc, char **argv) try {
   if (subject != "perfume" && subject != "alloy" && subject != "lens")
     throw std::invalid_argument("unknown subject");
   fs::path dir(argv[2]);
-  int frames = 1, width = 384, spp = 16, workers = 4;
+  int frames = 1, width = 384, spp = 16, workers = 0;
   float yaw = 14, shift = 0, rough = .19f, density = 1, tolerance = .12f, aperture = 0;
   unsigned seed = 0;
   bool exportObj = true, marine = false;
@@ -69,6 +63,8 @@ int main(int argc, char **argv) try {
     else
       throw std::invalid_argument("unknown option: " + std::string(k));
   }
+  if (!workers)
+    workers = defaultWorkers();
   if (marine && subject != "perfume")
     throw std::invalid_argument("--marine is a perfume variation");
   if (!fs::create_directories(dir))

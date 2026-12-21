@@ -1,11 +1,12 @@
 # Prisma Engine
 
-**Model a 3D object in code, light it, and render a still or a sequence of frames on the CPU.**
+**Model a 3D object in code, light it, and render a still or a sequence of frames.**
 
 Prisma is an experimental C++20 rendering library for developers and AI coding agents.
 You define the geometry, materials and motion in a program that runs offline
-without a GPU. Change one parameter and render the same scene again, from the
-same angle, under the same lights.
+on the CPU. **Knot and Atelier** also have an experimental [WebGPU renderer](docs/compute.md).
+The Node command requests Metal on macOS and Vulkan on Linux. The CPU library
+needs neither Node nor a GPU.
 
 | [Néctar · macro detail](benchmarks/nectar/README.md) | [Knot · model and animate](docs/knot.md) | [Coins · glass](benchmarks/lab01/README.md#coins) |
 | :---: | :---: | :---: |
@@ -30,6 +31,12 @@ Open `out/still/knot.obj` in a 3D editor to inspect the **24,576 triangles**.
 Open `out/still/frame-000.ppm` in a PPM viewer to see the glaze and reflections.
 The OBJ contains geometry and normals, not the shader or lights.
 
+The CPU examples select a worker count automatically. To cap Knot at four
+workers, run `./build/knot 1 512 8 out/four 4`. For a quick **draft**, try
+`./build/knot 1 256 2 out/draft`; that is a smaller workload, not a speed comparison.
+In [six matched CPU tests](benchmarks/speed/README.md), end-to-end time fell by
+12.7–31.8% with identical images and OBJ files. Those numbers are not GPU timings.
+
 To render a turntable, change the frame count and use a new output directory:
 
 ```sh
@@ -38,6 +45,20 @@ To render a turntable, change the frame count and use a new output directory:
 
 That's one full turn in 48 frames, or two seconds at 24 fps.
 [Edit the model, change the finish and encode an MP4](docs/knot.md).
+
+## Try WebGPU
+
+For a local comparison with no server, build a single HTML file using Node.js 24:
+
+```sh
+make build/gpu-scene build/knot build/atelier
+node examples/compute/preview.mjs build/prisma.html
+```
+
+Open `build/prisma.html` in a WebGPU-capable browser. Choose a scene and
+**Render with WebGPU**. Compare the result to the embedded CPU reference or
+inspect the amplified difference. [Command-line benchmarks](docs/compute.md)
+include process startup and file output; the browser experiment does not.
 
 ## Glass, liquid and metal
 
@@ -62,7 +83,7 @@ metal and studio colors change. [Lens and material guide](docs/optics.md)
 | Goal | Start here |
 | --- | --- |
 | Draw your first triangle | [A minimal scene](docs/scenes.md) walks through vertices, faces, the camera and sampling. |
-| Create a model | [Knot](examples/knot/main.cpp) sweeps a circle along a curve, joins the seams and [exports OBJ](include/prisma/obj.hpp). |
+| Create a model | [Knot](examples/knot/scene.hpp) sweeps a circle along a curve, joins the seams and [exports OBJ](include/prisma/obj.hpp). |
 | Light a product | [Berry POP](docs/berry-pop.md) uses area lights and a translucent gel material to render PNGs. |
 | Animate an object | [Knot's turntable](docs/knot.md) rotates vertices and normals together while the lights stay still. |
 | Check a change | [Tests and troubleshooting](docs/testing.md) covers geometry, image comparisons and repeatability. |

@@ -28,7 +28,7 @@ python3 examples/berry-pop/render.py --out out/full --width 1536 --spp 40 --thre
 | Frame IDs | Required | 0 (raspberry), 1 (strawberry), or both |
 | `--width` | 1280 | 64–8192 pixels, multiple of 16 |
 | `--spp` | 8 | 1–4096 camera samples per pixel |
-| `--threads` | 4 | 1–128 workers |
+| `--threads` | auto | 1–128 workers; pass 4 to repeat the original workload |
 | `--out` | `out` | Output directory; matching filenames are replaced |
 | `--macro` | Off | Tighter framing; adds `-macro` to the filename |
 

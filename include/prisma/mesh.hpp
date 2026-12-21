@@ -1,6 +1,11 @@
 #pragma once
 #include "math.hpp"
 #include <limits>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#elif defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 #include <stdexcept>
 
 namespace prisma {
@@ -47,15 +52,83 @@ inline constexpr uint32_t solid = ~((1u << Air) | (1u << Crystal));
 inline constexpr uint32_t visible = ~(1u << Air);
 
 class Mesh {
-  std::vector<Node> nodes;
+  // Each branch fits one cache line. Negative links encode ~first triangle.
+  struct Link {
+    int index;
+    uint32_t mask;
+  };
+  struct alignas(64) Branch {
+    // For each axis: low endpoints of both children, then high endpoints.
+    float slab[3][4];
+    Link child[2];
+  };
+  Node root;
+  std::vector<Branch> branches;
+  static Link link(const Node &n) { return {n.count ? ~n.first : n.first, n.mask}; }
+
+  static void setChildren(Branch &branch, const Node &a, const Node &b) {
+    for (int k = 0; k < 3; k++) {
+      branch.slab[k][0] = a.box.lo[k];
+      branch.slab[k][1] = b.box.lo[k];
+      branch.slab[k][2] = a.box.hi[k];
+      branch.slab[k][3] = b.box.hi[k];
+    }
+    branch.child[0] = link(a);
+    branch.child[1] = link(b);
+  }
+
+  struct Slabs {
+    V origin, inv;
+    std::array<float, 2> near(const Branch &b) const {
+#if defined(__SSE2__)
+      // Pack (nearA, nearB, -farA, -farB), so max reduces both intervals.
+      auto axis = [&](int k) {
+        __m128 v = _mm_load_ps(b.slab[k]);
+        if (inv[k] < 0)
+          v = _mm_shuffle_ps(v, v, _MM_SHUFFLE(1, 0, 3, 2));
+        return _mm_mul_ps(_mm_sub_ps(v, _mm_set1_ps(origin[k])),
+                          _mm_set_ps(-inv[k], -inv[k], inv[k], inv[k]));
+      };
+      auto d = _mm_max_ps(_mm_max_ps(axis(0), axis(1)), axis(2));
+      auto lo = _mm_max_ps(d, _mm_setzero_ps());
+      auto hi = _mm_sub_ps(_mm_setzero_ps(), _mm_movehl_ps(d, d));
+      auto hit = _mm_cmple_ps(lo, hi);
+      auto dist = _mm_or_ps(_mm_and_ps(hit, lo), _mm_andnot_ps(hit, _mm_set1_ps(1.e20f)));
+      return {_mm_cvtss_f32(dist), _mm_cvtss_f32(_mm_shuffle_ps(dist, dist, 0x55))};
+#elif defined(__ARM_NEON)
+      auto axis = [&](int k) {
+        return vmulq_n_f32(vsubq_f32(vld1q_f32(b.slab[k]), vdupq_n_f32(origin[k])), inv[k]);
+      };
+      auto lower = [](float32x4_t x) { return vmin_f32(vget_low_f32(x), vget_high_f32(x)); };
+      auto upper = [](float32x4_t x) { return vmax_f32(vget_low_f32(x), vget_high_f32(x)); };
+      auto x = axis(0), y = axis(1), z = axis(2);
+      auto lo = vmax_f32(vdup_n_f32(0), vmax_f32(lower(x), vmax_f32(lower(y), lower(z))));
+      auto hi = vmin_f32(upper(x), vmin_f32(upper(y), upper(z)));
+      auto d = vbsl_f32(vcle_f32(lo, hi), lo, vdup_n_f32(1.e20f));
+      return {vget_lane_f32(d, 0), vget_lane_f32(d, 1)};
+#else
+      std::array<float, 2> distance;
+      for (int j = 0; j < 2; j++) {
+        float lo = 0, hi = 1.e20f;
+        for (int k = 0; k < 3; k++) {
+          float a = (b.slab[k][j] - origin[k]) * inv[k],
+                c = (b.slab[k][j + 2] - origin[k]) * inv[k];
+          lo = max(lo, min(a, c));
+          hi = min(hi, max(a, c));
+        }
+        distance[j] = lo <= hi ? lo : 1.e20f;
+      }
+      return distance;
+#endif
+    }
+  };
   struct Primitive {
     Box box;
     V center;
     Face face;
   };
-  // Twelve bucket surface-area split. Children are contiguous, so any-hit
-  // shadow rays can cheaply visit the nearer subtree first.
-  void split(std::vector<Primitive> &data, int node, int from, int to, int depth) {
+  // Twelve-bucket surface-area split; each parent stores both child bounds.
+  Node split(std::vector<Primitive> &data, int from, int to, int depth) {
     Box bounds, centers;
     uint32_t mask = 0;
     for (int i = from; i < to; i++) {
@@ -63,9 +136,13 @@ class Mesh {
       centers.add(data[i].center);
       mask |= 1u << data[i].face.kind;
     }
-    nodes[node] = {bounds, from, to - from, mask};
+    auto leaf = [&] {
+      // Only the first triangle of a leaf needs the exclusive end.
+      tri[from].end = to;
+      return Node{bounds, from, to - from, mask};
+    };
     if (to - from <= 5 || depth >= 48)
-      return;
+      return leaf();
     constexpr int B = 12;
     float cost = (to - from) * bounds.area(), scale = 0;
     int axis = -1, pivot = 0;
@@ -102,26 +179,55 @@ class Mesh {
       }
     }
     if (axis < 0)
-      return;
+      return leaf();
     int mid = std::partition(data.begin() + from, data.begin() + to,
                              [&](const Primitive &p) {
                                return (p.center[axis] - centers.lo[axis]) * scale < pivot;
                              }) -
               data.begin();
     if (mid == from || mid == to)
-      return;
-    int next = nodes.size();
-    nodes[node].first = next;
-    nodes[node].count = 0;
-    nodes.resize(next + 2);
-    split(data, next, from, mid, depth + 1);
-    split(data, next + 1, mid, to, depth + 1);
+      return leaf();
+    int next = int(branches.size());
+    branches.emplace_back();
+    Node a = split(data, from, mid, depth + 1);
+    Node b = split(data, mid, to, depth + 1);
+    setChildren(branches[next], a, b);
+    return {bounds, next, 0, mask};
   }
   struct Tri {
     V a, ab, ac;
     uint32_t mask;
+    int end = 0;
   };
   std::vector<Tri> tri;
+  void updateTriangle(int i) {
+    const auto &f = faces[i];
+    V a = points[f.a].p;
+    tri[i] = {a, points[f.b].p - a, points[f.c].p - a, 1u << f.kind, tri[i].end};
+  }
+  Node refitNode(int index) {
+    Box box;
+    if (index < 0) {
+      int first = ~index, end = tri[first].end;
+      uint32_t mask = 0;
+      for (int j = first; j < end; ++j) {
+        updateTriangle(j);
+        mask |= tri[j].mask;
+        const auto &f = faces[j];
+        box.add(points[f.a].p);
+        box.add(points[f.b].p);
+        box.add(points[f.c].p);
+      }
+      return {box, first, end - first, mask};
+    }
+    auto &branch = branches[index];
+    auto a = refitNode(branch.child[0].index);
+    auto b = refitNode(branch.child[1].index);
+    setChildren(branch, a, b);
+    box.add(a.box);
+    box.add(b.box);
+    return {box, index, 0, a.mask | b.mask};
+  }
 
 public:
   std::vector<Vertex> points;
@@ -170,23 +276,51 @@ public:
       b.add(points[f.c].p);
       data.push_back({b, (b.lo + b.hi) * .5f, f});
     }
-    nodes.resize(1);
-    split(data, 0, 0, int(data.size()), 0);
+    branches.clear();
+    branches.reserve(faces.size() / 3);
     tri.resize(faces.size());
-    for (size_t i = 0; i < data.size(); i++) {
-      auto f = faces[i] = data[i].face;
-      V a = points[f.a].p;
-      tri[i] = {a, points[f.b].p - a, points[f.c].p - a, 1u << f.kind};
+    root = split(data, 0, int(data.size()), 0);
+    for (int i = 0; i < int(data.size()); i++) {
+      faces[i] = data[i].face;
+      updateTriangle(i);
     }
   }
+  // Same topology, new vertex positions. A full build can improve traversal
+  // after large deformations, but is unnecessary for a rigid turntable.
+  void refit() {
+    bounds();
+    root = refitNode(link(root).index);
+  }
   const Box &bounds() const {
-    if (nodes.empty() || tri.size() != faces.size())
+    if (tri.empty() || tri.size() != faces.size())
       throw std::logic_error("build the mesh before tracing");
-    return nodes.front().box;
+    return root.box;
   }
-  V geometricNormal(Hit h) const {
-    return unit(cross(tri[h.id].ab, tri[h.id].ac));
+  // Depth-first, stackless export. A leaf spans [first,first+count) in faces;
+  // on a branch miss, first skips the entire subtree. No GPU dependencies.
+  std::vector<Node> linearNodes() const {
+    std::vector<Node> result;
+    result.reserve(branches.size() * 2 + 1);
+    auto emit = [&](auto &self, Box box, Link l) -> void {
+      if (l.index < 0) {
+        int i = ~l.index;
+        result.push_back({box, i, tri[i].end - i, l.mask});
+        return;
+      }
+      size_t index = result.size();
+      result.push_back({box, 0, 0, l.mask});
+      const auto &b = branches[l.index];
+      for (int i = 0; i < 2; ++i) {
+        auto point = [&](int j) { return V{b.slab[0][j], b.slab[1][j], b.slab[2][j]}; };
+        self(self, {point(i), point(i + 2)}, b.child[i]);
+      }
+      result[index].first = int(result.size());
+    };
+    emit(emit, bounds(), link(root));
+    return result;
   }
+  bool has(Kind kind) const { return (root.mask & (1u << kind)) != 0; }
+  V geometricNormal(Hit h) const { return unit(cross(tri[h.id].ab, tri[h.id].ac)); }
   template <bool any = false>
   Hit trace(Ray ray, uint32_t select = visible, float tmax = 1.e15f) const {
     auto inverse = [](float x) { return abs(x) > 1e-18f ? 1 / x : copysignf(1e18f, x); };
@@ -198,29 +332,33 @@ public:
     };
     Entry stack[52];
     int top = 0;
-    stack[top++] = {0, bounds().near(ray.o, inv, tmax)};
+    if (bounds().near(ray.o, inv, tmax) >= tmax || !(root.mask & select))
+      return hit;
+    Slabs slabs{ray.o, inv};
+    stack[top++] = {link(root).index, 0};
     while (top) {
-      Entry entry = stack[--top];
+      auto entry = stack[--top];
       if (entry.near >= hit.t)
         continue;
-      const auto &n = nodes[entry.node];
-      if (!(n.mask & select))
-        continue;
-      int a = n.first;
-      if (!n.count) {
-        int b = a + 1;
-        float l = nodes[a].box.near(ray.o, inv, hit.t), r = nodes[b].box.near(ray.o, inv, hit.t);
-        if (l > r) {
-          std::swap(a, b);
-          std::swap(l, r);
-        }
-        if (r < hit.t)
-          stack[top++] = {b, r};
-        if (l < hit.t)
-          stack[top++] = {a, l};
-        continue;
+      int index = entry.node;
+      while (index >= 0) {
+        const auto &branch = branches[index];
+        auto d = slabs.near(branch);
+        bool a = d[0] < hit.t && (branch.child[0].mask & select);
+        bool b = d[1] < hit.t && (branch.child[1].mask & select);
+        if (!a && !b)
+          break;
+        if (a && b) {
+          int first = d[1] < d[0];
+          stack[top++] = {branch.child[1 - first].index, d[1 - first]};
+          index = branch.child[first].index;
+        } else
+          index = branch.child[b].index;
       }
-      for (int j = a; j < a + n.count; j++) {
+      if (index >= 0)
+        continue;
+      int from = ~index;
+      for (int j = from, end = tri[from].end; j < end; j++) {
         const auto &t = tri[j];
         if (!(t.mask & select))
           continue;

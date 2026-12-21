@@ -12,7 +12,90 @@ static std::string bytes(const std::string &path) {
   return {std::istreambuf_iterator<char>(input), {}};
 }
 
+// Compare the packed tree against an independent, unpruned face scan.
+static Hit brute(const Mesh &mesh, Ray r, uint32_t mask, float limit) {
+  Hit closest{limit};
+  for (int i = 0; i < int(mesh.faces.size()); ++i) {
+    Face f = mesh.faces[i];
+    if (!(mask & (1u << f.kind)))
+      continue;
+    V a = mesh.points[f.a].p, ab = mesh.points[f.b].p - a, ac = mesh.points[f.c].p - a;
+    V p = cross(r.d, ac), s = r.o - a;
+    float det = dot(ab, p);
+    if (abs(det) < 1.e-16f)
+      continue;
+    float inv = 1 / det, u = dot(s, p) * inv;
+    V q = cross(s, ab);
+    float v = dot(r.d, q) * inv, t = dot(ac, q) * inv;
+    if (u >= 0 && v >= 0 && u + v <= 1 && t > eps && t < closest.t)
+      closest = {t, u, v, i};
+  }
+  return closest;
+}
+
+static void traversal() {
+  Mesh mesh;
+  Stream rng{73};
+  for (int i = 0; i < 160; ++i) {
+    V p = rng.rnd() * 2 - V(1);
+    int start = mesh.put({p});
+    mesh.put({p + rng.rnd() - V(.5f)});
+    mesh.put({p + rng.rnd() - V(.5f)});
+    mesh.face(start, start + 1, start + 2, Kind(i % 5));
+  }
+  mesh.build();
+  assert(mesh.has(Crystal));
+  for (int pose = 0; pose < 2; ++pose) {
+    if (pose) {
+      for (auto &v : mesh.points)
+        v.p = turn(v.p, 1.2f) + V(1, 0, 0);
+      for (auto &f : mesh.faces)
+        if (f.kind == Crystal)
+          f.kind = Solid;
+      mesh.refit();
+      assert(!mesh.has(Crystal));
+    }
+    auto nodes = mesh.linearNodes();
+    int next = 0;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      auto &n = nodes[i];
+      if (n.count) {
+        assert(n.first == next);
+        next += n.count;
+      } else {
+        assert(n.first > int(i) + 1 && n.first <= int(nodes.size()));
+      }
+    }
+    assert(next == int(mesh.faces.size()));
+    int hits = 0;
+    for (int i = 0; i < 2500; ++i) {
+      V o = rng.rnd() * 4 - V(2), d = unit(rng.rnd() - V(.5f));
+      if (i % 4 == 0)
+        d = {-0.f, 0.f, i % 8 ? -1.f : 1.f};
+      if (i % 4 == 1)
+        d = unit(V(.5f, 0, 0) - o);
+      Ray r{o, d};
+      float limit = i % 3 ? 10.f : .7f;
+      uint32_t mask = i % 2 ? visible : (1u << (i % 5));
+      auto expected = brute(mesh, r, mask, limit);
+      auto actual = mesh.trace(r, mask, limit);
+      assert(actual.id == expected.id && actual.t == expected.t);
+      assert((mesh.trace<true>(r, mask, limit).id >= 0) == (actual.id >= 0));
+      hits += actual.id >= 0;
+    }
+    assert(hits > 100);
+  }
+  mesh.faces.pop_back();
+  try {
+    mesh.refit();
+    assert(false);
+  } catch (const std::logic_error &) {
+  }
+}
+
 int main() {
+  traversal();
+  assert(defaultWorkers() >= 1 && defaultWorkers() <= 128);
   Mesh m;
   try {
     m.build();

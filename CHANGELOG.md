@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pack sibling BVH bounds for SSE2/NEON or scalar traversal, reuse reflection hits, refit animated geometry and buffer OBJ/PPM output. CPU examples select workers automatically; explicit overrides remain available.
+- Add optional WebGPU rendering for Knot and Atelier, a self-contained browser demo, a hardware benchmark and paired CPU timings with output checksums.
 - Add a perspective lens, RGB absorption, dielectric interfaces, bounded reflections and optional adaptive sampling. The original orthographic API is unchanged.
 - Fix vertical softboxes, detect unbuilt meshes and invalid framebuffers, and propagate shader failures across worker threads.
 - Add Atelier: a perfume bottle, metal finishes, a refraction grid, CLI edits, paired timing runs and a 96-frame motion study.

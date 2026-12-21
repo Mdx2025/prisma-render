@@ -137,7 +137,8 @@ private:
     V cone = hemi - ng * dot(ng, hemi);
     float self = 1;
     if (mat.rough < .52f && dot(refl, ng) > .003f) {
-      Hit cover = mesh.trace({origin, unit(refl + cone * (.05f + sq(mat.rough) * 2))}, solid, 11);
+      Hit cover =
+          mesh.trace<true>({origin, unit(refl + cone * (.05f + sq(mat.rough) * 2))}, solid, 11);
       if (cover.id >= 0)
         self = .16f + .52f * mat.rough;
     }
@@ -152,7 +153,8 @@ private:
       float cosine = sat((ln + mat.wrap) / (1 + mat.wrap));
       float mask = 1;
       if (gn > 0 && (cosine > 0 || mat.gloss > 0)) {
-        Hit shadow = mesh.trace({origin, l}, visible, dist);
+        Hit shadow = mesh.has(Crystal) ? mesh.trace({origin, l}, visible, dist)
+                                       : mesh.trace<true>({origin, l}, visible, dist);
         if (shadow.id >= 0) {
           bool crystal = mesh.faces[shadow.id].kind == Crystal;
           mask = crystal ? .72f : .035f + mat.wrap * .24f;

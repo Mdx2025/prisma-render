@@ -13,4 +13,5 @@ Run from the repository root. On the MDX fleet, run commands through test-remote
 4. For viewer changes, run `make preview`, then `node tests/preview.cjs` with Playwright 1.56.1 on NODE_PATH and Chromium installed in the test lane. Compare the front/side pairs in `build/`; check the controls and frame on mobile and desktop. Only `build/preview/` is public.
 5. For Knot, run `make check-knot` (Python 3.9+) and follow `docs/knot.md` in a new output directory. Inspect the blue gradient, highlights and one full turn. The OBJ is unposed and contains no lights or material.
 6. For Atelier, run `make check-atelier` and `python3 benchmarks/atelier/report.py`. For fresh optical measurements follow `benchmarks/atelier/README.md`.
-7. Report the commands and any skipped checks. These are offline files, not a deployment.
+7. For WebGPU changes, follow `docs/compute.md` and run `python3 tests/check_gpu.py`. A software run with `--allow-software` tests correctness, not GPU speed. For browser changes open the generated offline HTML and check scene selection, rendering, comparison modes and the no-adapter state.
+8. Report the commands and any skipped checks. These are offline files, not a deployment.

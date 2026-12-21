@@ -19,10 +19,15 @@ make build/knot
 ./build/knot 48 320 4 out/spin
 ```
 
-The arguments are `FRAMES WIDTH SPP NEW_DIRECTORY`. The example accepts 1–360
-frames, 1–2048 pixels per side and 1–256 samples per pixel. It uses four CPU
-workers. Doubling the width quadruples the pixel count. Allow about 14 MiB
-for the 48 raw frames at 320 × 320, plus the OBJ.
+The arguments are `FRAMES WIDTH SPP NEW_DIRECTORY [WORKERS]`. The example accepts 1–360
+frames, 1–2048 pixels per side and 1–256 samples per pixel. The default is the
+number of available logical CPUs (Linux affinity and visible cgroup v2 quotas where available,
+otherwise the hardware concurrency hint, clamped to 1–128). Use an explicit
+worker count for shared machines or when running several jobs. Append
+`4` for the previous four-worker default. After the first pose, `Mesh::refit()`
+updates triangle data and bounding boxes without re-sorting faces. Use
+`build()` instead after changing topology. Doubling the width quadruples the pixel
+count. Allow about 14 MiB for the 48 raw frames at 320 × 320, plus the OBJ.
 
 - `knot.obj` is the unposed mesh, with one normal per vertex. The first rendered
   frame adds a tilt. Importing the OBJ alone will not reproduce the studio.
@@ -40,9 +45,16 @@ Use an even width for this encoding. To reproduce the longer take, run
 `./build/knot 96 640 32 out/long` and use `out/long` instead of `out/spin` in
 the input and output paths.
 
+## WebGPU
+
+The [optional WebGPU renderer](compute.md) traces the same trefoil on
+a compute device. It shares [the model, pose and lights](../examples/knot/scene.hpp)
+with the CPU example. It transforms rays into object space, so the mesh
+and acceleration structure need only one upload per turn.
+
 ## Make one change at a time
 
-1. **Shape.** In [knot()](../examples/knot/main.cpp), set `radius` to `.40f`.
+1. **Shape.** In [knot()](../examples/knot/scene.hpp), set `radius` to `.40f`.
    The tube gets thinner but the centerline stays put. The model has 256 rings
    of 48 vertices each. Adjacent rings share edges, including the last and first.
 2. **Finish.** In `glaze()`, increase `mat.rough` from `.19f` to `.38f`.

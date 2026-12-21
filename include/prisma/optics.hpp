@@ -33,7 +33,11 @@ public:
 struct Medium {
   float ior = 1;
   V absorption{}; // inverse scene units, per RGB channel
-  V transmit(float distance) const { return vexp(-absorption * distance); }
+  V transmit(float distance) const {
+    if (absorption.x == 0 && absorption.y == 0 && absorption.z == 0)
+      return V(1);
+    return vexp(-absorption * distance);
+  }
 };
 struct Split {
   V transmitted;
@@ -73,15 +77,20 @@ struct Surface {
 // One deterministic transmitted chain, plus bounded reflected branches.
 // Environment(ray, blur) returns linear light; direct(vertex, normal) returns
 // diffuse irradiance / pi. Surface lookup receives the vertex, kind and front-face flag.
+// The optional first hit must come from mesh.trace(ray), not an any-hit query.
 template <class Material, class Environment, class Direct>
-V transport(const Mesh &mesh, Ray ray, Material &&material, Environment &&environment,
-            Direct &&direct, int events = 12, int reflections = 1) {
+V transportFromHit(const Mesh &mesh, Ray ray, Hit first, Material &&material,
+                   Environment &&environment, Direct &&direct, int events, int reflections) {
   if (events < 1 || events > 64 || reflections < 0 || reflections > 2)
     throw std::out_of_range("invalid transport budget");
-  auto walk = [&](auto &&self, Ray r, int left, int splits, V weight, Medium medium) -> V {
+  if (first.id >= 0 && size_t(first.id) >= mesh.faces.size())
+    throw std::invalid_argument("invalid first hit");
+  auto walk = [&](auto &&self, Ray r, int left, int splits, V weight, Medium medium,
+                  Hit initial) -> V {
     V sum;
     while (left-- > 0) {
-      Hit h = mesh.trace(r);
+      Hit h = initial.id >= 0 ? initial : mesh.trace(r);
+      initial.id = -1;
       if (h.id < 0)
         return sum + weight * environment(r, 0.f);
       Vertex v = mesh.sample(h);
@@ -101,9 +110,12 @@ V transport(const Mesh &mesh, Ray ray, Material &&material, Environment &&enviro
         V f = mix(m.f0, V(1), p5(1 - sat(-dot(r.d, n))));
         V reflected = environment(bounce, m.roughness);
         // A sharp secondary view of nearby objects, faded for broad finishes.
-        if (splits && left && m.roughness < .5f && mesh.trace<true>(bounce).id >= 0)
-          reflected = mix(reflected, self(self, bounce, left, splits - 1, V(1), medium),
-                          1 - ease(.02f, .5f, m.roughness));
+        if (splits && left && m.roughness < .5f) {
+          Hit next = mesh.trace(bounce);
+          if (next.id >= 0)
+            reflected = mix(reflected, self(self, bounce, left, splits - 1, V(1), medium, next),
+                            1 - ease(.02f, .5f, m.roughness));
+        }
         return sum + weight * ((V(1) - f) * m.albedo * direct(v, n) + f * reflected);
       }
       Medium a = entering ? m.outside : m.inside;
@@ -118,13 +130,19 @@ V transport(const Mesh &mesh, Ray ray, Material &&material, Environment &&enviro
         continue;
       }
       if (splits && optical.reflection > .0005f)
-        sum += self(self, bounce, left, splits - 1, weight * optical.reflection, a);
+        sum += self(self, bounce, left, splits - 1, weight * optical.reflection, a, {});
       medium = b;
       weight *= 1 - optical.reflection;
       r = {v.p - g * (3 * eps), optical.transmitted};
     }
     return sum; // Unresolved energy is discarded, never leaked through the solid.
   };
-  return walk(walk, ray, events, reflections, V(1), {});
+  return walk(walk, ray, events, reflections, V(1), {}, first);
+}
+
+template <class Material, class Environment, class Direct>
+V transport(const Mesh &mesh, Ray ray, Material &&material, Environment &&environment,
+            Direct &&direct, int events = 12, int reflections = 1) {
+  return transportFromHit(mesh, ray, {}, material, environment, direct, events, reflections);
 }
 } // namespace prisma

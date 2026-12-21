@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
-#include <iomanip>
-#include <locale>
+#include <charconv>
+#include <limits>
 
 namespace prisma {
 // Geometry only. A mesh need not have a BVH. If normals are incomplete,
@@ -25,24 +25,51 @@ inline void writeObj(const Mesh &mesh, const std::filesystem::path &path) {
         throw std::invalid_argument("invalid OBJ index");
 
   std::ofstream out(path);
-  out.imbue(std::locale::classic());
-  out << std::setprecision(std::numeric_limits<float>::max_digits10);
+  // Format one record at a time, without locale facets per coordinate.
+  // max_digits10 and general format match the previous defaultfloat output.
+  char line[128];
+  auto append = [&](char *p, auto value, auto... format) {
+    // Leave enough space for separators (including "//") and the newline.
+    char *last = line + sizeof(line) - 3;
+    if (p >= last)
+      throw std::runtime_error("OBJ record too long");
+    auto part = std::to_chars(p, last, value, format...);
+    if (part.ec != std::errc{})
+      throw std::runtime_error("OBJ record too long");
+    return part.ptr;
+  };
+  auto vector = [&](V v, bool normal) {
+    char *p = line;
+    *p++ = 'v';
+    if (normal)
+      *p++ = 'n';
+    for (int i = 0; i < 3; ++i) {
+      *p++ = ' ';
+      p = append(p, v[i], std::chars_format::general, std::numeric_limits<float>::max_digits10);
+    }
+    *p++ = '\n';
+    out.write(line, p - line);
+  };
   for (const auto &v : mesh.points)
-    out << "v " << v.p.x << ' ' << v.p.y << ' ' << v.p.z << '\n';
-  if (normals) {
-    for (const auto &v : mesh.points) {
-      V n = unit(v.n);
-      out << "vn " << n.x << ' ' << n.y << ' ' << n.z << '\n';
-    }
-  }
+    vector(v.p, false);
+  if (normals)
+    for (const auto &v : mesh.points)
+      vector(unit(v.n), true);
   for (auto f : mesh.faces) {
-    out << 'f';
+    char *p = line;
+    *p++ = 'f';
     for (int i : {f.a, f.b, f.c}) {
-      out << ' ' << i + 1;
-      if (normals)
-        out << "//" << i + 1;
+      *p++ = ' ';
+      auto index = unsigned(i) + 1;
+      p = append(p, index);
+      if (normals) {
+        *p++ = '/';
+        *p++ = '/';
+        p = append(p, index);
+      }
     }
-    out << '\n';
+    *p++ = '\n';
+    out.write(line, p - line);
   }
   out.close();
   if (!out)

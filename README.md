@@ -1,8 +1,11 @@
 # Prisma Engine
 
-**Model, light and animate 3D objects in code.** Prisma is an experimental
-C++20 renderer for developers and AI coding agents. Edit a JSON scene,
-preview it without recompiling and render offline on the CPU.
+**Create 3D models in code. Render photorealistic stills and animate scenes
+on the CPU. No GPU required.**
+
+Prisma is an experimental C++20 renderer for developers and AI coding agents.
+Edit a JSON scene without recompiling. Use **Fast** for previews and animation,
+or **Photoreal** for stills with multi-bounce lighting and HDR reflections.
 
 | Italian Morning | Studio | Macro |
 | :---: | :---: | :---: |
@@ -13,7 +16,42 @@ preview it without recompiling and render offline on the CPU.
 HDR panorama, materials, lights and camera settings for all three shots.
 Italian Morning has 418 parts and 19 material slots.
 
+In a [separate CPU comparison](#cpu-benchmarks) at 1024 × 1024, Prisma took
+**33.54 s** at 128 samples per pixel vs. **36.97 s** for Blender Cycles at 64.
+At 384 × 384, Cycles finished first.
+
 [Start](#render-espresso-v2) · [Your scene](#build-your-own-scene) · [Benchmarks](#cpu-benchmarks) · [Changelog](CHANGELOG.md)
+
+[![Lever pull, espresso extraction and exploded view](benchmarks/espresso/motion.webp)](benchmarks/espresso/README.md#motion)
+
+[Espresso in motion](benchmarks/espresso/README.md#motion) · Original model,
+Fast CPU renderer. This animated preview is 384 × 384, with 120 frames.
+
+## CPU benchmarks
+
+**Espresso V2 vs. Blender Cycles · 1024 × 1024.** Both engines used the same
+model, camera and two area lights, not the gallery lighting. Times are medians
+of three runs after warm-up on three AMD EPYC-Milan CPU threads.
+
+| Renderer | Time (s) | RGB error ↓ |
+| :--- | ---: | ---: |
+| Prisma Photoreal · 64 spp | 17.59 | 3.057 |
+| Prisma Photoreal · 128 spp | 33.54 | 2.418 |
+| Blender Cycles · 64 spp | 36.97 | 2.577 |
+
+At 64 samples per pixel (spp), Prisma finished sooner but had more error.
+At 128 spp, Prisma took **9.3% less time** than Cycles at 64 spp and came
+closer to the reference. At 384 × 384, the same comparison took
+6.62 s for Prisma and 5.22 s for Cycles.
+
+RGB error is the mean absolute difference from a 512-spp Cycles reference
+on a 0–255 display scale. It measures agreement with Cycles, not realism.
+
+[Compare images and settings](benchmarks/espresso/photo/README.md#cpu-control) · [Raw 1024 px results](benchmarks/espresso/photo/results-1024.json) · [Recalculate the metrics](docs/testing.md#photoreal)
+
+**Animation · [Knot](docs/knot.md).** On four CPU threads, Prisma generated
+the model, exported the OBJ and wrote **48 frames in 5.41 s** (320 × 320,
+4 spp). This [separate benchmark](benchmarks/speed/README.md) excludes video encoding.
 
 ## Render Espresso V2
 
@@ -68,6 +106,9 @@ surface textures. Try making the walnut handles less glossy:
 - **Animated GLB** carries geometry, basic PBR materials and mechanical motion,
   not the photographic lighting or procedural textures. Keep both JSON files
   and their assets to reproduce the look. [Export formats](docs/studio.md#output-and-inspection)
+
+Inspect exported GLBs in real time with the [Three.js viewer](benchmarks/espresso/README.md#offline-viewer).
+It uses its own lighting, not Prisma's offline path tracer.
 
 [Compare Fast and Photoreal on identical geometry](benchmarks/espresso/photo/README.md#same-geometry-two-render-modes)
 · [Original Espresso and live editing example](benchmarks/espresso/README.md)
@@ -126,21 +167,9 @@ Prisma has no visual modeler or built-in text-to-3D model.
   [Compare the browser output with CPU references](docs/compute.md#render-in-a-browser).
   WebGPU does not run Photoreal.
 
-## CPU benchmarks
-
-[Espresso V2 vs. Blender Cycles](benchmarks/espresso/photo/README.md#cpu-control)
-uses the same model, camera and two area lights, **not** the gallery lighting.
-At **1024 × 1024** on three AMD EPYC-Milan CPU threads, Prisma at 128
-samples per pixel took **33.54 s** versus **36.97 s** for Cycles at 64 (medians of three runs).
-Prisma had lower mean absolute RGB error against a 512-sample Cycles reference
-(2.418 vs. 2.577 on a 0–255 display scale). At 64 samples Prisma was faster but
-had more error. At 384 × 384, Prisma at 128 took longer than Cycles at 64.
-
-[Raw 1024 px results](benchmarks/espresso/photo/results-1024.json) · [Recalculate the metrics](docs/testing.md#photoreal) · [Tests and troubleshooting](docs/testing.md)
-
-Separately, [six Knot and Atelier workloads](benchmarks/speed/README.md)
-took 12.7–31.8% less time than the previous CPU implementation. All 53 images
-and six OBJ files matched byte for byte. These are not Photoreal or GPU timings.
+[Six Knot and Atelier workloads](benchmarks/speed/README.md) took 12.7–31.8%
+less time than the previous Prisma CPU implementation. All 53 images and six
+OBJ files matched byte for byte. [Tests and troubleshooting](docs/testing.md)
 
 ## Research scenes
 

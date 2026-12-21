@@ -4,8 +4,8 @@
 on the CPU. No GPU required.**
 
 Prisma is an experimental C++20 renderer for developers and AI coding agents.
-Edit a JSON scene without recompiling. Use **Fast** for previews and animation,
-or **Photoreal** for stills with multi-bounce lighting and HDR reflections.
+Edit a JSON scene without recompiling. Use **Fast** for quick previews
+or **Photoreal** for stills and animation with multi-bounce lighting and HDR reflections.
 
 | Italian Morning | Studio | Macro |
 | :---: | :---: | :---: |
@@ -22,10 +22,14 @@ At 384 × 384, Cycles finished first.
 
 [Start](#render-espresso-v2) · [Your scene](#build-your-own-scene) · [Benchmarks](#cpu-benchmarks) · [Changelog](CHANGELOG.md)
 
-[![Lever pull, espresso extraction and exploded view](benchmarks/espresso/motion.webp)](benchmarks/espresso/README.md#motion)
+<p align="center">
+  <a href="benchmarks/espresso/photo/README.md#espresso-v2-in-motion"><img src="benchmarks/espresso/photo/film.webp" width="640" alt="Espresso V2 in window light, the pressure needle rising and coffee pouring into the cup"></a>
+</p>
 
-[Espresso in motion](benchmarks/espresso/README.md#motion) · Original model,
-Fast CPU renderer. This animated preview is 384 × 384, with 120 frames.
+<p align="center">
+  <a href="benchmarks/espresso/photo/README.md#espresso-v2-in-motion"><strong>Espresso V2 in motion</strong></a> · Photoreal CPU<br>
+  6 seconds · 24 fps · 960 × 960 preview
+</p>
 
 ## CPU benchmarks
 
@@ -52,6 +56,8 @@ on a 0–255 display scale. It measures agreement with Cycles, not realism.
 **Animation · [Knot](docs/knot.md).** On four CPU threads, Prisma generated
 the model, exported the OBJ and wrote **48 frames in 5.41 s** (320 × 320,
 4 spp). This [separate benchmark](benchmarks/speed/README.md) excludes video encoding.
+
+For a faster preview workflow, see the [original Espresso animation in Fast](benchmarks/espresso/README.md#motion).
 
 ## Render Espresso V2
 

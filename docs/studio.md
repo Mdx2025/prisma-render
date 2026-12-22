@@ -7,6 +7,10 @@ It couples a C++20 worker to a Python 3.9+ standard-library front end. Build the
 worker **once**. Editing a dimension, material, camera or pose does not run a
 compiler. The public C++ headers have no Python or Node dependency.
 
+For an agent workflow, start with [Create a product](create-a-product.md).
+For `create`, `fit`, `review`, `challenge`, the local MCP tools and Python scene
+builders, see [Native creation](agent-creation.md).
+
 ## First model
 
 Run from the repository root. Use a **new file** for every output. The commands
@@ -165,6 +169,12 @@ collapses adjacent vertices.
 | `sweep` | `path:[[x,y,z],…],radius` | Circular capped tube, transported frames, no reversing or repeated points. Choose bend radii to avoid self-intersection. |
 | `extrude` | `outline:[[x,z],…],height` | Strictly convex counter-clockwise outline in the XZ coordinate plane, no repeated endpoint. |
 | `plate` | `columns,rows,pitch,height,radius` | Through-bores along Y. Radius below half-pitch. Sides divisible by 4 (16), columns × rows × sides ≤ 65,536. |
+| `loft` | `profile:[[y,centerX,centerZ,radiusX,radiusZ],…]` | Elliptic cross sections with increasing Y. |
+| `hull` | `size:[x,y,z],front` | Tightly cropped binary rows; optional `side` and `resolution`. See [fit](agent-creation.md#a-photo-is-evidence-not-a-3d-scan). |
+| `inflate` | `size:[x,y,z],front` | Rounded single-mask envelope with optional `resolution`. |
+| `sculpt` | `brushes` | Add or subtract ellipsoids. Optional `blend` and `resolution`. |
+| `cloth` | `floor,width,drop` | `sheet`, `flag` or `skirt` pattern. [Local forces and limits](agent-creation.md#native-geometry-and-motion). |
+| `liquid` | `floor,width,pitch` | A bounded particle lattice with an implicit surface. |
 | `boolean` | `op,left,right` | Optional solid operations below. |
 
 A part without a shape is a transform group. `parent` names a single node.

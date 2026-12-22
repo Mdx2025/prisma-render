@@ -66,12 +66,12 @@ struct Maps {
 };
 
 struct Texture {
-  enum Pattern { Plain, Wood, Brushed, Glaze, Foam, Liquid };
+  enum Pattern { Plain, Wood, Brushed, Glaze, Foam, Liquid, Weave, Peel };
   int pattern;
   V u, v, axis;
   float scale, amount;
   const Map *color, *roughness, *normal, *height;
-  Texture(Reader &r, Maps &maps) : pattern(r.count(Liquid)) {
+  Texture(Reader &r, Maps &maps) : pattern(r.count(Peel)) {
     int plane = r.count(2);
     u = plane == 2 ? V(0, 1, 0) : V(1, 0, 0);
     v = plane == 0 ? V(0, 1, 0) : V(0, 0, 1);
@@ -140,6 +140,20 @@ struct Texture {
       auto f = field(p * V(2.9f, .38f, 2.9f));
       bump = f.grad * .042f;
       m.color *= 1 + .53f * f.value;
+    } else if (pattern == Weave) {
+      float x = tau * dot(u, p) / scale, y = tau * dot(v, p) / scale;
+      float warp = cosf(x), weft = cosf(y);
+      float over = .5f + .5f * warp * weft;
+      float thread = mix(cosf(2 * x), cosf(2 * y), over);
+      m.color *= .85f + .13f * thread + .055f * noise(p * 3);
+      m.rough += .06f * thread;
+      bump = u * (.19f * (1 - over) * sinf(2 * x)) + v * (.19f * over * sinf(2 * y));
+    } else if (pattern == Peel) {
+      auto pores = field(p * 3.1f);
+      float mottling = noise(p * .54f);
+      m.color *= 1 + .23f * mottling + .085f * pores.value;
+      m.rough += .095f * pores.value;
+      bump = pores.grad * .042f;
     }
     m.color = vmin(m.color, 1);
     m.rough = sat(m.rough);

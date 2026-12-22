@@ -235,6 +235,14 @@ def main():
         check(code == 200 and base64.b64decode(pv["png_base64"])[:4] == b"\x89PNG" and pv["worker_pid"] == pid,
               "Fast preview frame from the live worker", f"{pv.get('render_ms')} ms")
         check(after["bvh"]["counts"]["build"] == builds0, "no full rebuild since load", str(after["bvh"]["counts"]))
+        code, saved = api.post("/api/export", {"format": "json", "camera": cam, "version": after["version"]})
+        check(code == 200 and "aspect" not in saved["camera"] and saved["camera"]["eye"] == cam["eye"]
+              and any(k["time"] == 2 for k in saved["parts"]["pointer"]["motion"]),
+              "scene export includes the viewport camera and keyed edits")
+        code, _ = api.post("/api/export", {"format": "glb", "path": "ignored.glb"})
+        check(code == 400, "downloads never accept output paths")
+        code, _ = api.post("/api/export", {"format": "json", "version": -1})
+        check(code == 409, "stale export refuses to capture a different pose")
 
         # 11. glTF import into the same worker.
         code, gl = api.post("/api/scene/load", {"path": "tests/fixtures/gltf/Box.glb"})
@@ -247,6 +255,8 @@ def main():
               "imported mesh edit refits", ge.get("bvh"))
         code, gp = api.post("/api/pick", {"u": 0.5, "v": 0.5, "camera": dict(sg["camera"], aspect=1.0)})
         check(code == 200 and gp["worker_pid"] == pid, "pick on the imported scene")
+        code, _ = api.post("/api/export", {"format": "json"})
+        check(code == 409, "no partial studio recipe for imported meshes")
 
         # 12. Path rejection and the espresso scene.
         for bad_path in ("../README.md", "examples/../../etc/passwd", "/etc/passwd"):
@@ -258,6 +268,34 @@ def main():
         check(code == 200 and esp["worker_pid"] == pid, "loads benchmarks/espresso/espresso.json")
         code, et = api.post("/api/time", {"time": 2.5})
         check(code == 200 and et["bvh"] in ("refit", "reuse"), "animated espresso time refits", et.get("bvh"))
+
+        # 13. Native studies share a worker. Scrubbing must not keep every
+        # historic simulation mesh or serve stale bytes after seeking back.
+        code, _ = api.post("/api/scene/load", {"path": "study:../dial"})
+        check(code == 400, "study names use the built-in allowlist")
+        studies = {s["id"] for s in st["scenes"] if s["kind"] == "study"}
+        check(len(studies) == 8, "eight built-in native studies")
+        for name in sorted(studies):
+            code, info = api.post("/api/scene/load", {"path": name})
+            check(code == 200 and info["worker_pid"] == pid, "loads " + name)
+            if name not in ("study:dress", "study:splash"):
+                continue
+            part = "pour" if name == "study:splash" else "alma_skirt"
+            poses = []
+            for t in (0, 0.08, 0.16, 0.08):
+                api.post("/api/time", {"time": t})
+                _, current = api.get("/api/state")
+                assert current["time"] == t and current["parts"][part]["animated"]
+                assert current["stats"]["cached_meshes"] == 0
+                key = next(o["shape"] for o in current["objects"] if o["part"] == part)
+                _, packet = api.get("/api/mesh?keys=" + key)
+                poses.append(packet["meshes"][key]["positions"])
+            check(poses[1] == poses[3] and poses[0] != poses[1] != poses[2],
+                  name + " mesh replay and eviction")
+            code, payload = api.post("/api/export", {"format": "glb"})
+            check(code == 200 and payload[:4] == b"glTF", name + " live model download")
+            code, photo = api.post("/api/render/photoreal", {"width": 64, "spp": 2})
+            check(code == 200 and photo["settings"] == name, name + " native study lights")
     finally:
         rc, out = stop(proc, signal.SIGTERM)
     # bridge.close() waits for the worker before the server prints STOPPED.

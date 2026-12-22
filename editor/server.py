@@ -148,6 +148,14 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return self._error(400, "expected JSON object")
         b = self.bridge
+        if path == "/api/export":
+            try:
+                payload = b.download(body)
+            except EditorError as exc:
+                return self._error(exc.status, str(exc))
+            ext = body["format"]
+            ctype = "model/gltf-binary" if ext == "glb" else "application/json"
+            return self._send(200, payload, ctype, {"Content-Disposition": f'attachment; filename="scene.{ext}"'})
         routes = {
             "/api/scene/load": lambda: _with(b, b.load(body.get("path", DEFAULT_SCENE))),
             "/api/scene/upload": lambda: _with(b, b.upload(body.get("filename"), body.get("data_base64"))),

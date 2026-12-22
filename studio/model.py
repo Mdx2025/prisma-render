@@ -155,6 +155,7 @@ SHAPES = {
     "sphere": ("radius", "", 32),
     "torus": ("radius tube", "steps", 48),
     "plate": ("columns rows pitch height radius", "", 16),
+    "loft": ("profile", "", 48),
     "lathe": ("profile", "closed smooth", 48),
     "sweep": ("radius path", "", 16),
     "extrude": ("height outline", "", 0),
@@ -188,7 +189,7 @@ def primitive(obj):
             )
             args.append(len(value))
             for point in value:
-                p = vector(point, 3 if key == "path" else 2)
+                p = vector(point, 5 if kind == "loft" else (3 if key == "path" else 2))
                 if key == "outline":
                     p.insert(1, 0)
                 args.extend(p)
@@ -287,6 +288,9 @@ class Model:
         self.holes = 0
         self.time = number(time, 0, 3600)
         wire_size = 0
+        # Bound aggregate procedural work before dispatching a request. Repeated
+        # instances share one local shape; moving a parent costs no extra solve.
+        work = 0
         for key, obj in parts.items():
             name(key)
             try:
@@ -294,7 +298,10 @@ class Model:
                     previous
                     and previous.data["parts"].get(key) is obj
                     and key in previous.groups
-                    and (previous.time == time or "motion" not in obj)
+                    and (
+                        previous.time == time
+                        or ("motion" not in obj and obj.get("shape") not in ("cloth", "liquid"))
+                    )
                 ):
                     group = previous.groups[key]
                 else:
@@ -302,6 +309,11 @@ class Model:
                 require(
                     len(self.nodes) + len(group) <= 2048, "expanded node limit exceeded"
                 )
+                if obj.get("shape") in ("sculpt", "hull", "inflate", "cloth", "liquid"):
+                    from procedural import workload
+
+                    work += workload(obj, time)
+                    require(work <= 200_000_000, "reduce simulation length or sculpt resolution")
                 self.groups[key] = group
                 for node in group:
                     self.nodes[node.name] = node
@@ -365,7 +377,11 @@ class Model:
             pos, rot = sample(keys, time)
         shape = material = None
         if "shape" in obj:
-            if obj["shape"] == "boolean":
+            if obj["shape"] in ("sculpt", "hull", "inflate", "cloth", "liquid"):
+                from procedural import record
+
+                shape = record(obj, time)
+            elif obj["shape"] == "boolean":
                 from csg import construct
 
                 shape = construct(obj, request)

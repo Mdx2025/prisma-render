@@ -6,6 +6,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 ## Two kinds of work
 
 - **Creating a product, render, animation or GLB with Prisma:** follow [docs/create-a-product.md](docs/create-a-product.md). You only add a scene and its light file. The branch, test and commit rules below do not apply unless you are asked to commit it.
+- **Starting from an image, creating procedural shapes, cloth or liquid, or evaluating a challenge:** see [native creation](docs/agent-creation.md) for the CPU-only workflow. Look at the actual images, including intermediate poses. Never count a fitted view as a blind test.
 - **Changing the engine, tools or docs:** follow the rest of this file.
 
 ## Project
@@ -15,6 +16,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 
 ## Commands
 
+- Native authoring: `make check-create` verifies `./prisma create`, `fit`, `review`, `challenge`, `mcp` and cloth GLB baking. For timing, see [the protocol](benchmarks/create/README.md).
 - For interactive review links, use `make preview` after installing example dependencies. Serve only `build/preview/`. Reuse `viewer/camera.mjs` for smooth interaction; do not replace the viewer with stills.
 - Run `make check` for the core. Use the README for Berry POP dependencies and `make demo`.
 - Studio: `make check-studio` checks the worker and the JSON CLI. See `docs/studio.md` for optional CSG, `docs/compute.md` for Studio WebGPU and `benchmarks/espresso/README.md` for the offline proof. Use fresh output paths.

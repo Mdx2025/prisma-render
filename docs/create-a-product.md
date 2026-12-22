@@ -2,9 +2,10 @@
 
 A working guide for coding agents, and for people who write scenes by hand.
 You turn a request or a photo into a JSON scene. Prisma turns the scene into
-images, frames and a GLB. **You are the modeler:** Prisma does not read
-prompts or photos, and it does not tell you when a shape looks wrong. Look at
-every image you render.
+images, frames and a GLB. **You are the modeler:** Prisma does not interpret
+prompts. With a clean front photo, [fit a silhouette](agent-creation.md#a-photo-is-evidence-not-a-3d-scan)
+for the first version. Use `./prisma review scene.json` to find framing or mesh
+issues. Neither tool can decide whether the product looks right. Inspect the renders.
 
 You need a shell, Python 3.9+, a C++20 compiler and a way to view PNG files.
 Run everything from the repository root. Keep your scene and its light file
@@ -18,9 +19,11 @@ make build/studio     # once, see docs/setup.md if it fails
 
 - **Good fit:** objects you can describe with dimensions. Bottles, jars, lamps,
   speakers, appliances, dials, furniture, packaging, hardware.
-- **Poor fit:** people, animals, cloth, crumpled or sculpted shapes, printed
-  labels and lettering. Tell the user before you start, and offer a simpler
-  version or another tool.
+- **Use a native study:** [brushes, stylized figures, small cloth and liquid
+  simulations](agent-creation.md) have editable examples and separate limits.
+- **Poor fit:** photorealistic humans or animals from a single reference,
+  tailored garments with self-collision, large fluid systems, printed labels
+  and lettering. Explain the limitation before simplifying the brief.
 
 ## 1. Write down the object
 
@@ -228,8 +231,9 @@ your own video tool. Moving cameras and motion blur are in
 replace the whole object, as above.
 
 **3D file.** `./prisma export scene.json --out out/product.glb` writes geometry,
-basic materials and motion for the web or Blender. It does not carry the
-photographic lights or the wood and brushed patterns.
+basic materials and rigid motion for the web. Add `--bake-cloth 1 --keys 17`
+to sample a second of fabric motion. A changing liquid mesh is a snapshot.
+The GLB does not carry the photographic lights or procedural patterns.
 
 ## When a command fails
 

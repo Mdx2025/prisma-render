@@ -41,14 +41,15 @@ installing Blender, running a browser or opening a 3D editor.
 
 **Blender and Cycles.** For a scripted product shot, Prisma can handle
 parametric modeling, lighting, mechanical animation and offline rendering
-from start to finish. Choose Blender when you want to sculpt, edit meshes
-visually or build materials in a node editor.
+from start to finish. Choose Blender for visual brush sculpting, manual mesh
+editing, complex character rigs or a material node editor.
 
 **Three.js.** If you only need product images, animation frames or a 3D
 asset, Prisma can generate them without a JavaScript scene or Node.js.
 For an interactive configurator, export an animated GLB from Prisma and
-use [Three.js](benchmarks/espresso/README.md#offline-viewer) to let visitors
-rotate the model in their browser. The viewer uses its own lighting.
+choose a viewer. The [native-backed editor](docs/studio-editor.md) works
+without Three.js. An older [offline demo](benchmarks/espresso/README.md#offline-viewer)
+uses Three.js and its own lighting; it is not part of rendering.
 
 ## Ask your coding agent for a product
 
@@ -61,6 +62,27 @@ run commands, and describe what you want:
 [Create a product from scratch](docs/create-a-product.md) takes the agent from
 the request to a first model, four check views, lighting and the final files.
 It works as a manual for people too.
+
+For an editable starting point, run this from the repository root:
+
+```sh
+make build/studio
+./prisma create sneaker --out out/shoe.json --lighting out/shoe-light.json
+./prisma review out/shoe.json
+./prisma challenge out/shoe.json --photo out/shoe-light.json --out out/shoe-study
+```
+
+Open `out/shoe-study/final.png` and the three check views. Edit the named parts
+and repeat in a new directory. The [native creation guide](docs/agent-creation.md)
+covers the Python API, local MCP tools, reference silhouettes, additive and
+subtractive brushes, articulated figures, cloth, and small liquid simulations.
+The [eight CPU studies](benchmarks/create/README.md) run without Blender,
+Three.js or a GPU. A silhouette is a starting point, not a recovered 3D scan.
+
+Want to edit a study visually? Run `python3 editor/server.py --scene study:dress`
+and open [Studio in CPU mode](http://127.0.0.1:8765/?device=cpu). Choose a
+scene, scrub the timeline and export an editable JSON or GLB.
+See the [editor guide](docs/studio-editor.md) for what each export preserves.
 
 ## Render Espresso V2
 

@@ -292,6 +292,21 @@ fn applyTexture(slot: u32, ink: Ink, normal: vec3f, p: vec3f, axes: mat3x3f) -> 
       bump = f.grad*.042;
       m.color *= 1+.53*f.value;
     }
+    case 6u: { // Weave
+      let x = 6.28318530718*dot(u,p)/scale;
+      let y = 6.28318530718*dot(v,p)/scale;
+      let over = .5+.5*cos(x)*cos(y);
+      let thread = blend(cos(2*x),cos(2*y),over);
+      m.color *= .85+.13*thread+.055*noise(p*3);
+      m.rough += .06*thread;
+      bump = u*(.19*(1-over)*sin(2*x))+v*(.19*over*sin(2*y));
+    }
+    case 7u: { // Peel
+      let pores = field(p*3.1);
+      m.color *= 1+.23*noise(p*.54)+.085*pores.value;
+      m.rough += .095*pores.value;
+      bump = pores.grad*.042;
+    }
     default: {}
   }
   m.color = min(m.color,vec3f(1));

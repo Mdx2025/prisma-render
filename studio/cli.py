@@ -132,10 +132,11 @@ class Session:
         if same_scene and t == self.time:
             return dict(**self.stats, bvh="reuse", native_ms=0, update_ms=elapsed(start))
         model = Model(data, t, previous, self.request)
-        # For a fixed document, its time changes only world-space transforms.
+        # Simulation can change geometry without moving the parent transform.
         # Compare solids, since some non-rendered parents may move independently.
         if same_scene and all(
-            model.world[node.name] == previous.world[node.name] for node in model.objects
+            model.world[node.name] == previous.world[node.name]
+            and node.shape == previous.nodes[node.name].shape for node in model.objects
         ):
             self.model, self.time = model, t
             return dict(**self.stats, bvh="reuse", native_ms=0, update_ms=elapsed(start))
@@ -499,6 +500,9 @@ class CommandParser(argparse.ArgumentParser):
 def main():
     parser = CommandParser(description=__doc__, allow_abbrev=False)
     jobs = parser.add_subparsers(dest="job", required=True)
+    import author
+
+    author.commands(jobs)
     for name in (
         "validate",
         "import",
@@ -525,6 +529,9 @@ def main():
             p.add_argument("--out", required=True)
         if name in ("preview", "render", "export", "inspect", "live", "benchmark"):
             p.add_argument("--time", type=float, default=0)
+        if name == "export":
+            p.add_argument("--bake-cloth", type=float, metavar="SECONDS")
+            p.add_argument("--keys", type=int, help="cloth poses including t=0 (2..33)")
         if name == "animate":
             p.add_argument("--out", required=True)
             p.add_argument("--photo", required=True, metavar="SETTINGS.json")
@@ -565,6 +572,8 @@ def main():
     args = parser.parse_args()
     binary = ROOT / "build/studio"
     require(binary.is_file(), "run make build/studio first")
+    if args.job in author.COMMANDS:
+        return author.run(args, binary, Session)
     if args.job == "import":
         data, args.time = export.recipe(args.scene)
     else:
@@ -605,7 +614,17 @@ def main():
         elif job == "benchmark":
             status.update(benchmark(session, args))
         elif job == "export":
-            status.update(session.action({"export": args.out}))
+            if args.bake_cloth is None:
+                require(args.keys is None, "--keys needs --bake-cloth")
+                status.update(session.action({"export": args.out}))
+            else:
+                from cloth_export import bake
+
+                require(args.out.endswith(".glb"), "cloth animation needs .glb")
+                keys = 17 if args.keys is None else args.keys
+                start = now()
+                status.update(save(args.out, bake(session, args.bake_cloth, keys)))
+                status.update(cloth_keys=keys, export_ms=elapsed(start))
         elif job == "animate":
             opts = {
                 k: v for k, v in vars(args).items()

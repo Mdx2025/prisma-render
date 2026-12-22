@@ -103,7 +103,8 @@ at the local origin. Vertex displacement uses (linear red − 0.5) times
 `displacement_mm` along the remaining positive local axis. It rebuilds a
 private BVH, not the live model. There is no automatic subdivision: use a
 dense mesh and a modest height to avoid folding it. The procedural patterns
-are `plain`, `wood` (local Y grain), `brushed`, `glaze`, `foam` and `liquid`.
+are `plain`, `wood` (local Y grain), `brushed`, `glaze`, `foam`, `liquid`,
+`weave` (crossed threads) and `peel` (pitted fruit skin).
 The last two are surface models, not fluid simulation. For glass, Studio's
 IOR and absorption apply instead of opaque shading maps.
 

@@ -312,7 +312,9 @@ def decode_image_bytes(data: bytes, mime_hint: str = "") -> tuple[int, int, int,
             stride = width * bpp
             expected_raw = height * (1 + stride)
             _require(expected_raw <= MAX_BUFFER_BYTES, "PNG uncompressed size exceeds limit")
-            decomp = zlib.decompress(bytes(idat))
+            decoder = zlib.decompressobj()
+            decomp = decoder.decompress(idat, expected_raw + 1)
+            _require(decoder.eof and len(decomp) == expected_raw, "invalid PNG stream length")
             if len(decomp) == expected_raw:
                 scan = _unfilter_png(decomp, width, height, bpp, stride)
                 if bit_depth == 16:

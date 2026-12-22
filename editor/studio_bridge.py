@@ -32,10 +32,11 @@ STUDIO = ROOT / "studio"
 if str(STUDIO) not in sys.path:
     sys.path.insert(0, str(STUDIO))
 
+import author  # noqa: E402
 import cli  # noqa: E402  (studio/cli.py, imported read-only)
 import export  # noqa: E402
 import photo  # noqa: E402
-from model import PRESETS, Model, read, rotate, rotation, tokens  # noqa: E402
+from model import LIMIT, PRESETS, Model, read, rotate, rotation, tokens  # noqa: E402
 
 DURATION = 4.0
 SCENE_EXTENSIONS = (".json", ".glb", ".gltf", ".obj")
@@ -561,7 +562,12 @@ class StudioBridge:
             if file.suffix.lower() in (".glb", ".gltf", ".obj") and file.is_file():
                 rel = file.relative_to(ROOT).as_posix()
                 items.append(dict(id=rel, label=file.name, kind=file.suffix.lower()[1:]))
-        return [i for i in items if (ROOT / i["id"]).is_file()]
+        available = [i for i in items if (ROOT / i["id"]).is_file()]
+        available[2:2] = [
+            dict(id="study:" + name, label=name.capitalize(), kind="study")
+            for name in author.studies()
+        ]
+        return available
 
     def resolve_scene(self, raw):
         require(isinstance(raw, str) and raw, "expected scene path")
@@ -575,6 +581,9 @@ class StudioBridge:
         return path
 
     def load(self, raw):
+        if isinstance(raw, str) and raw.startswith("study:"):
+            require(raw[6:] in author.studies(), "unknown study")
+            return self._load_path(None, raw)
         path = self.resolve_scene(raw)
         return self._load_path(path, path.relative_to(ROOT).as_posix())
 
@@ -596,7 +605,10 @@ class StudioBridge:
 
     def _load_path(self, path, scene_id):
         with self.lock:
-            if path.suffix.lower() == ".json":
+            if path is None:
+                data = author.study(scene_id[6:])
+                kind, meshes, sidecar = "studio", {}, {}
+            elif path.suffix.lower() == ".json":
                 try:
                     data = read(path)
                 except (ValueError, OSError) as exc:
@@ -657,6 +669,12 @@ class StudioBridge:
         except OSError as exc:
             raise EditorError(f"worker error: {exc}", 503) from exc
         self.data, self.time = data, float(t)
+        # Procedural mesh keys include the simulation tick. Keep the current
+        # shapes (including shared static geometry), not the entire timeline.
+        if self.mesh_cache and self.kind == "studio":
+            live = {self._shape_id(node) for node in self.session.model.objects}
+            for digest in self.mesh_cache.keys() - live:
+                del self.mesh_cache[digest]
         self.counts[status["bvh"]] = self.counts.get(status["bvh"], 0) + 1
         self.last = dict(bvh=status["bvh"], native_ms=status["native_ms"], update_ms=status["update_ms"])
         self.version += 1
@@ -932,9 +950,13 @@ class StudioBridge:
         require(len(values) == 6 * n, "incomplete bounds", 500)
         return [values[i * 6 : i * 6 + 6] for i in range(n)]
 
+    @staticmethod
+    def _shape_id(node):
+        return hashlib.sha1(node.shape.encode()).hexdigest()[:16]
+
     def _mesh_blob(self, index):
         node = self.session.model.objects[index]
-        digest = hashlib.sha1(node.shape.encode()).hexdigest()[:16]
+        digest = self._shape_id(node)
         if digest not in self.mesh_cache:
             blob = bytes(self.session.request(f"mesh {index}"))
             n, f, bounds, body = export.unpack(blob)
@@ -1024,6 +1046,31 @@ class StudioBridge:
         base = object_name.split("[", 1)[0]
         return base if base in self.data["parts"] else object_name
 
+    def download(self, body):
+        """Return the current native scene. Never accept an output path."""
+        with self.lock:
+            require(self.kind == "studio", "only native Studio scenes can be exported", 409)
+            require(not (body.keys() - {"format", "camera", "version"}), "unexpected export option")
+            require(body.get("version", self.version) == self.version, "scene changed; retry export", 409)
+            fmt = body.get("format")
+            require(fmt in ("json", "glb"), "choose json or glb")
+            if fmt == "glb":
+                try:
+                    return export.glb(self.session.model, lambda i: self.session.request(f"mesh {i}"))
+                except ValueError as exc:
+                    raise EditorError(f"GLB export: {exc}") from exc
+            data = self.data
+            if "camera" in body:
+                cam = body["camera"]
+                require(isinstance(cam, dict) and type(cam.get("fov")) in (int, float), "invalid camera")
+                view, _ = self._render_camera(dict(cam, aspect=1))
+                data = dict(data, camera=dict(eye=view[:3], target=view[3:6], fov=view[9]))
+            result = (json.dumps(data, indent=2, allow_nan=False) + "\n").encode()
+            if len(result) > LIMIT:
+                result = (json.dumps(data, separators=(",", ":"), allow_nan=False) + "\n").encode()
+            require(len(result) <= LIMIT, "scene exceeds 1 MiB")
+            return result
+
     # ---------------------------------------------------------- rendering
     def _camera(self):
         cam = self.data["camera"]
@@ -1034,12 +1081,14 @@ class StudioBridge:
         base = self.session.model.camera  # eye3 target3 bg3 fov light
         if not camera:
             return list(base), 1.0
+        require(isinstance(camera, dict), "expected camera")
         eye = finite_vector(camera.get("eye"), label="eye")
         target = finite_vector(camera.get("target"), label="target")
         require(math.hypot(eye[0] - target[0], eye[2] - target[2]) > 0.01, "vertical or coincident camera")
-        fov = float(camera.get("fov", base[9]))
-        aspect = float(camera.get("aspect", 1.0))
-        require(1 <= fov <= 150 and 0.05 <= aspect <= 20, "invalid fov or aspect")
+        fov = camera.get("fov", base[9])
+        aspect = camera.get("aspect", 1.0)
+        require(type(fov) in (int, float) and type(aspect) in (int, float)
+                and 1 <= fov <= 150 and 0.05 <= aspect <= 20, "invalid fov or aspect")
         if aspect > 1:
             fov = math.degrees(2 * math.atan(math.tan(math.radians(fov) / 2) * aspect))
         fov = min(150.0, fov)
@@ -1081,14 +1130,26 @@ class StudioBridge:
             spp = body.get("spp", 8)
             require(type(width) is int and 64 <= width <= 1024, "width must be an integer in [64, 1024]")
             require(type(spp) is int and 1 <= spp <= 256, "spp must be an integer in [1, 256]")
-            settings_path = body.get("settings", DEFAULT_PHOTO)
-            path = self.resolve_settings(settings_path)
-            options = read(path)
+            camera, aspect = self._render_camera(body.get("camera"))
+            use_study = self.scene_id.startswith("study:") and "settings" not in body
+            if use_study:
+                from examples.create.studies import studio_lights
+
+                bounds = self.session.stats["bounds_mm"]
+                span = max(b - a for a, b in zip(bounds, bounds[3:]))
+                settings_path = self.scene_id
+                # Rotate the automatic softboxes and sweep with the orbit.
+                # Explicit settings below stay fixed in world space.
+                live = dict(self.data, camera=dict(eye=camera[:3], target=camera[3:6]))
+                options = studio_lights(self.scene_id[6:], live, max(2, min(1200, span)))
+            else:
+                settings_path = body.get("settings", DEFAULT_PHOTO)
+                options = read(self.resolve_settings(settings_path))
             if "hdri" in options:
                 hdri = (ROOT / options["hdri"]).resolve()
                 require(ROOT in hdri.parents and hdri.is_file(), "settings hdri must live in the repository")
                 options = dict(options, hdri=str(hdri))
-            if "textures" in options:
+            if not use_study and "textures" in options:
                 options = dict(options)
                 options.pop("textures")
             bounces = body.get("bounces")
@@ -1099,7 +1160,6 @@ class StudioBridge:
                 extra = list(photo.settings(options, self.session.model.materials))
             except ValueError as exc:
                 raise EditorError(f"photoreal settings: {exc}") from exc
-            camera, aspect = self._render_camera(body.get("camera"))
             counts_before = dict(self.counts)
             start = time.perf_counter_ns()
             try:
@@ -1144,7 +1204,7 @@ class StudioBridge:
             wanted = set(keys)
             out = {}
             for i, node in enumerate(self.session.model.objects):
-                digest = hashlib.sha1(node.shape.encode()).hexdigest()[:16]
+                digest = self._shape_id(node)
                 if digest in wanted and digest not in out:
                     _, (n, f, bounds, body) = self._mesh_blob(i)
                     out[digest] = dict(
@@ -1200,7 +1260,7 @@ class StudioBridge:
                         name=node.name,
                         part=part,
                         material=node.material,
-                        shape=hashlib.sha1(node.shape.encode()).hexdigest()[:16],
+                        shape=self._shape_id(node),
                         pos=[r5(c) for c in p],
                         quat=[r5(c) for c in q],
                         scale=scale,
@@ -1240,7 +1300,7 @@ class StudioBridge:
                     world_pos=world_pos,
                     parent_world_quat=parent_q,
                     keys=[k["time"] for k in motion],
-                    animated=bool(motion),
+                    animated=bool(motion) or shape in ("cloth", "liquid"),
                 )
             cam = self.data["camera"]
             return dict(
@@ -1251,7 +1311,7 @@ class StudioBridge:
                 worker=dict(pid=self.pid, alive=self.alive(), binary=str(self.binary.relative_to(ROOT)) if ROOT in self.binary.parents else str(self.binary)),
                 bvh=dict(mode=self.last["bvh"], native_ms=self.last["native_ms"], update_ms=self.last["update_ms"], counts=dict(self.counts)),
                 worker_pid=self.pid,
-                stats=dict(model_stats(self.session.stats)),
+                stats=dict(model_stats(self.session.stats), cached_meshes=len(self.mesh_cache)),
                 time=self.time,
                 duration=DURATION,
                 undo=dict(count=len(self.undo_stack), label=self.undo_stack[-1][0] if self.undo_stack else None),

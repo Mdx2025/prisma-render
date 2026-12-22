@@ -210,3 +210,11 @@ bench-embree: | build
 	$(CXX) $(CXXFLAGS) -Iinclude -isystem $(EMBREE)/include -pthread benchmarks/v3/embree.cpp -L$(EMBREE)/lib64 -Wl,-rpath,$(abspath $(EMBREE))/lib64 -lembree4 -o build/bench-embree
 	python3 benchmarks/v3/embree.py build/bench-embree
 # === /embree ===
+
+build/test-dynamics: tests/dynamics.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-create
+check-create: build/test-dynamics build/studio
+	./build/test-dynamics
+	python3 tests/check_create.py

@@ -216,7 +216,28 @@ int main() {
         pixels(scene, r, command == "linear", false);
       else if (command == "photo-linear" || command == "photo-pixels")
         pixels(scene, r, command == "photo-linear", true);
-      else if (command == "bounds") {
+      else if (command == "coverage") {
+        int w = r.count(1024);
+        V eye = r.vec(), target = r.vec();
+        Lens lens(eye * .01f, target * .01f, r.number());
+        r.end();
+        if (w < 1)
+          throw std::invalid_argument("missing mask width");
+        // Pinhole centre sample, including glass. Zero denotes background.
+        std::vector<char> ids(2 * w * w);
+        for (int y = 0; y < w; y++)
+          for (int x = 0; x < w; x++) {
+            auto ray = lens.ray((x + .5f) / w, (y + .5f) / w, Samples{0, 0});
+            auto hit = scene.mesh.trace(ray);
+            if (hit.id < 0)
+              continue;
+            auto face = scene.mesh.faces[hit.id];
+            int id = 1 + int(scene.mesh.points[face.a].attr.x);
+            ids[2 * (y * w + x)] = char(id & 255);
+            ids[2 * (y * w + x) + 1] = char(id >> 8);
+          }
+        send(ids);
+      } else if (command == "bounds") {
         r.end();
         std::cout << "ok";
         size_t offset = 0;

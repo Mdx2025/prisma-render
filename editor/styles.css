@@ -141,6 +141,7 @@ kbd {
   background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%;
   background-size: 4px 4px; background-repeat: no-repeat;
 }
+.field--export select { width: 88px; }
 .history { display: flex; gap: 4px; }
 .telemetry { display: flex; gap: 2px; margin: 0 0 0 auto; padding: 0; }
 .telemetry > div {
@@ -434,6 +435,12 @@ input[type="range"]:focus-visible { outline: 2px solid var(--sel); outline-offse
   .toast { bottom: 16px; }
 }
 
+@media (max-width: 560px) {
+  .field--export select { width: 76px; }
+  #render-btn span { display: none; }
+  #render-btn { width: 44px; justify-content: center; padding: 0; }
+  .compare__meta strong { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }

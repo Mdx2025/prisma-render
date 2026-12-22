@@ -25,6 +25,36 @@ python3 editor/server.py --port 8765      # or --port 0 for a free port
   `PR_SET_PDEATHSIG`, so it dies if the server is killed hard.
 - `make check-editor` runs `tests/check_editor.py`, the end-to-end check below.
 
+### Native studies without WebGL or WebGPU
+
+```sh
+python3 editor/server.py --port 8765 --scene study:dress
+```
+
+Open `http://127.0.0.1:8765/?device=cpu`. This skips both adapter probes.
+It draws worker frames instead of downloading the meshes to the browser.
+During orbit, pan and playback the worker previews at up to 256 pixels,
+one sample per pixel. Once idle it refines the preview at viewport size
+(up to 1024 pixels, first 1 then 4 spp). These are navigation settings,
+not the resolution or samples of a CLI render.
+
+Choose any of the eight [native studies](agent-creation.md) in the scene
+menu. Try Dress or Splash and move the playhead back and forth. In raster
+mode each pose replaces obsolete mesh buffers; rigid geometry is shared.
+Built-in studies use camera-relative lights for the Photoreal comparison.
+An explicit settings file keeps lights fixed in world space instead. A
+JSON file imported separately uses the default setup unless the API caller
+selects another settings file.
+
+**Export** downloads an editable Studio JSON with the current camera,
+CPU material values and keyframes, or a GLB with rigid tracks and the
+current simulated geometry. The JSON does not bake the playhead position,
+lighting, hidden tree rows or GPU-only overrides. Use
+[`--bake-cloth`](agent-creation.md) for animated cloth. These exports
+require a native scene, not a mesh imported from glTF or OBJ. **Save PNG**
+downloads the actual comparison frame (up to 512 px, 8 spp). For a larger
+image or a controlled benchmark use the CLI with the exported JSON.
+
 ## Interface
 
 - **Top bar:** scene selector and import, viewport mode (WebGPU PBR, Path
@@ -59,7 +89,7 @@ Deep links for review: `?select=<part>&tab=inspector&gizmo=rotate&mode=fast&rend
 | --- | --- | --- |
 | WebGPU PBR | `navigator.gpu` gives an adapter | `runtime/webgpu/pbr_raster.wgsl` with an `r32uint` instance-id target used for picking |
 | Path Trace | same | `runtime/webgpu/pathtrace.wgsl` (`trace_main`, `tonemap_main`) accumulating while the camera is still |
-| Studio Fast | always | WebGL2 interactive raster while moving, then a progressive frame from the live worker (`/api/render/preview`, 1 then 4 spp) |
+| Studio Fast | always | WebGL2 or WebGPU raster while moving when available; otherwise native CPU previews. Refined worker frames at rest. |
 
 The scene buffers come from `runtime/webgpu/scene_pack.mjs`; the page's import
 map points its `node:zlib` import at `editor/src/zlib-shim.js` so the shared
@@ -107,9 +137,10 @@ numbers only). Every mutating reply carries `worker_pid`, `bvh`, `time`,
 | Method and path | Body | Result |
 | --- | --- | --- |
 | `GET /api/state` | | scene, worker, bvh telemetry, parts, objects with AABBs, materials, presets, camera, time, undo and redo |
-| `GET /api/mesh?keys=a,b` | | world-space meshes for the viewport |
-| `POST /api/scene/load` | `{path}` | loads a repository scene into the same worker |
-| `POST /api/scene/upload` | `{filename, data_base64}` | loads an uploaded `.glb`, `.gltf` or `.obj` into the same worker |
+| `GET /api/mesh?keys=a,b` | | local meshes for the viewport; apply the instance transforms from state |
+| `POST /api/scene/load` | `{path}` | loads a repository scene or a named `study:<name>` into the same worker |
+| `POST /api/scene/upload` | `{filename, data_base64}` | loads an uploaded Studio JSON, `.glb`, `.gltf` or `.obj` into the same worker |
+| `POST /api/export` | `{format: "json" or "glb", camera?, version?}` | downloads the native scene as an attachment. Camera applies to JSON; stale versions return 409. No output paths. |
 | `POST /api/pick` | `{u, v, camera, instance_id?}` | ray against worker AABBs then triangles; `mrt_agrees` compares with the GPU id buffer |
 | `POST /api/edit` | `{target: "part", name, transform: {pos, rot, scale}, transient?}` | atomic transform; `transient` updates the worker without an undo step (gizmo drag) |
 | `POST /api/edit` | `{target: "material", name, openpbr: {...}}` or `{..., preset}` | atomic material edit |
@@ -117,7 +148,7 @@ numbers only). Every mutating reply carries `worker_pid`, `bvh`, `time`,
 | `POST /api/time` | `{time}` | evaluates motion at 0.0 to 4.0 s |
 | `POST /api/undo`, `POST /api/redo` | | restores the exact previous values; 409 when the stack is empty |
 | `POST /api/render/preview` | `{width, spp, camera}` | Studio Fast frame, PNG base64 |
-| `POST /api/render/photoreal` | `{width, spp, camera}` | Photoreal frame from the same worker with `examples/studio/tabletop.json` photo settings: `png_base64`, `render_ms`, `worker_pid`, `bvh`, `scene_rebuilt` |
+| `POST /api/render/photoreal` | `{width, spp, camera, settings?}` | Photoreal frame with the study rig or `examples/studio/tabletop.json` by default: `png_base64`, `render_ms`, `worker_pid`, `bvh`, `scene_rebuilt` |
 
 Each edit is applied to a copy, pushed to the worker and only committed when
 the worker answers `ok`; on any error the previous scene is pushed back and the
@@ -132,7 +163,8 @@ transient drags, OpenPBR edits with reuse, rollback of an invalid edit, time,
 exact undo and redo, keyframes, Photoreal and preview PNGs from the same
 worker without a rebuild, `tests/fixtures/gltf/Box.glb` import and edit, `..`
 and absolute path rejection, espresso time refit, and SIGTERM and SIGINT
-shutdown with the worker reaped.
+shutdown with the worker reaped. It also checks the eight studies, simulated
+mesh eviction and replay, camera and keyframe export, stale versions and GLB downloads.
 
 ## Limits
 

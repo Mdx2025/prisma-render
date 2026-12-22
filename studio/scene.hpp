@@ -1,5 +1,7 @@
 #pragma once
 #include <prisma/geometry.hpp>
+#include "simulation.hpp"
+#include <prisma/hull.hpp>
 #include <prisma/optics.hpp>
 #include <prisma/render.hpp>
 #include <map>
@@ -75,12 +77,32 @@ struct Reader {
 };
 
 // Private, numeric interchange with the Python front end. Never evaluate scene text.
-inline Mesh makeShape(Reader &r, bool allowMirror = true) {
+inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoints = nullptr) {
   namespace g = prisma::geometry;
   auto kind = r.read<std::string>();
   int sides = r.count();
   if (kind == "mirror" && allowMirror)
-    return g::mirror(makeShape(r, false), sides);
+    return g::mirror(makeShape(r, false, checkpoints), sides);
+  if (kind == "hull" || kind == "inflate") {
+    V size = r.vec();
+    auto mask = [&] {
+      sculpt::Silhouette s;
+      s.rows.resize(r.count(192));
+      for (auto &row : s.rows)
+        row = r.read<std::string>();
+      return s;
+    };
+    auto front = mask();
+    return sculpt::visualHull(size, front, mask(), sides, kind == "inflate");
+  }
+  if (kind == "loft") {
+    std::vector<sculpt::Section> profile(r.count());
+    for (auto &s : profile)
+      s = {r.number(), r.number(), r.number(), r.number(), r.number()};
+    return sculpt::loft(profile, sides);
+  }
+  if (kind == "sculpt" || kind == "cloth" || kind == "liquid")
+    return simulation(kind, sides, r, checkpoints);
   if (kind == "indexed") {
     int n = r.count(98304), f = r.count(32768);
     if (n < 3 || f < 1)
@@ -161,6 +183,7 @@ struct Scene {
   std::vector<Ink> palette;
   std::vector<Instance> objects;
   std::map<std::string, std::shared_ptr<const Mesh>> cache;
+  Checkpoints checkpoints;
   std::string update(Reader &r) {
     // Parse and validate everything before touching the live scene. Retain only
     // shapes referenced by this revision, even in an indefinite editing session.
@@ -191,7 +214,7 @@ struct Scene {
           Reader fields(key);
           Mesh shape;
           try {
-            shape = makeShape(fields);
+            shape = makeShape(fields, true, &checkpoints);
             fields.end();
           } catch (const std::invalid_argument &error) {
             throw std::invalid_argument("part " + std::to_string(i) + " (" +

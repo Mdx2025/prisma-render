@@ -94,7 +94,7 @@ def settings(options, materials):
             "pattern color roughness normal height scale_mm displacement_mm plane",
         )
         pattern = m.get("pattern", "plain")
-        patterns = ("plain", "wood", "brushed", "glaze", "foam", "liquid")
+        patterns = ("plain", "wood", "brushed", "glaze", "foam", "liquid", "weave", "peel")
         require(pattern in patterns, "unknown texture pattern")
         yield patterns.index(pattern)
         plane = m.get("plane", "xz")

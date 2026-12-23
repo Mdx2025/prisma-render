@@ -31,12 +31,20 @@ python3 editor/server.py --port 8765      # or --port 0 for a free port
 python3 editor/server.py --port 8765 --scene study:dress
 ```
 
-Open `http://127.0.0.1:8765/?device=cpu`. This skips both adapter probes.
+Open `http://127.0.0.1:8765/?device=cpu`. This skips the browser viewport adapter probes.
 It draws worker frames instead of downloading the meshes to the browser.
 During orbit, pan and playback the worker previews at up to 256 pixels,
 one sample per pixel. Once idle it refines the preview at viewport size
 (up to 1024 pixels, first 1 then 4 spp). These are navigation settings,
 not the resolution or samples of a CLI render.
+
+The **Photoreal device** selector is separate from the viewport. Leave it on
+CPU for a CPU-only session. Choose GPU to require WebGPU on the machine running
+the editor server (not necessarily the browser), or Auto for CPU fallback.
+Pick 8, 16 or 32 samples per pixel, then click **Render Photoreal**. The
+comparison shows the device actually used and any fallback reason. At 512 px,
+Auto needs at least 16 spp before it probes the adapter. A smaller viewport
+can produce a smaller frame. [Hardware setup and limits](compute.md#studio-photoreal-on-webgpu).
 
 Choose any of the eight [native studies](agent-creation.md) in the scene
 menu. Try Dress or Splash and move the playhead back and forth. In raster
@@ -149,7 +157,7 @@ numbers only), except file uploads, which have no size limit. Every mutating rep
 | `POST /api/time` | `{time}` | evaluates motion at 0.0 to 4.0 s |
 | `POST /api/undo`, `POST /api/redo` | | restores the exact previous values; 409 when the stack is empty |
 | `POST /api/render/preview` | `{width, spp, camera}` | Studio Fast frame, PNG base64 |
-| `POST /api/render/photoreal` | `{width, spp, camera, settings?}` | Photoreal frame with the study rig, daylight for imported models or `examples/studio/tabletop.json` by default: `png_base64`, `render_ms`, `worker_pid`, `bvh`, `scene_rebuilt` |
+| `POST /api/render/photoreal` | `{width, spp, camera, settings?, device?}` | Photoreal frame with the study rig, daylight for imported models or `examples/studio/tabletop.json` by default: `requested_device`, `device`, `device_fallback?`, `png_base64`, `render_ms`, `worker_pid`, `bvh`, `scene_rebuilt` |
 
 Each edit is applied to a copy, pushed to the worker and only committed when
 the worker answers `ok`; on any error the previous scene is pushed back and the

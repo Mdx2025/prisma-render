@@ -80,6 +80,10 @@ check-photo: build/test-photo build/studio
 	./build/test-photo
 	python3 tests/check_photo.py
 
+.PHONY: check-portable
+check-portable: build/studio
+	python3 tests/check_portable.py
+
 .PHONY: check-portrait benchmark-portrait
 build/portrait: examples/portrait/main.cpp examples/portrait/mira.hpp $(wildcard studio/*.hpp studio/vendor/*.h) $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -Istudio -pthread $< -o $@
@@ -121,6 +125,9 @@ build/test-wire-scene: tests/wire_scene.cpp include/prisma/wire_scene.hpp $(HEAD
 .PHONY: check-assets
 check-assets: build/test-wire-scene
 	python3 tests/check_assets_gltf.py
+	python3 tests/check_gltf_occlusion.py
+	python3 tests/check_gltf_uvs.py
+	python3 tests/check_gltf_lights.py
 # === /assets-gltf ===
 
 # === physical-transport ===

@@ -187,7 +187,7 @@ SHAPES = {
     "plate": ("columns rows pitch height radius", "", 16),
     "loft": ("profile", "", 48),
     "lathe": ("profile", "closed smooth", 48),
-    "sweep": ("radius path", "", 16),
+    "sweep": ("radius path", "smooth", 16),
     "extrude": ("height outline", "", 0),
 }
 
@@ -201,6 +201,8 @@ def primitive(obj):
         "shape material " + required,
         "parent pos rot repeat motion " + optional + (" sides" if sides else ""),
     )
+    if sides and obj.get("smooth") is True:
+        sides = 32 if kind == "sweep" else 128
     if sides:
         sides = count(obj.get("sides", sides), 1, 64 if kind == "box" else 4096)
     args = [kind, sides]

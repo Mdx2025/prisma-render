@@ -1,4 +1,4 @@
-"""Photographic render options. Only a render request may name local assets."""
+"""Photographic options from explicit render or texture export requests."""
 
 import math
 import os
@@ -6,6 +6,27 @@ from ctypes.util import find_library
 from pathlib import Path
 
 from model import FAR, count, fields, number, require, vector
+
+
+def texture_parameters(m):
+    fields(
+        m,
+        "",
+        "pattern color roughness normal height scale_mm displacement_mm plane",
+    )
+    pattern = m.get("pattern", "plain")
+    patterns = ("plain", "wood", "brushed", "glaze", "foam", "liquid", "weave", "peel")
+    require(pattern in patterns, "unknown texture pattern")
+    yield patterns.index(pattern)
+    plane = m.get("plane", "xz")
+    require(plane in ("xy", "xz", "yz"), "invalid texture plane")
+    yield ("xy", "xz", "yz").index(plane)
+    yield number(m.get("scale_mm", 50), 0.01, 5000)
+    yield number(m.get("displacement_mm", 0), -100, 100)
+    require(
+        ("height" in m) == ("displacement_mm" in m),
+        "height and displacement_mm must be paired",
+    )
 
 
 def asset(path):
@@ -143,24 +164,7 @@ def settings(options, materials, imported=None):
     )
     for name in materials:
         m = maps.get(name, {})
-        fields(
-            m,
-            "",
-            "pattern color roughness normal height scale_mm displacement_mm plane",
-        )
-        pattern = m.get("pattern", "plain")
-        patterns = ("plain", "wood", "brushed", "glaze", "foam", "liquid", "weave", "peel")
-        require(pattern in patterns, "unknown texture pattern")
-        yield patterns.index(pattern)
-        plane = m.get("plane", "xz")
-        require(plane in ("xy", "xz", "yz"), "invalid texture plane")
-        yield ("xy", "xz", "yz").index(plane)
-        yield number(m.get("scale_mm", 50), 0.01, 5000)
-        yield number(m.get("displacement_mm", 0), -100, 100)
-        require(
-            ("height" in m) == ("displacement_mm" in m),
-            "height and displacement_mm must be paired",
-        )
+        yield from texture_parameters(m)
         for key in ("color", "roughness", "normal", "height"):
             yield asset(m[key]) if key in m else "-"
     for key, (name, *limits) in EXTENSIONS.items():

@@ -2,6 +2,7 @@
 #include "film.hpp"
 #include "photo_gpu.hpp"
 #include "../examples/compute/stream.hpp"
+#include "bake.hpp"
 #include <bit>
 #include <iomanip>
 #include <iostream>
@@ -268,6 +269,16 @@ int main() {
               std::cout << " " << v[j] * 100;
         }
         std::cout << '\n';
+      } else if (command == "relief") {
+        int i = r.count(int(scene.objects.size()) - 1);
+        Maps maps;
+        Texture tex(r, maps);
+        r.end();
+        if (!tex.height)
+          throw std::invalid_argument("missing height map");
+        geometryBytes(displaced(*scene.objects[i].shape, tex));
+      } else if (command == "bake") {
+        send(bake(scene, r));
       } else if (command == "mesh") {
         int i = r.count(int(scene.objects.size()) - 1);
         r.end();

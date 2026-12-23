@@ -77,16 +77,22 @@ struct Texture {
     }
     V bump;
     if (pattern == Wood) {
-      float warp = noise(p * V(.085f, .014f, .085f));
-      float ring = length(V(p.x + 6, 0, p.z + 2)) + .95f * warp + .3f * noise(p * .17f);
-      float stripe = .5f + .5f * cosf(5.7f * ring);
-      auto pore = field(p * V(6, .36f, 6));
-      float grain = noise(p * V(1.5f, .037f, 1.5f));
-      m.color *= std::clamp(1 + .52f * grain + .34f * warp - .38f * sq(stripe) -
-                                .56f * ease(.25f, .74f, pore.value),
-                            .18f, 1.8f);
-      m.rough += .06f * grain + .06f * pore.value;
-      bump = pore.grad * V(.023f, .002f, .023f);
+      // A board sawn beside the pith: growth rings a few millimetres apart, each
+      // darkening towards its edge, with long fibres and fine open pores along Y.
+      V q = p * (50 / scale);
+      float drift = noise(q * V(.03f, .006f, .03f));
+      float ring = (length(V(q.x + 74, 0, q.z + 41)) + .035f * q.y + 4.2f * drift +
+                    .5f * noise(q * V(.16f, .016f, .16f))) / 3.1f;
+      float age = ring - floorf(ring), year = noise(V(floorf(ring) * .73f, 5, 9));
+      float late = ease(.12f, .90f, age) * (1 - ease(.93f, 1, age));
+      float fibre = noise(q * V(1.3f, .022f, 1.3f)) + .5f * noise(q * V(4.1f, .07f, 4.1f));
+      auto pore = field(q * V(3.6f, .11f, 3.6f));
+      float open = ease(.30f, .72f, pore.value);
+      m.color *= std::clamp(1.06f + .16f * drift + .15f * fibre - (.30f + .16f * year) * late -
+                                .34f * open,
+                            .2f, 1.6f);
+      m.rough += .05f * open - .03f * late;
+      bump = pore.grad * V(.018f, .001f, .018f);
     } else if (pattern == Brushed) {
       float grain = noise(p * V(.03f, 9, 9));
       float dull = noise(p * .26f);

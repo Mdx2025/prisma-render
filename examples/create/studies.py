@@ -88,7 +88,7 @@ def build(subject):
                     path=[strand(5, 0), strand(7.5, 0.12), strand(rng.uniform(8.3, 9.3), 0.58)],
                 )
                 a += 0.45
-        s.part("stem", "sweep", "leaf", radius=2.2, path=[[0, 53, 0], [0, 63, 0], [6, 76, 1]])
+        s.part("stem", "sweep", "leaf", radius=2.2, smooth=True, path=[[0, 53, 0], [0, 63, 0], [6, 76, 1]])
         s.sculpt(
             "sepals",
             "leaf",
@@ -137,6 +137,7 @@ def build(subject):
                 "sweep",
                 "ink",
                 radius=2.8,
+                smooth=True,
                 path=[
                     [-68, 41, sign * 21],
                     [-37, 30, sign * 28],
@@ -152,6 +153,7 @@ def build(subject):
                 "sweep",
                 "chalk",
                 radius=1.55,
+                smooth=True,
                 path=[
                     [x, y - 15, -21],
                     [x + 2, y - 4, -13],
@@ -177,6 +179,7 @@ def build(subject):
             "sweep",
             "ink",
             radius=2,
+            smooth=True,
             path=[[-71, 45, 0], [-79, 59, 0], [-78, 66, 0], [-69, 56, 0]],
         )
         s.part(

@@ -71,6 +71,11 @@ def rpc(d):
         result = send(
             "tools/call", dict(name="prisma_preview", arguments=dict(scene=doc, width=64))
         )
+        auto = send("tools/call", dict(name="prisma_preview", arguments=dict(scene=doc, width=64, device="auto")))
+        content = auto["result"]["content"]
+        device = json.loads(content[0]["text"])["render"]
+        assert device["device"] == "cpu" and device["device_fallback"]
+        assert content[1] == result["result"]["content"][1]
         image = result["result"]["content"][1]
         assert image["mimeType"] == "image/png" and b64decode(image["data"]).startswith(b"\x89PNG")
         assert send(
@@ -297,7 +302,8 @@ def motion(d):
     for part in s.parts.values():
         assert min(f["pos"][1] for f in part["motion"]) >= 10
     assert s.parts["ball1"]["motion"][-1]["pos"][0] > 22
-    s.render(d / "balls.png", width=64, spp=2, time=0.25)
+    report = s.render(d / "balls.png", width=64, spp=2, time=0.25, device="auto")
+    assert report["device"] == "cpu" and report["requested_device"] == "auto"
     assert (d / "balls.png").stat().st_size > 150
     path = orbit(s.data["camera"])
     assert abs(path[-1]["eye"][0] - path[0]["eye"][0]) < 0.001

@@ -355,6 +355,14 @@ def small_scene(root):
     bench = run("benchmark", scene, "--width", "53", "--runs", "3", "--workers", "2")
     assert len(bench["ms"]) == 3 and bench["median_ms"] == sorted(bench["ms"])[1]
     assert len(bench["sha256"]) == 64
+    auto = run("benchmark", scene, "--width", "53", "--runs", "2", "--device", "auto")
+    assert auto["requested_device"] == "auto" and auto["device"] == "cpu"
+    assert "threshold" in auto["device_fallback"] and auto["sha256"] == bench["sha256"]
+    photo = run("benchmark", scene, "--width", "32", "--runs", "2", "--device", "cpu",
+                "--photo", ROOT / "examples/studio/tabletop.json")
+    assert photo["backend"] == "photoreal" and "depth" not in photo
+    run("preview", scene, "--device", "gpu", "--depth", "2", "--out", root / "forced.png", ok=False)
+    assert not (root / "forced.png").exists()
     for path, value in (
         ("parts.cheek.mirror", '"w"'),
         ("parts.cheek.mirror", "null"),
@@ -516,6 +524,9 @@ def views(root):
 
 
 def main():
+    devices = run("devices")
+    assert devices["worker_built"] and devices["default"] == "cpu"
+    assert devices["gpu_available"] == (not devices["software"] and not devices["reason"])
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         glb = root / "machine.glb"

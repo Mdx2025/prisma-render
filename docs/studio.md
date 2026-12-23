@@ -133,7 +133,10 @@ with subprocess.Popen(["./prisma", "live", "benchmarks/espresso/espresso.json"],
   validation and worker I/O. Neither includes process launch or rendering.
   `./prisma benchmark SCENE --width 512 --workers 4 --runs 10` measures
   warm CPU preview through PNG save, skips one warm-up and checks identical
-  files. See [the measured JSONL round trips](../benchmarks/espresso/README.md).
+  files. Use `--photo SETTINGS.json` to measure Photoreal. For GPU, omit
+  `--workers` and use `--device gpu`; `--device auto` permits CPU fallback.
+  [Compare both devices](../benchmarks/device/README.md).
+  See [the measured JSONL round trips](../benchmarks/espresso/README.md).
 - `save` stores the editable **tracks**, not a frozen pose. Supply `--time`
   when reopening at an instant. Files are created through a temporary file
   and an exclusive hard link. Use a filesystem that supports hard links.
@@ -165,8 +168,8 @@ collapses adjacent vertices.
 | `cylinder` | `radius,height` | Flat ends, optional chamfer `bevel`, 48 sides. |
 | `sphere` | `radius` | 32 sides, minimum 6. |
 | `torus` | `radius,tube` | Major and minor radii, 48 sides, 12 cross-section `steps`. |
-| `lathe` | `profile:[[radius,y],…]` | Start at the bottom and trace the outside upwards. A `closed` loop joins the last section to the first; otherwise end caps reach the axis. Optional `smooth:true`. |
-| `sweep` | `path:[[x,y,z],…],radius` | Circular capped tube, transported frames, no reversing or repeated points. Choose bend radii to avoid self-intersection. |
+| `lathe` | `profile:[[radius,y],…]` | Start at the bottom and trace the outside upwards. A `closed` loop joins the last section to the first; otherwise end caps reach the axis. `smooth:true` runs a curve through the points: a few are enough, turns over 60° stay sharp, and `sides` defaults to 128. |
+| `sweep` | `path:[[x,y,z],…],radius` | Circular capped tube, transported frames, no reversing or repeated points. Choose bend radii to avoid self-intersection. `smooth:true` bends the tube through the points (32 sides). |
 | `extrude` | `outline:[[x,z],…],height` | Strictly convex counter-clockwise outline in the XZ coordinate plane, no repeated endpoint. |
 | `plate` | `columns,rows,pitch,height,radius` | Through-bores along Y. Radius below half-pitch. Sides divisible by 4 (16), columns × rows × sides ≤ 65,536. |
 | `loft` | `profile:[[y,centerX,centerZ,radiusX,radiusZ],…]` | Elliptic cross sections with increasing Y. |

@@ -304,7 +304,9 @@ inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoin
     for (auto &s : profile)
       s = {r.number(), r.number()};
     bool closed = r.count(1), smooth = r.count(1);
-    return g::lathe(profile, sides, closed, smooth);
+    if (smooth)
+      return g::lathe(g::curve(profile, closed), sides, closed, true, g::sharpCorner);
+    return g::lathe(profile, sides, closed);
   }
   if (kind == "sweep" || kind == "extrude") {
     float size = r.number();
@@ -312,7 +314,7 @@ inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoin
     for (auto &p : path)
       p = r.vec();
     if (kind == "sweep")
-      return g::sweep(path, size, sides);
+      return g::sweep(r.count(1) ? g::curve(path) : path, size, sides);
     return g::extrude(path, size);
   }
   throw std::invalid_argument("unknown primitive");

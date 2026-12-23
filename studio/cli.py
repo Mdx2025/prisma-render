@@ -265,12 +265,14 @@ class Session:
         if "animate" in cmd:
             return self.animate(cmd["animate"])
         draft = "preview" in cmd
-        opts = cmd["preview" if draft else "render"]
+        return self.frame(cmd["preview" if draft else "render"], draft=draft)
+
+    def frame(self, opts, *, draft=False, view=None):
+        """Use the same render policy for files and in-memory editor views."""
         fields(
             opts,
-            "out",
-            "width spp workers depth webgpu allow_software progressive vapor photo"
-            + (" device" if not draft else ""),
+            "out" if view is None else "",
+            "width spp workers depth webgpu allow_software progressive vapor photo device",
         )
         legacy_gpu = opts.get("webgpu", False)
         mode = opts.get("device", "cpu")
@@ -297,7 +299,7 @@ class Session:
                 "Photoreal uses --device instead of --webgpu and bounces instead of depth",
             )
             extra = self.photo(opts["photo"])
-        path = opts["out"]
+        path = opts["out"] if view is None else "editor.png"
         require(
             isinstance(path, str) and path.endswith((".png", ".ppm", ".exr")),
             "choose .png, .ppm or .exr",
@@ -327,7 +329,7 @@ class Session:
         vapor = [0, 0, 0, 1, 0, 0]
         if "vapor" in opts:
             vapor = vapor_settings(opts["vapor"], self.time)
-        camera = [*self.model.camera, *vapor]
+        camera = [*(self.model.camera if view is None else view), *vapor]
         start = now()
 
         def gpu_render():
@@ -414,7 +416,8 @@ class Session:
             )
         )
         return dict(
-            **save(path, body),
+            **(save(path, body) if view is None else {"png": body}),
+            requested_device=mode,
             width=w,
             spp=spp,
             **({} if extra else {"depth": depth}),
@@ -510,29 +513,33 @@ class Session:
 
 
 def benchmark(session, args):
-    """Warm CPU frames, including encoding and a new file per run."""
+    """Warm scene, fresh output. Never pool different adapters or time emulation."""
     count(args.runs, 2, 100)
+    options = {
+        k: v for k, v in vars(args).items()
+        if k in ("width", "spp", "workers", "depth", "device") and v is not None
+    }
+    if args.photo:
+        options["photo"] = read(args.photo)
     timings, hashes = [], set()
     with tempfile.TemporaryDirectory() as folder:
         for i in range(args.runs + 1):
             path = Path(folder) / f"frame-{i}.png"
-            options = {
-                k: v
-                for k, v in vars(args).items()
-                if k in ("width", "spp", "workers", "depth") and v is not None
-            }
             shot = session.action({"preview": dict(out=str(path), **options)})
+            identity = tuple(shot.get(k) for k in ("device", "backend", "adapter", "device_fallback"))
+            if not i:
+                first = identity
+            require(first == identity, "device changed during benchmark; retry with a fixed device")
+            require(shot["total_ms"] is not None, "cannot benchmark a software adapter")
             hashes.add(sha256(path.read_bytes()).hexdigest())
             path.unlink()
             if i:
                 timings.append(shot["total_ms"])
     require(len(hashes) == 1, "non-deterministic output")
     return dict(
-        backend="cpu",
-        width=shot["width"],
-        spp=shot["spp"],
-        depth=shot["depth"],
-        workers=options.get("workers") or "auto",
+        **{k: shot[k] for k in ("requested_device", "device", "backend", "adapter",
+                                "device_fallback", "width", "spp", "depth", "bounces") if k in shot},
+        workers=(options.get("workers") or "auto") if shot["device"] == "cpu" else None,
         ms=timings,
         median_ms=round(median(timings), 3),
         sha256=hashes.pop(),
@@ -553,6 +560,7 @@ def main():
     jobs = parser.add_subparsers(dest="job", required=True)
     import author
 
+    jobs.add_parser("devices", help="check the optional WebGPU adapter without rendering")
     author.commands(jobs)
     for name in (
         "validate",
@@ -612,16 +620,26 @@ def main():
                 help="save intermediate WebGPU PPMs",
             )
             p.add_argument("--allow-software", action="store_true")
-        if name == "render":
+        if name in ("preview", "render", "benchmark"):
             p.add_argument("--device", choices=("auto", "cpu", "gpu"),
                            help="render device (default cpu)")
         if name == "benchmark":
+            p.add_argument("--photo", metavar="SETTINGS.json")
             p.add_argument("--runs", type=int, default=5)
         if name in ("preview", "render", "benchmark"):
             for key in ("width", "spp", "workers", "depth"):
                 p.add_argument("--" + key, type=int)
     args = parser.parse_args()
     binary = ROOT / "build/studio"
+    if args.job == "devices":
+        adapter = device.probe_adapter()
+        output(
+            ok=True, default="cpu", worker_built=binary.is_file(),
+            gpu_available=not (adapter.reason or adapter.software),
+            backend=adapter.backend, adapter=adapter.name, software=adapter.software,
+            reason=adapter.reason or ("software adapter only" if adapter.software else ""),
+        )
+        return
     require(binary.is_file(), "run make build/studio first")
     if args.job in author.COMMANDS:
         return author.run(args, binary, Session)

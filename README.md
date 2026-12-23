@@ -88,6 +88,25 @@ and open [Studio in CPU mode](http://127.0.0.1:8765/?device=cpu). Choose a
 scene, scrub the timeline and export an editable JSON or GLB.
 See the [editor guide](docs/studio-editor.md) for what each export preserves.
 
+## Choose CPU or GPU
+
+Studio uses **CPU** by default. For optional WebGPU rendering, build Studio
+and install the local Node.js binding once:
+
+```sh
+make build/studio
+pnpm --dir examples/compute install --frozen-lockfile --ignore-scripts
+./prisma devices
+./prisma render examples/studio/dial.json --photo examples/studio/tabletop.json \
+  --device gpu --width 512 --spp 16 --out out/dial-gpu.png
+```
+
+Choose **GPU** to require hardware, or **Auto** to allow CPU fallback.
+In the editor, use the selector beside **Render Photoreal**. Check the
+actual device in the result. Auto uses a workload threshold, not a speed
+guarantee. [Supported settings](docs/compute.md#studio-photoreal-on-webgpu)
+· [Benchmark your machine](benchmarks/device/README.md)
+
 ## Render Espresso V2
 
 The three stills above are [Espresso V2](benchmarks/espresso/photo/README.md)
@@ -151,7 +170,7 @@ and export the model. Use fresh filenames for each run.
 
 - **Fast** is the default renderer. Use it for framing and quick edits. Keep the worker
   running with [`prisma live` and JSONL](docs/studio.md#keep-a-worker-alive).
-- **[Photoreal](docs/photoreal.md)** is the optional CPU path tracer. Pass
+- **[Photoreal](docs/photoreal.md)** is the optional path tracer. Pass
   `--photo` for multi-bounce lighting, HDR reflections, soft shadows, material
   maps and depth of field. Save a PNG or a linear OpenEXR.
 - **GLB** carries geometry, basic PBR materials and mechanical motion,
@@ -251,7 +270,7 @@ OBJ files matched byte for byte. [Tests and troubleshooting](docs/testing.md)
   to run `make demo` or open the [interactive viewer](docs/viewer.md).
 - **[Experimental WebGPU](docs/compute.md)** supports Knot, Atelier and Studio.
   [Compare the browser output with CPU references](docs/compute.md#render-in-a-browser).
-  WebGPU does not run Photoreal.
+  Studio supports Fast and compatible Photoreal stills through the Node.js binding.
 
 ## Research scenes
 

@@ -92,7 +92,7 @@ class Scene:
             [r - t, 2 * t],
             [0.86 * r - t, 1.6 * t],
         ]
-        self.part(name + "_shell", "lathe", glass, profile=profile, sides=96, parent=name)
+        self.part(name + "_shell", "lathe", glass, profile=profile, smooth=True, parent=name)
         self.part(
             name + "_cap",
             "cylinder",
@@ -121,7 +121,7 @@ class Scene:
                 "lathe",
                 liquid,
                 parent=name,
-                sides=96,
+                smooth=True,
                 profile=[
                     [0.83 * r - t, 1.65 * t],
                     [r - 1.04 * t, 2 * t],
@@ -215,7 +215,7 @@ class Scene:
                 [side * (18 + u * 2), -9 - 6 * u, 4 - u * 16],
             ]
             self.part(
-                node("lock" + str(i)), "sweep", hair, path=path, radius=0.68, sides=7, parent=head
+                node("lock" + str(i)), "sweep", hair, path=path, smooth=True, radius=0.68, sides=7, parent=head
             )
         self.part(
             node("mouth"),
@@ -235,6 +235,7 @@ class Scene:
                 hair,
                 parent=head,
                 radius=0.83,
+                smooth=True,
                 path=[[side * 5, 5.6, 17.9], [side * 8, 6.7, 16.9], [side * 11, 6, 15.2]],
             )
             upper = self.group(
@@ -298,7 +299,7 @@ class Scene:
         with Path(path).open("xb") as f:
             f.write(payload)
 
-    def render(self, path, width=512, spp=8, photo=None, time=0):
+    def render(self, path, width=512, spp=8, photo=None, time=0, *, device="cpu"):
         """Render the current in-memory scene without writing a source file."""
         import tempfile
 
@@ -317,6 +318,8 @@ class Scene:
                 str(spp),
                 "--time",
                 str(time),
+                "--device",
+                device,
             ]
             if photo is not None:
                 cmd.extend(["--photo", photo])

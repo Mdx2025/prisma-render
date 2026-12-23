@@ -153,7 +153,12 @@ Use the optional Dawn runtime for Studio `render` on Metal (macOS), Vulkan
 ./prisma render scene.json --photo photo.json --device gpu --width 64 --spp 8 --out linear.exr
 ```
 
-The JSONL `render` action accepts the same `device` key. `cpu` is the default
+Run `./prisma devices` to check the worker build and adapter discovery.
+Discovery is not a scene compatibility test. The CLI accepts `--device` for
+`preview`, `render` and `benchmark`. JSONL `preview` and `render` accept
+the same `device` key. Compare `requested_device` with `device`.
+[Measure paired frames](../benchmarks/device/README.md) before choosing a device for speed.
+ `cpu` is the default
 and does not probe for an adapter. `auto` tries WebGPU only for supported
 scenes, on a non-software adapter, and at or above 4,194,304 pixel-samples
 (`width * width * spp`). This cutoff is a policy, not a measured speed claim.
@@ -180,7 +185,7 @@ random numbers, so both devices pick the same texel. Denoising, exposure,
 tone curve and glare run in the worker after the readback, shared with the CPU.
 CPU worker overrides and options that change the integrator (`blue_noise`,
 `seed`, `noise`, `oidn`, `detail`, `energy`, `metal_edge`, `glass_rough`,
-`dispersion`) are CPU-only: `auto` reports a CPU selection reason and forced
+`dispersion`), imported Photoreal models, `sky` and `haze` are CPU-only: `auto` reports a CPU selection reason and forced
 `gpu` rejects them.
 Progressive checkpoint output remains Fast-only. Height maps are supported
 through CPU mesh displacement, not a second application in the shader.

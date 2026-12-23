@@ -1140,25 +1140,22 @@ class StudioBridge:
             if bounces is not None:
                 require(type(bounces) is int and 1 <= bounces <= 32, "bounces must be in [1, 32]")
                 options = dict(options, bounces=bounces)
-            try:
-                extra = list(photo.settings(options, self.session.model.materials, self.asset))
-            except ValueError as exc:
-                raise EditorError(f"photoreal settings: {exc}") from exc
             counts_before = dict(self.counts)
-            start = time.perf_counter_ns()
             try:
-                rgb = self.session.request(
-                    tokens(["photo-pixels", width, spp, 0, 2, *camera, 0, 0, 0, 1, 0, 0, *extra])
+                result = self.session.frame(
+                    dict(width=width, spp=spp, photo=options, device=body.get("device", "cpu")),
+                    view=camera,
                 )
             except ValueError as exc:
                 raise EditorError(f"photoreal failed: {exc}") from exc
-            render_ms = cli.elapsed(start)
-            require(len(rgb) == width * width * 3, "incomplete pixels", 500)
-            png = export.png(width, rgb)
+            png = result["png"]
             self.renders["photoreal"] += 1
             return dict(
                 ok=True,
-                backend="photoreal-cpu",
+                backend="photoreal-" + result["device"],
+                **{key: result[key] for key in (
+                    "requested_device", "device", "adapter", "device_fallback"
+                ) if key in result},
                 width=width,
                 height=width,
                 spp=spp,
@@ -1167,7 +1164,7 @@ class StudioBridge:
                 cover_aspect=aspect,
                 png_base64=base64.b64encode(png).decode(),
                 png_bytes=len(png),
-                render_ms=render_ms,
+                render_ms=result["render_ms"],
                 worker_pid=self.pid,
                 bvh=self.last["bvh"],
                 scene_rebuilt=self.counts != counts_before,

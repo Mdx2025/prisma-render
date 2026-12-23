@@ -19,7 +19,7 @@
       "profile": [[0, 0], [23, 0], [23.4, 1], [22.6, 5], [19.5, 10], [14, 14.4], [8, 16.6], [5, 17], [0, 17]]
     },
     "post": {"parent": "crank", "shape": "cylinder", "radius": 4, "height": 14, "bevel": 0.6, "pos": [0, 22, 0], "material": "steel"},
-    "arm": {"parent": "crank", "shape": "sweep", "radius": 2.6, "sides": 32, "path": [[0, 27, 0], [10, 28.5, 0], [28, 31, 0], [46, 32, 0], [54, 32, 0]], "material": "steel"},
+    "arm": {"parent": "crank", "shape": "sweep", "radius": 2.6, "smooth": true, "path": [[0, 27, 0], [10, 28.5, 0], [28, 31, 0], [46, 32, 0], [54, 32, 0]], "material": "steel"},
     "nut": {"parent": "crank", "shape": "sphere", "radius": 5.4, "sides": 48, "pos": [0, 28.5, 0], "material": "steel"},
     "pin": {"parent": "crank", "shape": "cylinder", "radius": 2.2, "height": 10, "pos": [54, 35, 0], "material": "steel"},
     "knob": {

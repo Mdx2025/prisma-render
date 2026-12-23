@@ -61,7 +61,10 @@ parts and get the silhouette right before you add details.
   the floor needs `pos: [0, 10, 0]`. `lathe` is the exception: its profile uses
   the heights you write, so it can start at 0.
 - Trace a `lathe` profile from the bottom, up the **outside**. Add
-  `"smooth": true` and `"sides": 128` for a clean silhouette.
+  `"smooth": true` and Prisma draws a real curve through your points. Place one
+  wherever the shape changes direction, 6 to 15 are enough. Turns over 60° stay
+  sharp, and a straight wall next to a small bevel stays straight.
+- `"smooth": true` also bends a `sweep`: handles, wires, laces.
 - A part with only `pos` and `rot` is a group. Point other parts at it with
   `parent` to move or turn them together.
 - On a `box`, `bevel` is **one flat cut**, not a curve. Keep it between 0.5 and
@@ -176,10 +179,10 @@ from the real-size scene.
   "oil": {"color": [0.86, 0.36, 0.05], "metal": 0, "rough": 0, "ior": 1.36}
 },
 "parts": {
-  "bottle": {"shape": "lathe", "smooth": true, "sides": 128, "material": "glass",
+  "bottle": {"shape": "lathe", "smooth": true, "material": "glass",
     "profile": [[0,0],[23,1],[24,3],[24,56],[12,66],[10,69],[10,78],
                 [8,78],[8,69],[10,65],[21.5,55],[21.5,6],[20,4],[0,4]]},
-  "oil": {"shape": "lathe", "smooth": true, "sides": 128, "material": "oil",
+  "oil": {"shape": "lathe", "smooth": true, "material": "oil",
     "profile": [[0,4.15],[19.85,4.15],[21.35,6.15],[21.35,45],[0,45]]}
 }
 ```
@@ -233,7 +236,19 @@ replace the whole object, as above.
 **3D file.** `./prisma export scene.json --out out/product.glb` writes geometry,
 basic materials and rigid motion for the web. Add `--bake-cloth 1 --keys 17`
 to sample a second of fabric motion. A changing liquid mesh is a snapshot.
-The GLB does not carry the photographic lights or procedural patterns.
+The GLB does not carry the photographic lights or procedural patterns. To include
+the patterns as textures, pass your light file:
+
+```sh
+python3 studio/export_photo.py scene.json --photo paper.json --out out/product.glb
+```
+
+Turned parts come out well. Large flat faces, such as the sides of a wooden box,
+come out blurred with visible wedges, even at `--tile 64`. Export those with the
+plain command. A `color` map stays sharp, but only on faces along its `plane`:
+the other sides stretch it. This export keeps one fabric pose, not its motion.
+Open the file in a viewer before you deliver it. Limits are in
+[portable assets](portable-assets.md).
 
 ## When a command fails
 

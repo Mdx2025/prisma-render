@@ -30,6 +30,8 @@ def definitions():
         )
 
     options = dict(
+        device=dict(type="string", enum=["cpu", "auto", "gpu"], default="cpu",
+                    description="CPU by default; gpu requires hardware, auto may fall back."),
         scene=dict(type="object", description="Studio JSON in mm. Supply either scene or subject."),
         subject=subject,
         set=dict(type="object", description="Optional patch keyed by existing dotted paths."),
@@ -57,12 +59,12 @@ def definitions():
         ),
         tool(
             "prisma_preview",
-            "Check a scene or study, optionally edit, and return visibility and a Fast CPU PNG. Time in seconds.",
+            "Check a scene or study, optionally edit, and return visibility and a Fast PNG. Time in seconds.",
             options,
         ),
         tool(
             "prisma_render",
-            "Render a scene or study with fitted Photoreal tabletop lights on CPU. Time in seconds.",
+            "Render a scene or study with fitted Photoreal tabletop lights. Time in seconds.",
             dict(**options, spp=dict(type="integer", minimum=1, maximum=64)),
         ),
     ]
@@ -98,7 +100,7 @@ def call(session, params):
 
     photo = name == "prisma_render"
     require(name in ("prisma_preview", "prisma_render"), "unknown tool")
-    fields(args, "", "scene subject set width time" + (" spp" if photo else ""))
+    fields(args, "", "scene subject set width time device" + (" spp" if photo else ""))
     width = count(args.get("width", 256), 32, 512)
     spp = count(args.get("spp", 12 if photo else 2), 1, 64)
     t = number(args.get("time", 0), 0, 3600)
@@ -119,7 +121,10 @@ def call(session, params):
     status = session.update(scene, t)
     with TemporaryDirectory() as d:
         path = Path(d) / "preview.png"
-        options = dict(width=width, spp=spp, workers=3, out=str(path))
+        mode = args.get("device", "cpu")
+        options = dict(width=width, spp=spp, device=mode, out=str(path))
+        if mode == "cpu":
+            options["workers"] = 3
         if photo:
             from create import lighting, ROOT
 
@@ -133,11 +138,13 @@ def call(session, params):
                 config = lighting(scene["camera"], span)
             # The HDR and config are bundled assets, not client paths.
             config["hdri"] = str(ROOT / config["hdri"])
-            options.update(photo=config, device="cpu")
+            options.update(photo=config)
         result = session.action({"render" if photo else "preview": options})
         image = b64encode(path.read_bytes()).decode("ascii")
     info = review(session)
-    info["render"] = {k: result[k] for k in ("width", "spp", "backend", "device", "render_ms")}
+    info["render"] = {k: result[k] for k in (
+        "width", "spp", "backend", "requested_device", "device", "adapter", "device_fallback", "render_ms"
+    ) if k in result}
     return [text(info), dict(type="image", mimeType="image/png", data=image)]
 
 

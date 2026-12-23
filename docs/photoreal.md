@@ -1,9 +1,9 @@
-# Photoreal · Studio CPU rendering
+# Photoreal · Studio rendering
 
 [Studio](studio.md) · [Espresso V2 and the Cycles control](../benchmarks/espresso/photo/README.md)
 
 **Fast** is the default Studio renderer. Use it to frame a shot and try edits.
-**Photoreal** is an opt-in CPU path tracer. Pass a second JSON file to
+**Photoreal** is a path tracer with CPU default and [optional WebGPU](compute.md#studio-photoreal-on-webgpu). Pass a second JSON file to
 `--photo`; there is no need to convert the scene or recompile between takes.
 It also works with your own Studio models.
 For motion blur and PNG sequences, see [Animation](animation.md).
@@ -202,5 +202,5 @@ stack. Small caustics and dial details behind glass can be noisy; the
 filter can soften fine features and is not temporally stabilized. Vapor is
 the existing primary-ray effect. PNG/PPM apply exposure, a fitted filmic
 shoulder and sRGB. EXR skips exposure, filtering and tone mapping, but not
-the sample cap. There is no Photoreal WebGPU path. Combining `--photo` with
+the sample cap. Use `--device gpu` for supported WebGPU stills. Combining `--photo` with
 `--webgpu` or `--depth` is rejected instead of silently reverting to Fast.

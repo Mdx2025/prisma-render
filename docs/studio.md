@@ -133,7 +133,10 @@ with subprocess.Popen(["./prisma", "live", "benchmarks/espresso/espresso.json"],
   validation and worker I/O. Neither includes process launch or rendering.
   `./prisma benchmark SCENE --width 512 --workers 4 --runs 10` measures
   warm CPU preview through PNG save, skips one warm-up and checks identical
-  files. See [the measured JSONL round trips](../benchmarks/espresso/README.md).
+  files. Use `--photo SETTINGS.json` to measure Photoreal. For GPU, omit
+  `--workers` and use `--device gpu`; `--device auto` permits CPU fallback.
+  [Compare both devices](../benchmarks/device/README.md).
+  See [the measured JSONL round trips](../benchmarks/espresso/README.md).
 - `save` stores the editable **tracks**, not a frozen pose. Supply `--time`
   when reopening at an instant. Files are created through a temporary file
   and an exclusive hard link. Use a filesystem that supports hard links.

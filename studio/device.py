@@ -17,6 +17,8 @@ PHOTO_RUNNER = Path(__file__).resolve().parents[1] / 'examples/compute/photo.mjs
 class Adapter:
     reason: str = ''
     software: bool = False
+    backend: str = ''
+    name: str = ''
 
 
 @dataclass(frozen=True)
@@ -37,9 +39,13 @@ def probe_adapter():
         meta = json.loads(result.stdout)
         if isinstance(meta, dict):
             if isinstance(meta.get('reason'), str) and meta['reason']:
-                return Adapter(meta['reason'])
+                reason = meta['reason']
+                if 'ERR_MODULE_NOT_FOUND' in reason:
+                    reason = 'WebGPU not installed. Run pnpm --dir examples/compute install --frozen-lockfile --ignore-scripts'
+                return Adapter(reason)
             if type(meta.get('fallback')) is bool:
-                return Adapter(software=meta['fallback'])
+                return Adapter(software=meta['fallback'], backend=meta.get('backend', ''),
+                               name=meta.get('adapter', ''))
         return Adapter('invalid WebGPU probe response')
     except subprocess.TimeoutExpired:
         return Adapter('WebGPU probe timed out')
@@ -66,6 +72,8 @@ def select(mode, width, spp, *, unsupported='', allow_software=False, probe=prob
     if mode not in ('auto', 'gpu'):
         raise ValueError('device must be auto, cpu or gpu')
     reason = unsupported or ('WebGPU needs width <= 2048' if width > 2048 else '')
+    if not reason and spp > 256:
+        reason = 'WebGPU needs spp <= 256'
     if not reason and mode == 'auto' and width * width * spp < AUTO_MIN_WORK:
         reason = f'work below GPU threshold ({AUTO_MIN_WORK} pixel-samples)'
     if not reason:

@@ -77,7 +77,7 @@ s.sculpt("body", "glaze", [
 ], blend=5, resolution=56)
 s.part("foot", "cylinder", "bronze", radius=23, height=6, bevel=1, pos=[0,3,0])
 s.save("vase.json")
-s.render("vase.png", width=384, spp=16)
+s.render("vase.png", width=384, spp=16, device="cpu")
 ```
 
 The [Python API](../studio/create.py) also builds hollow bottles with a separate
@@ -236,8 +236,15 @@ subset over stdio (2025-06-18). Initialize the client, then call:
 | --- | --- | --- |
 | `prisma_study` | `{"subject":"sneaker"}` | Editable JSON |
 | `prisma_fit` | Base64 PNG in `png`, optional `mode`, `height`, `threshold` and hull `side_png` | Editable JSON and silhouette diagnostics |
-| `prisma_preview` | `scene` or `subject`; optional edit map `set`, `time`, `width` | First-hit review and a Fast CPU PNG |
-| `prisma_render` | Same, plus optional `spp` (1–64) | Review and a Photoreal CPU PNG with fitted tabletop lights |
+| `prisma_preview` | `scene` or `subject`; optional edit map `set`, `time`, `width`, `device` | First-hit review and a Fast PNG |
+| `prisma_render` | Same, plus optional `spp` (1–64) | Review and a Photoreal PNG with fitted tabletop lights |
+
+Both image tools and Python `Scene.render` accept `device`: `cpu` (default),
+`gpu` (hardware required), or `auto` (CPU fallback allowed). The MCP text
+result includes `render.requested_device`, `render.device` and, when relevant,
+`render.device_fallback`. Only rendering moves to WebGPU. Geometry, visibility
+review and the reproducible `challenge` reference remain on CPU.
+See [setup and limitations](compute.md#studio-photoreal-on-webgpu).
 
 For example, send this as the arguments to `prisma_render`:
 

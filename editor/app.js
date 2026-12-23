@@ -932,13 +932,20 @@ function frameSelection() {
 async function renderPhotoreal() {
   const btn = $('#render-btn');
   btn.disabled = true;
-  busy('Photoreal CPU render in the live worker');
+  $('#render-spp').disabled = $('#render-device').disabled = true;
+  const device = $('#render-device').value;
+  const spp = Number($('#render-spp').value);
+  busy(`Photoreal · ${device.toUpperCase()} · ${spp} spp`);
   const { w, h, dpr } = viewSize();
   const width = clamp(Math.round(Math.max(w, h) * Math.min(dpr, 1) / 32) * 32, 128, 512);
   try {
-    const r = await api.photoreal({ width, spp: 8, camera: camSnapshot() });
+    const r = await api.photoreal({ width, spp, device, camera: camSnapshot() });
+    const actual = r.device.toUpperCase();
+    const detail = r.device_fallback || r.adapter;
+    if (r.device_fallback) toast(`Auto → CPU: ${r.device_fallback}`, 'info');
     $('#compare-img').src = 'data:image/png;base64,' + r.png_base64;
-    $('#compare-meta').textContent = `${r.width}px | ${r.spp} spp | ${Math.round(r.render_ms)} ms | PID ${r.worker_pid} | BVH ${r.bvh} | ${r.scene_rebuilt ? 'rebuilt' : 'no rebuild'}`;
+    $('#compare-meta').textContent = `${actual} | ${r.width}px | ${r.spp} spp | ${Math.round(r.render_ms)} ms${detail ? ' | ' + detail : ''}`;
+    $('#compare-meta').title = `PID ${r.worker_pid} | BVH ${r.bvh} | ${r.scene_rebuilt ? 'rebuilt' : 'no rebuild'}`;
     $('#compare').hidden = false;
     setSplit(55);
     updateTelemetry(r);
@@ -946,6 +953,7 @@ async function renderPhotoreal() {
     toast(err.message);
   } finally {
     btn.disabled = false;
+    $('#render-spp').disabled = $('#render-device').disabled = false;
     busy(null);
   }
 }

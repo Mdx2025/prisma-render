@@ -257,6 +257,12 @@ def main():
         check(ph["worker_pid"] == pid and ph["scene_rebuilt"] is False
               and after["bvh"]["counts"] == before["bvh"]["counts"], "Photoreal reuses the live worker scene",
               f"bvh {ph.get('bvh')}")
+        check(ph["device"] == ph["requested_device"] == "cpu", "Photoreal defaults to CPU")
+        code, auto = api.post("/api/render/photoreal", dict(width=128, spp=2, camera=cam, device="auto"))
+        check(code == 200 and auto["device"] == "cpu" and auto["device_fallback"]
+              and auto["png_base64"] == ph["png_base64"], "Auto preserves the camera and CPU pixels")
+        code, bad = api.post("/api/render/photoreal", dict(device="invalid"))
+        check(code == 400 and "device" in bad["error"], "reject unknown render device")
         code, pv = api.post("/api/render/preview", {"width": 96, "spp": 2, "camera": cam})
         check(code == 200 and base64.b64decode(pv["png_base64"])[:4] == b"\x89PNG" and pv["worker_pid"] == pid,
               "Fast preview frame from the live worker", f"{pv.get('render_ms')} ms")
@@ -301,6 +307,8 @@ def main():
         check(code == 200 and all(rgb(x, y)[k] == max(rgb(x, y)) > min(rgb(x, y)) + 40
                                   for x, y, k in ((16, 16, 0), (48, 16, 1), (16, 48, 2))),
               "Photoreal shows the texture", ph.get("settings"))
+        code, bad = api.post("/api/render/photoreal", dict(width=64, spp=4, camera=front, device="gpu"))
+        check(code == 400 and "imported models" in bad["error"], "no silent CPU for forced GPU")
         api.post("/api/edit", {"target": "part", "name": "board", "transform": {"pos": [500, 0, 0]}})
         _, moved = api.get("/api/state")
         api.post("/api/undo")

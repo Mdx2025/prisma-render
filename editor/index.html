@@ -39,10 +39,26 @@
         </select>
       </label>
       <div class="spacer"></div>
-      <button class="btn btn--primary" id="render-btn" type="button" aria-label="Render Photoreal" title="Photoreal CPU render in the live worker">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="10" r="2.4" fill="currentColor"/></svg>
-        <span>Render Photoreal</span>
-      </button>
+      <div class="render-controls" role="group" aria-label="Photoreal output">
+        <label class="field">
+          <select id="render-device" aria-label="Photoreal device" title="Final render, independent of viewport">
+            <option value="cpu">CPU</option>
+            <option value="gpu">GPU</option>
+            <option value="auto">Auto</option>
+          </select>
+        </label>
+        <label class="field">
+          <select id="render-spp" aria-label="Photoreal samples per pixel">
+            <option value="8">8 spp</option>
+            <option value="16">16 spp</option>
+            <option value="32">32 spp</option>
+          </select>
+        </label>
+        <button class="btn btn--primary" id="render-btn" type="button" aria-label="Render Photoreal" title="Render the current view with the selected device">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="10" r="2.4" fill="currentColor"/></svg>
+          <span>Render Photoreal</span>
+        </button>
+      </div>
     </div>
     <div class="topbar__row topbar__row--tools" role="toolbar" aria-label="Viewport tools">
       <div class="seg" role="radiogroup" aria-label="Viewport mode" id="mode-seg">
@@ -103,10 +119,10 @@
       </div>
       <div class="vp-hud vp-hud--bl" id="vp-pick" aria-live="polite"></div>
       <div class="compare" id="compare" hidden>
-        <img id="compare-img" alt="Photoreal CPU render of the current view">
+        <img id="compare-img" alt="Photoreal render of the current view">
         <div class="compare__handle" id="compare-handle" role="slider" tabindex="0" aria-label="Compare Photoreal and live viewport" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
         <div class="compare__meta">
-          <strong>Photoreal CPU</strong>
+          <strong>Photoreal</strong>
           <span id="compare-meta"></span>
           <button class="btn btn--glass btn--sm" id="save-png" type="button">Save PNG</button>
           <button class="btn btn--glass btn--sm" id="compare-close" type="button">Close</button>

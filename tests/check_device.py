@@ -40,6 +40,8 @@ def test_policy():
 
     assert choose('cpu', no_probe) == device.Choice('cpu')
     assert device.select('auto', 512, 15, probe=no_probe).reason.startswith('work below')
+    assert device.select('auto', 128, 257, probe=no_probe).device == 'cpu'
+    raises('spp', lambda: device.select('gpu', 128, 257, probe=no_probe))
     assert choose('auto') == device.Choice('gpu')
     assert choose('auto', software).reason == 'auto requires a hardware WebGPU adapter'
     assert choose('auto', lambda: device.Adapter('node unavailable')).reason == 'node unavailable'
@@ -79,6 +81,17 @@ class FakeSession(cli.Session):
         raise AssertionError(command)
 
 
+def test_probe():
+    with patch.object(device.shutil, 'which', return_value=None):
+        assert 'node' in device.probe_adapter().reason
+    with patch.object(device.shutil, 'which', return_value='node'):
+        for software in (False, True):
+            info = dict(fallback=software, backend='vulkan', adapter='test')
+            process = subprocess.CompletedProcess('node', 0, json.dumps(info).encode(), b'')
+            with patch.object(device.subprocess, 'run', return_value=process):
+                assert device.probe_adapter() == device.Adapter('', software, 'vulkan', 'test')
+
+
 def test_action():
     original_select = device.select
 
@@ -94,6 +107,20 @@ def test_action():
 
         assert run('default', photo={}, width=1)['device'] == 'cpu'
         assert s.commands == ['photo-pixels']
+        s.commands.clear()
+        preview = s.action({'preview': dict(out=str(root / 'preview.png'), photo={}, device='auto', width=1)})
+        assert preview['device'] == 'cpu' and preview['requested_device'] == 'auto'
+        assert 'threshold' in preview['device_fallback']
+        s.commands.clear()
+        with patch.object(cli.subprocess, 'run', return_value=subprocess.CompletedProcess(
+            'node', 0, json.dumps({'fallback': False, 'backend': 'metal', 'adapter': 'mock'}).encode()
+            + b'\n' + bytes(16)
+        )):
+            options = dict(device='gpu', photo={}, width=1, spp=2)
+            frame = s.frame(options, view=s.model.camera)
+            assert frame['device'] == frame['requested_device'] == 'gpu'
+            assert frame['adapter'] == 'mock' and frame['png'].startswith(b'\x89PNG')
+            assert 'path' not in frame and frame['total_ms'] is not None
         s.commands.clear()
         report = run('noise', device='auto', photo={'noise': .01}, width=1)
         assert report['device'] == 'cpu' and 'noise' in report['device_fallback']
@@ -123,7 +150,21 @@ def test_action():
             assert (root / 'software.ppm').read_bytes().endswith(b'gpu')
 
 
+def test_mixed_benchmark():
+    class Mixed:
+        def action(self, cmd):
+            Path(cmd['preview']['out']).write_bytes(b'same')
+            mode = next(devices)
+            return dict(device=mode, backend=mode, total_ms=1)
+
+    devices = iter(['gpu', 'cpu'])
+    args = SimpleNamespace(runs=2, device='auto', photo=None)
+    raises('device changed', lambda: cli.benchmark(Mixed(), args))
+
+
 if __name__ == '__main__':
     test_policy()
+    test_probe()
     test_action()
+    test_mixed_benchmark()
     print('PASS: device selection, CLI fallback and software timing suppression')

@@ -380,10 +380,26 @@ fn evalBSDF(b: BSDF, direction: vec3f) -> Scatter {
   let f = fresnel(b.f0,dot(b.wo,h));
   return Scatter(f*(p*smith(b,wi))+diffuse(b,wi)*(wi.z/pi),b.spec*p+(1-b.spec)*wi.z/pi);
 }
+// Built-in trig accuracy varies by driver. A small direction error can
+// choose another occluder or HDR texel. Sampling angles are bounded by
+// 3*pi (including panorama rotation); not for arbitrary texture phases.
+// Range reduce by pi/2 (split into two floats) before evaluating on [-pi/4, pi/4].
+fn circle(a: f32) -> vec2f {
+  let k = round(a * .6366197723675814);
+  let x = (a - k*1.5703125) - k*.00048382679489661923;
+  let t = x*x;
+  let s = x+x*t*(-.16666666666666666+t*(.008333333333333333+t*(-.0001984126984126984+t*.000002755731922398589)));
+  let c = 1+t*(-.5+t*(.041666666666666664+t*(-.001388888888888889+t*(.0000248015873015873-t*.000000275573192239859))));
+  let q = i32(k) & 3;
+  let v = select(vec2f(c,s),vec2f(-s,c),(q & 1) != 0);
+  return select(v,-v,q >= 2);
+}
+
 fn sampleBSDF(b: BSDF, choice: f32, u: f32, v: f32) -> vec3f {
   let r = sqrt(u);
-  let x = r*cos(tau*v);
-  var y = r*sin(tau*v);
+  let disk = circle(tau*v);
+  let x = r*disk.x;
+  var y = r*disk.y;
   if (choice >= b.spec) { return b.basis*vec3f(x,y,sqrt(max(0,1-u))); }
   let view = unit(vec3f(b.ax*b.wo.x,b.ay*b.wo.y,b.wo.z));
   let a = select(vec3f(1,0,0),unit(vec3f(-view.y,view.x,0)),view.z < .999999);
@@ -451,7 +467,8 @@ fn sampleSky(u: f32, v: f32, w: f32) -> vec4f {
   let phi = ((f32(lo%width)+v)/f32(width)-.5)*tau+scalar(e+2u);
   let c = blend(scalar(e+4u+y),scalar(e+5u+y),w);
   let s = sqrt(max(0,1-c*c));
-  return vec4f(s*sin(phi),c,s*cos(phi),scalar(cdf+width*height+4u*lo+3u));
+  let azimuth = circle(phi);
+  return vec4f(s*azimuth.y,c,s*azimuth.x,scalar(cdf+width*height+4u*lo+3u));
 }
 fn mis(p: f32, q: f32) -> f32 { return sq(p)/(sq(p)+sq(q)+1e-30); }
 fn directSky(o: vec3f, g: vec3f, bsdf: BSDF, s: PathSamples) -> vec3f {
@@ -620,7 +637,8 @@ fn camera(index: u32, pixel: u32, step: u32) -> Ray {
   if (aperture > 0) {
     let r = aperture*sqrt(cameraSample(pixel,step,2u));
     let phi = tau*cameraSample(pixel,step,3u);
-    offset = (right*cos(phi)+up*sin(phi))*r;
+    let lens = circle(phi);
+    offset = (right*lens.x+up*lens.y)*r;
   }
   let film = (right*(2*u-1)+up*(1-2*v))*scalar(FORWARD+3u);
   return Ray(loadVec(EYE)+offset,unit(loadVec(FORWARD)+film-offset));

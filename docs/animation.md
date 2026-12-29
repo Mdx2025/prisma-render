@@ -126,6 +126,17 @@ glass and thin spokes. `moving_pixels` and `reprojected_pixels` measure
 motion and accepted history, not a guarantee against flicker. Temporal
 takes cannot be split or resumed.
 
+For **fixed-topology deformation**, add `--vertex-history` to
+`--temporal`. This opt-in mode follows the three vertices of a hit triangle
+on native cloth, membranes and magnetic surfaces. It requires the same
+simulation settings (except time), vertex order, part slot and material.
+It does not assume that two exported meshes, displaced surfaces or liquid
+isosurfaces are related. `mapped_pixels` counts proposed vertex matches
+before visibility and temporal rejection, not accepted samples. A
+variance-based blend limits how much a moving highlight can borrow.
+Compare against rigid history with the same shutter and sampling:
+improved temporal stability can still cost contrast at fine edges.
+
 For a **recoverable CPU take**, pass `--resume` on the *first* invocation
 and every retry. A new manifest fingerprints the recipe, assets, Studio
 scripts and worker. Do not change inputs during a render. Repeating the

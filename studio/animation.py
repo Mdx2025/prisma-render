@@ -104,6 +104,7 @@ def frame_key(model, opts, engine):
         selected.pop("workers", None)
         selected.update(device=opts.get("device", "cpu"), shutter=float(opts.get("shutter", .5)),
                         slices=opts.get("slices", 8), temporal=opts.get("temporal", False),
+                        vertex_history=opts.get("vertex_history", False),
                         allow_software=opts.get("allow_software", False))
         for name in ("start", "end", "fps"):
             selected[name] = float(selected[name])

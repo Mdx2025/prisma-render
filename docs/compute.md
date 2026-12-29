@@ -310,7 +310,8 @@ for this exact animation on a machine with a physical GPU:
 Use the same inputs for both commands, including camera, timing, shutter
 and optional vapor. A pilot samples the first, middle and last frame (or
 all available distinct positions for short takes). With `--temporal`, use
-that flag twice; the pilot takes the **first six consecutive** frames at
+the same history flags on both commands (including `--vertex-history` if
+requested); the pilot takes the **first six consecutive** frames at
 most so that history is valid. It does not predict later changes in cost.
 Each measured pair times the rendering of these poses as one take per
 device with one stream per GPU take, including stream startup, excluding

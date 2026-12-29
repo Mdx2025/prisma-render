@@ -55,6 +55,10 @@ def brief(root, report, controls=None):
         frames = take["frames"]
         require(len(frames) == len({e["sha256"] for e in frames}) == n, "missing or repeated frame")
         require(label in VARIANTS and type(repeat) is int and 0 <= repeat < 3, "invalid take name")
+        if label == "vertex":
+            mapped = take.get("history", {}).get("mapped_pixels")
+            require(take["temporal"] and type(mapped) is int and 0 <= mapped <=
+                    (n-1)*report["width"]*report["height"], "missing vertex history")
         folder = reference_root if label in ("reference", "repeat") else root
         files = folder/case/f"{label}-{repeat}"
         for i, e in enumerate(frames):
@@ -74,7 +78,12 @@ def brief(root, report, controls=None):
                     reference_folder=reference_root/case)
             require(external or take["quality"] == saved, "changed quality summary")
         for (mode, i), take in rows.items():
-            if mode == "adaptive" and ("fixed", i) in rows:
+            if mode in ("adaptive", "vertex") and ("fixed", i) in rows:
+                if mode == "vertex":
+                    base = rows["fixed", i]
+                    require(all(base[k] == take[k] for k in ("temporal", "spp", "seed", "denoise", "noise", "device"))
+                            and base["frames"][0]["sha256"] == take["frames"][0]["sha256"],
+                            "vertex comparison changed the starting image")
                 result = paired_quality(rows["fixed", i]["quality"], take["quality"])
                 if controls is not None:
                     take["within_5_percent"] = result

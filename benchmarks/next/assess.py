@@ -142,6 +142,32 @@ def strict_quality(q):
     return strict
 
 
+def deformation(width):
+    report = document(f"vertex-{width}")
+    height = width*9//16
+    check([report[k] for k in ("case", "width", "height", "first", "frame_count", "slices", "shutter", "fps")] ==
+          ["field", width, height, 0, 48, 2, .42, 24], "wrong vertex sequence")
+    reference, base, vertex = report["takes"]
+    for r, mode in zip(report["takes"], ("reference", "fixed", "vertex")):
+        ref = mode == "reference"
+        check(r["mode"] == mode and r["device"] == "cpu"
+              and (r["spp"], r["seed"]) == ((256, 229) if ref else (48, 0))
+              and not r["noise"] and r["denoise"] == r["temporal"] == (not ref)
+              and len(set(r["pngs"])) == len(r["pngs"]) == len(r["total_ms"]) == 48,
+              "inconsistent motion comparison")
+        if not ref:
+            strict_quality(r["quality"])
+            check(len(r["frame_rmse"]) == 48 and math.isclose(
+                  max(r["frame_rmse"]), r["quality"]["rmse"]["maximum"], abs_tol=5.1e-7), "wrong peak")
+    mapped = vertex["history"]["mapped_pixels"]
+    check(base["pngs"][0] == vertex["pngs"][0] and base["history"]["mapped_pixels"] == 0
+          and 0 < mapped <= 47*width*height, "missing vertex matches or different start")
+    matched = within_margin(base["quality"], vertex["quality"])
+    check(vertex["within_5_percent"] is matched, "invalid vertex error comparison")
+    a, b = [r["quality"]["residual_change"]["median"] for r in (base, vertex)]
+    return dict(mapped=mapped, temporal_reduction=1-b/a, relative=matched, screen=matched and b <= .99*a)
+
+
 def sweep(name, scene, *, wide=False, refined=False):
     data = document(name)
     glass = wide and scene == "perfume"
@@ -420,6 +446,7 @@ def main():
                                               "48-perfume-overlap", "specialized-clock", "specialized-micro")}
     print(json.dumps(dict(pilot=pilot, holdout=blind, followup=followup, edits=editing(),
                           transport_replay=editing("agents-replay"),
+                          vertex_motion={w: deformation(w) for w in (160, 288)},
                           research=research(), cpu_controls=controls, full_hd=gates,
                           low_budget=faster, overlapped=overlap, calibrated_glass=calibrated, sweeps=sweeps, parity=pixels,
                           warm_profiles_ms=profiles, precision=precision), indent=2, allow_nan=False), flush=True)

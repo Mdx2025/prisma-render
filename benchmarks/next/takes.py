@@ -26,7 +26,8 @@ from model import require
 from quality import decode_png
 
 CASES = ("field", "perfume", "clock", "micro")
-VARIANTS = ("reference", "repeat", "fixed", "adaptive", "no_history", "no_filter")
+DEFAULT_MODES = ("reference", "repeat", "fixed", "adaptive", "no_history", "no_filter")
+VARIANTS = (*DEFAULT_MODES, "vertex")
 QUALITY = ("rmse", "edge_mae", "residual_change")
 
 
@@ -96,6 +97,8 @@ def render(session, args, case, opts, label, repeat=0, warmup=False):
                   workers=args.workers if device == "cpu" else 0, profile=True,
                   temporal=not ref and label != "no_history" and not args.no_history, photo=photo, device=device,
                   out=str(folder))
+    if label == "vertex":
+        params["vertex_history"] = True
     if args.resident and device == "gpu" and photo["denoise"]:
         params["resident"] = True
     start = perf_counter()
@@ -121,6 +124,9 @@ def render(session, args, case, opts, label, repeat=0, warmup=False):
     if n == 48 and (args.width, args.height) == (1920, 1080):
         timing.update(call_timing=seconds["median"] <= 8 and seconds["p95"] <= 10 and elapsed < 480,
                       all_under_10=seconds["maximum"] < 10)
+    if params["temporal"] and "vertex" in args.modes:
+        timing["history"] = {key: status.get(key, 0)
+                             for key in ("reprojected_pixels", "moving_pixels", "mapped_pixels")}
     print(case, folder.name, timing, flush=True)
     return dict(mode=label, repeat=repeat, device=device, spp=samples, temporal=params["temporal"],
                 seed=photo["seed"], denoise=photo["denoise"], noise=photo.get("noise", 0),
@@ -187,7 +193,7 @@ def run(args, case):
                 compare(args.out/case, take, reference, args)
         for (mode, i), take in records.items():
             base = records.get(("fixed", i))
-            if mode == "adaptive" and base:
+            if mode in ("adaptive", "vertex") and base:
                 take["within_5_percent"] = paired_quality(base["quality"], take["quality"])
     if (args.width, args.height, args.frames, args.spp, args.ref_spp, args.pairs) == (1920, 1080, 48, 192, 256, 3):
         pairs = [records[("adaptive", i)] for i in range(3)]
@@ -201,7 +207,7 @@ def run(args, case):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cases", nargs="+", choices=CASES, default=CASES)
-    p.add_argument("--modes", nargs="+", choices=VARIANTS, default=VARIANTS)
+    p.add_argument("--modes", nargs="+", choices=VARIANTS, default=DEFAULT_MODES)
     p.add_argument("--first", type=int, default=0, help="first pose, counted from zero")
     p.add_argument("--frames", type=int, default=4, help="2..48 consecutive frames at 24 fps")
     p.add_argument("--pairs", type=int, choices=(1, 2, 3), help="replace modes with warm fixed/adaptive pairs and references")
@@ -218,6 +224,8 @@ def main():
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
     require(0 < args.noise <= 1 and 1 <= args.edge_samples <= 256, "invalid adaptive options")
+    require("vertex" not in args.modes or not (args.no_history or args.pairs),
+            "vertex history needs an unpaired temporal take")
     if args.no_history:
         args.modes = [mode for mode in args.modes if mode != "no_history"]
         require(args.modes or args.pairs, "no modes selected")

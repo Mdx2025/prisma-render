@@ -45,6 +45,18 @@ for bad_range in ((24, 4, 0, 48, True), (1, 4, 2, 8, False), (4, 6, 2, 7, False)
 
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
+    vertex = root/"vertex"
+    subprocess.run([sys.executable, BENCH/"takes.py", "--out", vertex, "--cases", "field",
+                    "--modes", "reference", "fixed", "vertex", "--width", "48", "--height", "27",
+                    "--frames", "3", "--workers", "2", "--spp", "12", "--ref-spp", "16"], check=True)
+    data = json.loads((vertex/"field.json").read_bytes())
+    tested = brief(vertex, deepcopy(data))["takes"][-1]
+    assert tested["mode"] == "vertex" and tested["history"]["mapped_pixels"] > 0
+    data["takes"][-1]["spp"] += 2
+    reject(vertex, data, None)
+    data["takes"][-1]["spp"] -= 2
+    data["takes"][-1]["history"]["mapped_pixels"] = 3*48*27
+    reject(vertex, data, None)
     # Only inspect real archives. No software adapter or mock time enters
     # this check. Wrong method, scene and unrelated clock must fail.
     archive = BENCH / "results" / "t4-48-field-overlap"

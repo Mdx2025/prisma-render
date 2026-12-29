@@ -200,6 +200,8 @@ def check(s, folder, gpu, software):
     if gpu:
         gate_chart(s, folder, True, software)
         compound_glass(s, folder, software)
+        from check_deformation import check as deforming_history
+        deforming_history(s, folder, rejects=rejects, parity=parity, software=software)
     s.update(SCENE)
     photo = dict(denoise=True, detail=True, bounces=3, glare=.1)
     for i, opts in enumerate([dict(depth=1, spp=9), dict(photo=photo, spp=9)]):

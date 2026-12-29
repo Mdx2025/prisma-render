@@ -39,7 +39,7 @@ def fingerprint(session, opts, adapter):
         cfg.update(start=opts["start"], end=opts["end"], fps=opts["fps"],
                    temporal=opts.get("temporal", False), slices=opts.get("slices", 8),
                    shutter=opts.get("shutter", .5), camera=opts.get("camera"),
-                   vapor=opts.get("vapor"))
+                   vapor=opts.get("vapor"), vertex_history=opts.get("vertex_history", False))
     digest = sha256(frame_key(session.model, cfg, ROOT / "build/studio").encode())
     for name in ("kernel.mjs", "adaptive.mjs", "photo.mjs", "photo.wgsl", "pnpm-lock.yaml"):
         digest.update(sha256((device.PHOTO_RUNNER.parent / name).read_bytes()).digest())

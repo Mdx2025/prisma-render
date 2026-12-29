@@ -307,12 +307,17 @@ int main() {
         r.end();
         geometryBytes(local);
       } else if (command == "photo-history") {
-        bool enable = r.count(1);
+        int enable = r.count(2);
         r.end();
         auto accepted = history ? history->accepted : 0;
         auto moving = history ? history->moving : 0;
-        history = enable ? std::make_unique<TakeHistory>() : nullptr;
-        std::cout << "ok " << accepted << ' ' << moving << '\n';
+        const bool tracked = history && history->tracking();
+        auto mapped = history ? history->mapped : 0;
+        history = enable ? std::make_unique<TakeHistory>(enable == 2) : nullptr;
+        std::cout << "ok " << accepted << ' ' << moving;
+        if (tracked)
+          std::cout << ' ' << mapped;
+        std::cout << '\n';
       } else if (command == "photo-cancel") {
         r.end();
         shutter.reset();

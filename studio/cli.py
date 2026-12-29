@@ -512,7 +512,7 @@ class Session:
     def animate(self, opts, *, pilot=None):
         begin = now()
         fields(opts, "out photo start end fps width spp",
-               "height profile resident shutter slices workers camera vapor device allow_software resume shard shards temporal auto_profile")
+               "height profile resident shutter slices workers camera vapor device allow_software resume shard shards temporal vertex_history auto_profile")
         profiling = opts.get("profile", False)
         require(type(profiling) is bool, "profile must be boolean")
         start, end = (number(opts[k], 0, 3600) for k in ("start", "end"))
@@ -554,6 +554,9 @@ class Session:
         shards = count(opts.get("shards", 1), 1, 65536)
         shard = count(opts.get("shard", 0), 0, shards - 1)
         temporal = opts.get("temporal", False)
+        vertices = opts.get("vertex_history", False)
+        require(type(vertices) is bool and (not vertices or temporal), "vertex history requires temporal")
+        history_start = "photo-history 2" if vertices else "photo-history 1"
         require(type(temporal) is bool and not (temporal and (resume or shards > 1)),
                 "temporal needs adjacent frames in one uninterrupted take")
         frames = frame_count(start, end, fps)
@@ -591,7 +594,7 @@ class Session:
         software = False
         history = {}
         if temporal:
-            self.request("photo-history 1")
+            self.request(history_start)
         try:
             for frame in (pilot[0] if pilot else range(shard, frames, shards)):
                 center = start + frame / fps
@@ -616,7 +619,7 @@ class Session:
                     nonlocal update_ms, native_ms, render_ms, pending, stream
                     device.check_memory(w, opts["photo"], False, gpu, temporal, h, slices)
                     if temporal and not gpu and choice.device == "gpu":
-                        self.request("photo-history 1")  # discard any failed-device history
+                        self.request(history_start)  # discard any failed-device history
                     if gpu and not stream:
                         stream = device.PhotoStream(w, spp, slices, allow, h, profiling, resident)
                     meta = {}
@@ -747,9 +750,11 @@ class Session:
                 if pending:
                     self.request("photo-cancel")
                 if temporal:
-                    accepted, moving = self.request("photo-history 0")
+                    accepted, moving, *tracked = self.request("photo-history 0")
                     history = dict(temporal=True, reprojected_pixels=int(accepted),
                                    moving_pixels=int(moving))
+                    if vertices:
+                        history.update(vertex_history=True, mapped_pixels=int(tracked[0]))
             finally:
                 restored = self.update(data, prior_time, skip_unchanged=True)
         return dict(
@@ -877,6 +882,7 @@ def main():
                 p.add_argument("--workers", type=int)
             else:
                 p.add_argument("--runs", type=int, default=3)
+            p.add_argument("--vertex-history", action="store_true", help="with --temporal, follow native mesh vertices")
             p.add_argument("--temporal", action="store_true", help="reproject rigid motion and filter illumination")
             p.add_argument("--shutter", type=float)
             p.add_argument("--slices", type=int)

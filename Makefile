@@ -250,6 +250,7 @@ check-next: build/studio
 	python3 tests/check_predictions.py
 	python3 tests/check_receipts.py
 	python3 tests/check_rect.py
+	python3 tests/check_deformation.py
 
 build/check-pour: benchmarks/next/pour.cpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@

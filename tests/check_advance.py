@@ -75,6 +75,13 @@ def check_pilot(s, folder):
     assert a["rendered"] == 3 and [i for i, _ in record] == [0, 4, 8] and s.time == 0
     assert not list(path.iterdir()) and record[0][1] != record[1][1]
     assert routing.pilot_indices(dict(options, temporal=True)) == list(range(6))
+    s.update(scene(False))
+    repeated = []
+    static = s.animate(dict(options, out=str(path)),
+                       pilot=(routing.pilot_indices(options), lambda _, data, meta: repeated.append(data)))
+    assert static["rendered"] == 1 and static["reused"] == 2
+    assert len(repeated) == 3 and len(set(repeated)) == 1 and len(repeated[0]) == 24 * 24 * 3
+    s.update(scene())
 
     def simulated(opts, *, pilot):
         # Use controlled pixel pairs and timing values solely to test routing.

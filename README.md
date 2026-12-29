@@ -106,8 +106,12 @@ pnpm --dir examples/compute install --frozen-lockfile --ignore-scripts
 
 Choose **GPU** to require hardware, or **Auto** to allow CPU fallback.
 In the editor, use the selector beside **Render Photoreal**. Check the
-actual device in the result. Auto uses a workload threshold, not a speed
-guarantee. For a measured decision use [a local calibration](docs/compute.md#choose-by-measurement). [Supported settings](docs/compute.md#studio-photoreal-on-webgpu)
+actual device in the result. Without a profile, Auto uses a workload
+threshold, not a speed guarantee. To compare CPU and GPU on the target
+machine, use [`calibrate` for stills](docs/compute.md#choose-by-measurement)
+or [`calibrate-take` for animation](docs/compute.md#shutter-integration).
+
+[Supported settings](docs/compute.md#studio-photoreal-on-webgpu)
 · [Benchmark your machine](benchmarks/device/README.md)
 
 ## Render Espresso V2

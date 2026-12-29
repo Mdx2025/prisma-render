@@ -606,7 +606,10 @@ class Session:
                     return rgb, meta
 
                 if cached is not None:
-                    png, meta = cached
+                    if pilot:
+                        rgb, meta = cached
+                    else:
+                        png, meta = cached
                     reused += 1
                 else:
                     rgb, meta = device.render(mode, choice, lambda: expose(False), lambda: expose(True))
@@ -619,7 +622,7 @@ class Session:
                     png = None if pilot else export.png(w, rgb)
                     rendered += 1
                     if reusable:
-                        cached = png, meta
+                        cached = (rgb if pilot else png), meta
                 software |= bool(meta.get("fallback"))
                 used.add(meta["device"])
                 if pilot:

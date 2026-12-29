@@ -53,8 +53,11 @@ Studio model and separate Photoreal settings, see [portable Studio assets](porta
 - Point, spot and directional lights in the active scene keep their shared definitions
   and local transform chains. For an animated light or ancestor, the importer warns
   and exports the static pose. Check `warnings` in the command's JSON output.
-- Unknown required extensions stop conversion. Unknown optional extensions produce
-  a warning. Required declarations survive for extensions emitted by the exporter.
+- Unknown extensions, required or optional, produce a warning and are left out.
+  Quantized meshes are decoded. Only required Draco or meshopt geometry stops the
+  conversion, because there is no mesh to write. A texture coordinate set that a
+  material names and the mesh lacks is filled with zeros, with a warning.
+  Required declarations survive for extensions emitted by the exporter.
   Material extensions cover the fields mapped by the importer.
 - PRMW v1 still transmits the first UV set. The additional UV channels, occlusion
   binding and glTF light hierarchy are specific to GLB interchange.

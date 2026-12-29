@@ -47,7 +47,10 @@ SUPPORTED_EXTENSIONS = {
     PUNCTUAL, "KHR_texture_transform", "KHR_materials_ior", "KHR_materials_transmission",
     "KHR_materials_volume", "KHR_materials_clearcoat", "KHR_materials_sheen",
     "KHR_materials_anisotropy", "KHR_materials_iridescence", "KHR_materials_emissive_strength",
+    "KHR_mesh_quantization",
 }
+# Without these decoders there is no geometry to convert.
+COMPRESSED_GEOMETRY = {"KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression"}
 GLB_MAGIC = b"glTF"
 GLB_CHUNK_JSON = 0x4E4F534A
 GLB_CHUNK_BIN = 0x004E4942
@@ -1403,7 +1406,7 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
     required = doc.get("extensionsRequired", [])
     _require(set(required) <= set(used), "extensionsRequired must be a subset of extensionsUsed")
     for name in required:
-        _require(name in SUPPORTED_EXTENSIONS, f"unsupported required extension: {name}")
+        _require(name not in COMPRESSED_GEOMETRY, f"compressed geometry ({name}); export again with compression off")
 
     reader = _GltfReader(doc, asset_path.parent, bin_chunk)
     scene = SceneIR(
@@ -1411,7 +1414,10 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
         source_path=str(asset_path.resolve()),
         extensions_used=used,
         extensions_required=required,
-        warnings=[f"unsupported optional extension: {n}" for n in used if n not in SUPPORTED_EXTENSIONS],
+        warnings=[
+            f"unsupported {'required' if n in required else 'optional'} extension: {n}"
+            for n in used if n not in SUPPORTED_EXTENSIONS
+        ],
     )
 
     # 1. Textures (cache by (tex_index, color_space, transform_key) -> TextureId)
@@ -1434,11 +1440,11 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
         scl = tuple(float(x) for x in ext_tt.get("scale", (1.0, 1.0))) if has_tt else (1.0, 1.0)
         rot = float(ext_tt.get("rotation", 0.0)) if has_tt else 0.0
         coord = tex_info.get("texCoord", 0)
-        _require(type(coord) is int and coord >= 0, "invalid texture texCoord")
+        _require(type(coord) is int and 0 <= coord < 16, "invalid texture texCoord")
         override = None
         if has_tt and "texCoord" in ext_tt:
             override = ext_tt["texCoord"]
-            _require(type(override) is int and override >= 0, "invalid KHR_texture_transform texCoord")
+            _require(type(override) is int and 0 <= override < 16, "invalid KHR_texture_transform texCoord")
             material_uvs[-1].add(override)
         material_uvs[-1].add(coord)
         key = (tidx, color_space, has_tt, off, scl, rot, coord, override)
@@ -1606,9 +1612,15 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
             # Split every UV stream in the same triangle order as flat normals,
             # before _generate_normals replaces the source indices.
             uv_sets = []
-            for i in range(sum(name.startswith("TEXCOORD_") for name in attrs)):
+            needed = material_uvs[prim["material"]] if prim.get("material", len(material_uvs)) < len(material_uvs) else ()
+            stored = [int(n[9:]) for n in attrs if n.startswith("TEXCOORD_") and n[9:].isdigit()]
+            for i in range(max([*stored, *needed], default=-1) + 1):
                 name = f"TEXCOORD_{i}"
-                _require(name in attrs, f"missing {name} in consecutive UV sets")
+                if name not in attrs:
+                    # Viewers sample such a texture at the origin. Do the same, but say so.
+                    scene.warnings.append(f"mesh[{mesh_idx}].prim[{prim_idx}] has no {name}; filled with zeros")
+                    uv_sets.append([(0.0, 0.0)] * (len(indices) if flat_normals else len(positions)))
+                    continue
                 coords = reader.read_accessor(attrs[name])
                 _require(len(coords) == len(positions), f"{name} count mismatch")
                 _require(len(coords[0]) == 2, f"{name} must be VEC2")
@@ -1669,9 +1681,6 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
             mat_id = (int(prim["material"]) + 1) if "material" in prim else 0
             if mat_id > len(scene.materials):
                 raise GltfError(f"primitive material index out of range: {prim['material']}")
-            if mat_id > 0:
-                for channel in material_uvs[mat_id - 1]:
-                    _require(channel < len(uv_sets), f"material references missing TEXCOORD_{channel}")
             prim_map[(mesh_idx, prim_idx)] = (gid, mat_id, default_weights)
 
     # 4. Node hierarchy, local/world matrices, cameras, instances

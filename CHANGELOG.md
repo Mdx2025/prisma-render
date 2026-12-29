@@ -14,6 +14,8 @@
   recipes and GLBs, and optional file-backed scene storage.
   [Reproduce the studies](benchmarks/advance/README.md).
 
+- 2026-12-28 · Convert quantized and unlit glTF files to GLB again. Unknown required
+  extensions and missing texture coordinates now give a warning instead of an error.
 - 2026-12-22 · `"smooth": true` now draws a curve through the points of a `lathe`
   instead of only blending its shading, and works on `sweep`. Sharp corners stay
   sharp. Redraw the Photoreal `wood` pattern with growth rings, fibres and pores,

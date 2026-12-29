@@ -135,3 +135,6 @@ the exact unpadded raster. Disk-backed paging is not a RAM quota, mip
 selection or sparse residency on the GPU. File cache, acceleration builds, Python, film and GPU packets
 still need RAM. Disk failure is an error; leave space for both the build
 and its final buffers. Benchmark a representative take before enabling it.
+See the [limited-heap experiment](../benchmarks/advance/README.md#file-backed-geometry-under-a-private-allocation-limit).
+While building a large acceleration tree the right branch may run inline
+when the system cannot allocate another thread stack.

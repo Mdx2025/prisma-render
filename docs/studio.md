@@ -166,8 +166,8 @@ collapses adjacent vertices.
 | --- | --- | --- |
 | `box` | `size:[x,y,z]` | `corner` rounds XZ corners. A top/bottom `bevel` needs a larger corner radius. `sides` is segments per quarter (6). |
 | `cylinder` | `radius,height` | Flat ends, optional chamfer `bevel`, 48 sides. |
-| `sphere` | `radius` | 32 sides, minimum 6. |
-| `torus` | `radius,tube` | Major and minor radii, 48 sides, 12 cross-section `steps`. |
+| `sphere` | `radius` | 32 sides, 6–4096. From 1024 on, the native mesh shares rings and poles instead of storing duplicate vertices. |
+| `torus` | `radius,tube` | Major and minor radii, 48 sides, 12 cross-section `steps` (3–4096). Beyond 512 steps the smooth rings share vertices. |
 | `lathe` | `profile:[[radius,y],…]` | Start at the bottom and trace the outside upwards. A `closed` loop joins the last section to the first; otherwise end caps reach the axis. `smooth:true` runs a curve through the points: a few are enough, turns over 60° stay sharp, and `sides` defaults to 128. |
 | `sweep` | `path:[[x,y,z],…],radius` | Circular capped tube, transported frames, no reversing or repeated points. Choose bend radii to avoid self-intersection. `smooth:true` bends the tube through the points (32 sides). |
 | `extrude` | `outline:[[x,z],…],height` | Strictly convex counter-clockwise outline in the XZ coordinate plane, no repeated endpoint. |

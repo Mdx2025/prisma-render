@@ -189,8 +189,9 @@ local state; an edit that changes physical parameters starts a new solve.
 - Cloth uses Verlet integration and stretch, shear and bending constraints.
   `sheet` drops horizontally; `flag` and `skirt` pin their top row. The skirt
   uses width as waist diameter and flare as hem multiplier. Columns 6–512,
-  rows 3–512. Open borders are expected. No self-collision, pattern sewing
-  or automatic interaction with unrelated meshes.
+  rows 3–512. Open borders are expected. A positive `thickness` separates
+  nearby non-adjacent vertices. This is not triangle-level self-collision,
+  pattern sewing or automatic interaction with unrelated meshes.
 - Liquid uses a seeded grid of 2³–48³ particles, local neighbour queries,
   iterative density projection and kernel meshing. Pitch is centre spacing;
   width is the square tank interior. Visual approximation, not CFD. No

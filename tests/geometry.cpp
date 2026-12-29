@@ -92,6 +92,17 @@ int main() {
   for (int teeth : {18, 20, 32, 48, 128})
     solidMesh(gear(teeth, 2.48f, 4, 7.5f, .05f, 12), 1);
   solidMesh(sphere(2));
+  // Analytic primitives must not inherit the editable profile limit.
+  solidMesh(torus(12, 2, 9, 513), 1);
+  {
+    const auto dense = sphere(49, 1024);
+    assert(dense.points.size() == 511 * 1024 + 2);
+    assert(dense.faces.size() == 2 * 511 * 1024);
+    for (const auto &f : dense.faces) {
+      const auto &a = dense.points[f.a], &b = dense.points[f.b], &c = dense.points[f.c];
+      assert(dot(a.p, cross(b.p - a.p, c.p - a.p)) > 0);
+    }
+  }
   solidMesh(torus(4, 1), 1);
   solidMesh(sweep(std::array<V, 4>{{{0, 0, 0}, {0, 1, 0}, {1, 2, 0}, {2, 2, 1}}}, .1f));
   auto tray = drilledPlate(13, 7, 8.3f, 2, 2.9f);

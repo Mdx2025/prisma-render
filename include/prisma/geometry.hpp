@@ -249,6 +249,50 @@ inline Mesh cylinder(float radius, float height, float bevel = 0, int sides = 48
   p.push_back({radius - bevel, h});
   return lathe(p, sides);
 }
+namespace detail {
+// A generated circle need not use the editable lathe's 512-point profile
+// or duplicate both boundaries of each band. Share smooth rings and poles
+// for dense spheres (major == 0) and tori. Preserve existing small assets'
+// vertex order, including their GLB and OBJ indices.
+inline Mesh roundRings(std::span<const Section> profile, int sides, float major) {
+  check(sides);
+  const bool poles = major == 0;
+  const int rings = int(profile.size()) - (poles ? 2 : 0);
+  require(rings >= 2 && rings <= 4096 && std::isfinite(major));
+  const int triangles = 2 * sides * rings;
+  Mesh m;
+  m.points.reserve(size_t(rings) * sides + (poles ? 2 : 0));
+  m.faces.reserve(triangles);
+  std::vector<V> direction;
+  direction.reserve(sides);
+  for (int j = 0; j < sides; ++j)
+    direction.push_back(radial(j, sides));
+  for (int k = 0; k < rings; ++k) {
+    auto [r, y] = profile[k + int(poles)];
+    require(positive(r) && std::isfinite(y));
+    for (V d : direction) {
+      const V h{0, y, 0};
+      m.put({d * r + h, unit(d * (r - major) + h)});
+    }
+    if (k)
+      band(m, (k - 1) * sides, k * sides, sides);
+  }
+  const int last = (rings - 1) * sides;
+  if (poles) {
+    const int bottom = m.put({{0, profile.front().y, 0}, {0, -1, 0}});
+    const int top = m.put({{0, profile.back().y, 0}, {0, 1, 0}});
+    for (int i = 0; i < sides; ++i) {
+      const int j = (i + 1) % sides;
+      m.face(bottom, i, j, Solid);
+      m.face(top, last + j, last + i, Solid);
+    }
+  } else {
+    band(m, last, 0, sides);
+  }
+  return finish(std::move(m), triangles);
+}
+} // namespace detail
+
 inline Mesh sphere(float radius, int sides = 32) {
   detail::check(sides);
   detail::require(detail::positive(radius) && sides >= 6);
@@ -258,6 +302,8 @@ inline Mesh sphere(float radius, int sides = 32) {
     p.push_back({radius * sinf(a), -radius * cosf(a)});
   }
   p.push_back({0, radius});
+  if (p.size() > 512)
+    return detail::roundRings(p, sides, 0);
   Mesh m = lathe(p, sides);
   for (auto &v : m.points)
     v.n = unit(v.p);
@@ -271,6 +317,8 @@ inline Mesh torus(float radius, float tube, int sides = 48, int steps = 12) {
     float t = tau * i / steps;
     p.push_back({radius + tube * cosf(t), tube * sinf(t)});
   }
+  if (p.size() > 512)
+    return detail::roundRings(p, sides, radius);
   return lathe(p, sides, true, true);
 }
 

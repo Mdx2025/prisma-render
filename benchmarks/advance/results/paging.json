@@ -1,0 +1,80 @@
+[
+  {
+    "width": 160,
+    "spp": 8,
+    "workers": 2,
+    "sides": 768,
+    "results": [
+      {
+        "mode": "reference",
+        "data_limit": null,
+        "outcome": "ok",
+        "triangles": 588288,
+        "mapped_bytes": 0,
+        "mapped_peak": 0,
+        "sha256": "5e4de7835a27980ef88477c0592cb8573791cc679d51cc539945ec9e03ed26dd",
+        "VmHWM": 274173952,
+        "RssAnon": 242425856,
+        "RssFile": 5054464,
+        "VmData": 325296128
+      },
+      {
+        "mode": "limited",
+        "data_limit": 100663296,
+        "outcome": "allocation refused during build"
+      },
+      {
+        "mode": "paged",
+        "data_limit": 100663296,
+        "outcome": "ok",
+        "triangles": 588288,
+        "mapped_bytes": 206182400,
+        "mapped_peak": 251453440,
+        "sha256": "5e4de7835a27980ef88477c0592cb8573791cc679d51cc539945ec9e03ed26dd",
+        "VmHWM": 201613312,
+        "RssAnon": 3465216,
+        "RssFile": 161087488,
+        "VmData": 37031936
+      }
+    ]
+  },
+  {
+    "width": 160,
+    "spp": 8,
+    "workers": 2,
+    "sides": 1152,
+    "results": [
+      {
+        "mode": "reference",
+        "data_limit": null,
+        "outcome": "ok",
+        "triangles": 1324800,
+        "mapped_bytes": 0,
+        "mapped_peak": 0,
+        "sha256": "f3f98c8de484e315ebe14daf06306ee56ddf55885f78b47347e1e077579a75b6",
+        "VmHWM": 424976384,
+        "RssAnon": 353329152,
+        "RssFile": 4997120,
+        "VmData": 429793280
+      },
+      {
+        "mode": "limited",
+        "data_limit": 100663296,
+        "outcome": "allocation refused during build"
+      },
+      {
+        "mode": "paged",
+        "data_limit": 100663296,
+        "outcome": "ok",
+        "triangles": 1324800,
+        "mapped_bytes": 318366912,
+        "mapped_peak": 416616640,
+        "sha256": "f3f98c8de484e315ebe14daf06306ee56ddf55885f78b47347e1e077579a75b6",
+        "VmHWM": 370769920,
+        "RssAnon": 3481600,
+        "RssFile": 287592448,
+        "VmData": 37040128
+      }
+    ]
+  }
+]

@@ -174,7 +174,10 @@ class Mesh {
     Node a, b;
     if (depth < 6 && min(mid - from, to - mid) > 32768) {
       detail::MeshStorage<Branch> right;
-      auto job = std::async(std::launch::async,
+      // Under memory pressure thread stacks can exhaust the remaining
+      // private heap even with the large geometry mapped to scratch. Let
+      // get() run the right branch inline if another thread cannot start.
+      auto job = std::async(std::launch::async | std::launch::deferred,
                             [&] { b = split(data, mid, to, depth + 1, right); });
       a = split(data, from, mid, depth + 1, branches);
       job.get();

@@ -11,7 +11,8 @@
 - Add three-view fitting, opt-in studio contours and the `product` kit command,
   interrupted-write recovery, editable dynamics, pressure and viscosity
   controls, involute gears, LOD helpers, compressed
-  recipes and GLBs, and optional file-backed scene storage.
+  recipes and GLBs, and optional file-backed scene storage. Dense spheres
+  and tori now use their own rings above the editable profile limit.
   [Reproduce the studies](benchmarks/advance/README.md).
 
 - 2026-12-28 · Convert quantized and unlit glTF files to GLB again. Unknown required

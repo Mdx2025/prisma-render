@@ -68,6 +68,28 @@ downloads the original comparison PNG, not a screenshot or a split image.
 Use the CLI with the exported JSON for a larger image, a different sample
 budget or a controlled benchmark.
 
+## From a bottle photo to three editable parts
+
+1. Choose **Fit bottle from photo** in the Scene panel or import a PNG or
+   JPEG. Use the full front of one upright round bottle, with a distinct cap
+   and liquid line against a plain background. Set the total height including
+   the cap. The default 150 mm is a scale assumption, not a measurement.
+2. **Create bottle** replaces the scene only after a valid fit. A rejection
+   leaves the existing edits and undo stack intact. The browser decodes a
+   photo of up to 32 MiB, scales the longer side down to 2048 px if needed and
+   sends a PNG to the loopback editor. The server discards the pixels. The
+   inspector shows boundaries on the sampled image grid, not on a resized
+   screenshot. Wall thickness, the hidden side and finish are assumptions.
+3. In the inspector try **−20%** beside Cap height. Watch the height fall
+   without moving the base. Raise the liquid with **+5 mm**, then use
+   **Turn 45°** to inspect the other side. Turning changes the view, not the
+   recipe history. Undo restores each edit, redo reapplies it. These controls
+   operate on the static parts, not on arbitrary animated geometry.
+4. Download the scene as JSON to keep editing it, or GLB for a geometry
+   check. Reopening the JSON keeps the dimensions but does not reconstruct the
+   original photo evidence. The **Perfume** study also exposes the controls,
+   with its own geometry. See [the CLI equivalent](parts-and-sessions.md).
+
 ## Interface
 
 - **Top bar:** scene selector and import, viewport mode (WebGPU PBR, Path
@@ -145,7 +167,7 @@ change. Values outside their range answer 400 and nothing changes.
 ## API
 
 Bodies are JSON (`Content-Type: application/json`, 48 MiB max, finite
-numbers only), except file uploads, which have no size limit. Every mutating reply carries `worker_pid`, `bvh`, `time`,
+numbers only), except streamed model uploads, which have no size limit. Every mutating reply carries `worker_pid`, `bvh`, `time`,
 `undo`, `redo` and the cumulative `counts` of build, refit and reuse.
 
 | Method and path | Body | Result |
@@ -153,11 +175,13 @@ numbers only), except file uploads, which have no size limit. Every mutating rep
 | `GET /api/state` | | scene, worker, bvh telemetry, parts, objects with AABBs, materials, presets, camera, time, undo and redo |
 | `GET /api/mesh?keys=a,b` | | local meshes for the viewport; apply the instance transforms from state |
 | `POST /api/scene/load` | `{path}` | loads a repository scene or a named `study:<name>` into the same worker |
+| `POST /api/scene/bottle?height_mm=150&version=N` | front PNG as `application/octet-stream`, at most 32 MiB and 4096² pixels | creates a new native scene; stale versions return 409 |
 | `POST /api/scene/upload?name=room.glb` | the file, as `application/octet-stream` | loads a Studio JSON, `.glb`, `.gltf` or `.obj` into the same worker. `{filename, data_base64}` as JSON also works. |
 | `POST /api/export` | `{format: "json" or "glb", camera?, version?}` | downloads the native scene as an attachment. Camera applies to JSON; stale versions return 409. No output paths. |
 | `POST /api/pick` | `{u, v, camera, instance_id?}` | ray against worker AABBs then triangles, or traced by the worker for imported models; `mrt_agrees` compares with the GPU id buffer |
 | `POST /api/edit` | `{target: "part", name, transform: {pos, rot, scale}, transient?}` | atomic transform; `transient` updates the worker without an undo step (gizmo drag) |
 | `POST /api/edit` | `{target: "material", name, openpbr: {...}}` or `{..., preset}` | atomic material edit |
+| `POST /api/edit` | `{target: "bottle", version, cap_scale: 0.8}` or `level_mm` instead of `cap_scale` | keeps the cap base fixed or changes the level inside the wall |
 | `POST /api/edit` | `{target: "keyframe", name, time}` | stores the part's transform at `time` |
 | `POST /api/time` | `{time}` | evaluates motion at 0.0 to 4.0 s |
 | `POST /api/undo`, `POST /api/redo` | | restores the exact previous values; 409 when the stack is empty |

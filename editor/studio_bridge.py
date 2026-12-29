@@ -442,6 +442,7 @@ class StudioBridge:
         self.scene_id = None
         self.data = None
         self.sidecar = {}
+        self.fit_info = None
         self.asset = None
         self.undo_stack = []
         self.redo_stack = []
@@ -590,21 +591,43 @@ class StudioBridge:
                     raise
                 except (ValueError, OSError, KeyError, IndexError, struct.error) as exc:
                     raise EditorError(f"import failed: {exc}") from exc
-            previous = (self.kind, self.data, self.asset, getattr(self.session, "model", None), self.time)
-            self.kind, self.asset = kind, asset
-            self.session.model = None
-            try:
-                status = self._push(data, 0.0)
-            except EditorError:
-                self.kind, self.data, self.asset, self.session.model, self.time = previous[0], previous[1], previous[2], previous[3], previous[4]
-                raise
-            self.scene_id = scene_id
-            self.sidecar = {k: dict(v) for k, v in sidecar.items()}
-            self.undo_stack.clear()
-            self.redo_stack.clear()
-            self.drag_before = None
-            self.mesh_cache.clear()
-            return status
+            return self._activate(data, scene_id, kind, asset, sidecar)
+
+    def fit_bottle(self, png, height, version):
+        """Prepare off-document. A bad silhouette must not reset the worker or its history."""
+        from bottle import build_bottle
+        from vision import Reference
+
+        with self.lock:
+            require(version == self.version, "scene changed; review it before fitting", 409)
+        require(png.startswith(b"\x89PNG\r\n\x1a\n"), "expected a front PNG")
+        try:
+            ref = Reference(png, 10, studio_contour=True, keep_rgb=True)
+            data, report = build_bottle(ref, height)
+        except (ValueError, IndexError, struct.error, OverflowError) as exc:
+            raise EditorError(f"cannot fit bottle: {exc}") from exc
+        with self.lock:
+            require(version == self.version, "scene changed; review it before fitting", 409)
+            return self._activate(data, "upload:bottle.json", "studio", None, {}, report)
+
+    def _activate(self, data, scene_id, kind, asset, sidecar, fit_info=None):
+        """Install a validated scene under the bridge lock. Clear history only after success."""
+        previous = (self.kind, self.data, self.asset, getattr(self.session, "model", None), self.time)
+        self.kind, self.asset = kind, asset
+        self.session.model = None
+        try:
+            status = self._push(data, 0.0)
+        except EditorError:
+            self.kind, self.data, self.asset, self.session.model, self.time = previous
+            raise
+        self.scene_id = scene_id
+        self.fit_info = fit_info
+        self.sidecar = {k: dict(v) for k, v in sidecar.items()}
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+        self.drag_before = None
+        self.mesh_cache.clear()
+        return status
 
     # ---------------------------------------------------------- worker push
     def _push(self, data, t):
@@ -709,13 +732,43 @@ class StudioBridge:
                 self.transient = False
 
     def _dispatch_edit(self, target, body):
-            if target == "part":
-                return self._edit_part(body)
-            if target == "material":
-                return self._edit_material(body)
-            if target == "keyframe":
-                return self._edit_keyframe(body)
-            raise EditorError("target must be part, material or keyframe")
+        if target == "part":
+            return self._edit_part(body)
+        if target == "material":
+            return self._edit_material(body)
+        if target == "keyframe":
+            return self._edit_keyframe(body)
+        if target == "bottle":
+            return self._edit_bottle(body)
+        raise EditorError("target must be part, material, keyframe or bottle")
+
+    def _bottle(self):
+        if self.kind != "studio":
+            return None
+        parts = self.data["parts"]
+        for group in ("bottle", "flacon"):
+            cap, shell, fill = (parts.get(group + suffix, {}) for suffix in ("_cap", "_shell", "_fill"))
+            if (group in parts and cap.get("shape") == "cylinder" and shell.get("shape") == "lathe"
+                    and fill.get("shape") == "lathe" and all(p.get("parent") == group for p in (cap, shell, fill))):
+                h = cap["height"]
+                return dict(group=group, cap_mm=h, bottom_mm=cap.get("pos", [0, 0, 0])[1] - h / 2,
+                            level_mm=max(p[1] for p in fill["profile"]), source=self.fit_info)
+        return None
+
+    def _edit_bottle(self, body):
+        from bottle import adjust
+
+        recipe = self._bottle()
+        require(recipe and not self.transient and self.drag_before is None, "select a static bottle")
+        require(type(body.get("version")) is int and body["version"] == self.version, "stale edit", 409)
+        change = {k: v for k, v in body.items() if k not in ("target", "version")}
+        is_cap = set(change) == {"cap_scale"}
+        require(is_cap or set(change) == {"level_mm"}, "choose cap_scale or level_mm")
+        try:
+            data = adjust(self.data, dict(change, bottle=recipe["group"]))
+        except ValueError as exc:
+            raise EditorError(str(exc)) from exc
+        return self._commit("Cap height" if is_cap else "Fill level", data)
 
     def _part(self, key):
         require(isinstance(key, str) and key in self.data["parts"], f"unknown part: {key}", 404)
@@ -1125,7 +1178,15 @@ class StudioBridge:
             spp = body.get("spp", 8)
             require(type(spp) is int and 1 <= spp <= 256, "spp must be an integer in [1, 256]")
             use_study = self.scene_id.startswith("study:") and "settings" not in body
-            if use_study:
+            if self.fit_info is not None and "settings" not in body:
+                from create import lighting
+
+                settings_path = "bottle"
+                span = self.fit_info["assumed"]["height_mm"]
+                options = lighting(dict(eye=camera[:3], target=camera[3:6]), min(1200, max(2, span)),
+                                   [0.18, 0.18, 0.18])
+                options["hide_panels"] = True
+            elif use_study:
                 from examples.create.studies import studio_lights
 
                 bounds = self.session.stats["bounds_mm"]
@@ -1305,6 +1366,7 @@ class StudioBridge:
                 version=self.version,
                 scene=dict(id=self.scene_id, kind=self.kind, **({"import": dict(self.sidecar["__import__"], notes=self.session.stats.get("notes", []))} if self.kind == "import" else {})),
                 scenes=self.scenes(),
+                bottle=self._bottle(),
                 worker=dict(pid=self.pid, alive=self.alive(), binary=str(self.binary.relative_to(ROOT)) if ROOT in self.binary.parents else str(self.binary)),
                 bvh=dict(mode=self.last["bvh"], native_ms=self.last["native_ms"], update_ms=self.last["update_ms"], counts=dict(self.counts)),
                 worker_pid=self.pid,

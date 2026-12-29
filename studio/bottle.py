@@ -150,7 +150,8 @@ def _profile(rows, scale, seat):
     return [[clean[i], i / (steps - 1) * seat] for i in sorted(keep)]
 
 
-def fit_bottle(session, ref, height):
+def build_bottle(ref, height):
+    """Construct a candidate without replacing an open worker scene."""
     number(height, 1, 2000)
     widths, cap, line, cap_rgb, fill_rgb = _observations(ref)
     n = len(widths)
@@ -182,10 +183,8 @@ def fit_bottle(session, ref, height):
     scene.part("bottle_cap", "cylinder", "lid", parent="bottle", sides=96,
                pos=[0, (height + seat) / 2, 0], height=height - seat, radius=radius,
                bevel=min(.4 * gauge, .08 * (height - seat), (radius - inside[-1][0]) / 2))
-    session.update(scene.data)
-    report = review(session, ref)
     top = ref.box[1]
-    report.update(
+    report = dict(
         selected=dict(mode="bottle"),
         observed=dict(image_height=ref.h, top=top, cap_end=top + cap, liquid_line=top + line,
                       bottom=top + n - 1, cap_rgb=cap_rgb, liquid_rgb=fill_rgb),
@@ -195,6 +194,12 @@ def fit_bottle(session, ref, height):
         seat_mm=seat, level_mm=level,
     )
     return scene.data, report
+
+
+def fit_bottle(session, ref, height):
+    data, report = build_bottle(ref, height)
+    session.update(data)
+    return data, {**review(session, ref), **report}
 
 
 def adjust(data, change):

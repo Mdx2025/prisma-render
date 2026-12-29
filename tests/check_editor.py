@@ -17,7 +17,7 @@ import urllib.request
 import zlib
 from pathlib import Path
 
-from check_scenes import glowing, quad
+from check_scenes import bottle_front, glowing, quad
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "editor" / "server.py"
@@ -71,7 +71,10 @@ class Client:
                 return err.code, {"error": raw[:200].decode("utf-8", "replace")}
 
     def upload(self, name, body):
-        req = urllib.request.Request(self.base + "/api/scene/upload?name=" + name, data=body, method="POST")
+        return self.binary("/api/scene/upload?name=" + name, body)
+
+    def binary(self, path, body):
+        req = urllib.request.Request(self.base + path, data=body, method="POST")
         req.add_header("Content-Type", "application/octet-stream")
         try:
             with urllib.request.urlopen(req, timeout=120) as res:
@@ -130,6 +133,63 @@ def stop(proc, sig):
         raise AssertionError("server did not exit after " + sig.name)
     check("Traceback (most recent call last)" not in err, "no unhandled bridge errors", err[-400:] if "Traceback" in err else "")
     return proc.returncode, out
+
+
+def check_bottle(api, pid):
+    def state():
+        return api.get("/api/state")[1]
+
+    def scene():
+        return api.post("/api/export", {"format": "json"})[1]
+
+    start = state()
+    v = start["version"]
+    endpoint = "/api/scene/bottle?height_mm=150&version="
+    photo = bottle_front()
+    for path, body, expected in ((endpoint+str(v), b"bad file", 400),
+                                 (endpoint+str(v-1), photo, 409),
+                                 (endpoint.replace("150", "nan")+str(v), photo, 400)):
+        status, _ = api.binary(path, body)
+        old = state()
+        check(status == expected and old["version"] == v and old["scene"] == start["scene"],
+              "reject invalid or stale bottle fit atomically")
+    code, info = api.binary(endpoint+str(v), photo)
+    loaded = state()
+    check(code == 200 and info["worker_pid"] == pid and loaded["undo"]["count"] == 0,
+          "fit a photograph into the active worker", info.get("error", ""))
+    original = loaded["bottle"]
+    check(original["source"]["assumed"]["height_mm"] == 150
+          and original["source"]["observed"]["top"] == 12, "separate image evidence from assumptions")
+    before = scene()
+    edit = dict(target="bottle", version=loaded["version"], cap_scale=.8)
+    code, _ = api.post("/api/edit", edit)
+    scaled = scene()
+    now = state()
+    check(code == 200 and abs(original["cap_mm"]*.8 - now["bottle"]["cap_mm"]) < 1e-6
+          and abs(original["bottom_mm"] - now["bottle"]["bottom_mm"]) < 1e-6
+          and before["parts"]["bottle_shell"] == scaled["parts"]["bottle_shell"]
+          and before["parts"]["bottle_fill"] == scaled["parts"]["bottle_fill"], "seat the shorter cap")
+    check(api.post("/api/edit", edit)[0] == 409, "do not apply the same cap edit twice")
+    level = dict(target="bottle", version=now["version"], level_mm=500)
+    check(api.post("/api/edit", level)[0] == 400 and scene() == scaled, "an overflow keeps every part")
+    check(api.binary(endpoint+str(now["version"]), photo[:-4])[0] == 400 and state()["undo"]["count"] == 1,
+          "an invalid photo preserves pending undo")
+    level["level_mm"] = original["level_mm"] + 5
+    code, _ = api.post("/api/edit", level)
+    raised = scene()
+    check(code == 200 and state()["bottle"]["level_mm"] == level["level_mm"]
+          and raised["parts"]["bottle_cap"] == scaled["parts"]["bottle_cap"], "change only the liquid")
+    code, frame = api.post("/api/render/photoreal", dict(width=128, height=72, spp=2))
+    check(code == 200 and frame["settings"] == "bottle" and frame["worker_pid"] == pid,
+          "photo model has a scale-aware light rig", frame.get("error", ""))
+    check(api.post("/api/export", {"format": "glb"})[1][:4] == b"glTF", "save a fitted GLB")
+    for op, expected in (("undo", scaled), ("undo", before), ("redo", scaled)):
+        check(api.post("/api/"+op)[0] == 200 and scene() == expected, "exact bottle "+op)
+    code, _ = api.upload("refit.json", json.dumps(scaled).encode())
+    reopened = state()
+    check(code == 200 and reopened["bottle"]["source"] is None
+          and reopened["bottle"]["cap_mm"] == now["bottle"]["cap_mm"],
+          "reload the geometry without inventing photo evidence")
 
 
 def main():
@@ -376,6 +436,8 @@ def main():
         code, et = api.post("/api/time", {"time": 2.5})
         check(code == 200 and et["bvh"] in ("refit", "reuse"), "animated espresso time refits", et.get("bvh"))
 
+        check_bottle(api, pid)
+
         # 13. Native studies share a worker. Scrubbing must not keep every
         # historic simulation mesh or serve stale bytes after seeking back.
         code, _ = api.post("/api/scene/load", {"path": "study:../dial"})
@@ -385,6 +447,9 @@ def main():
         for name in sorted(studies):
             code, info = api.post("/api/scene/load", {"path": name})
             check(code == 200 and info["worker_pid"] == pid, "loads " + name)
+            meta = api.get("/api/state")[1]["bottle"]
+            check((meta and meta["group"] == "flacon" and meta["source"] is None)
+                  if name == "study:perfume" else meta is None, "clear the fit on scene change")
             if name not in ("study:dress", "study:splash"):
                 continue
             part = "pour" if name == "study:splash" else "alma_skirt"

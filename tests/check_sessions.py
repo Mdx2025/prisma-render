@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "studio"))
-from export import png
+from check_scenes import bottle_front
 
 
 def compact(value):
@@ -54,15 +54,7 @@ def client(p):
                 assert review["visible_pixels"] == sum(review["first_hits"].values()) <= w*h
         return json.loads(content[0]["text"])
 
-    # Bright background, blue liquid and an independently specified dark lid.
-    def pixel(x, y):
-        if 12 <= y < 32 and 48 <= x < 80:
-            return bytes((20, 30, 40))
-        if 32 <= y < 116 and abs(x - 63.5) < (14 if y < 43 else 26):
-            return bytes((150, 180, 204) if y < 68 else (26, 59, 200))
-        return b"\xff\xff\xff"
-
-    raw = png(128, b"".join(pixel(x, y) for y in range(128) for x in range(128)))
+    raw = bottle_front()
     params = dict(name="prisma_fit", arguments=dict(mode="bottle", png=b64encode(raw).decode()))
     result, _ = exchange("tools/call", params)
     assert not result.get("isError"), result

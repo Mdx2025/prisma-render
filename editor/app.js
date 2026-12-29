@@ -2,6 +2,7 @@
 // picking, gizmos, scene tree, OpenPBR inspector and timeline.
 import { api, ApiError } from './src/api.js';
 import { OrbitCamera, makeProjector, unionBoxes, b64ToBytes, qconj, qrot, add, sub, len, linearToHex, hexToLinear, clamp } from './src/math.js';
+import { bottleDialog } from './src/bottle.js';
 import { Gizmo, drawBox, drawTriad } from './src/gizmo.js';
 import { GlRenderer } from './src/gl.js';
 import { probeWebGPU, GpuRenderer } from './src/gpu.js';
@@ -681,13 +682,54 @@ async function commitEdit(body) {
   }
 }
 
+function bottlePanel(b) {
+  const mm = value => fmt(value) + ' mm';
+  const section = el('section', { class: 'insp-sec vessel', 'aria-label': 'Bottle adjustments' },
+    el('h3', { text: 'Bottle' }));
+  const adjust = change => {
+    closeCompare();
+    commitEdit({ target: 'bottle', version: S.state.version, ...change });
+  };
+  for (const [id, label, value, text, change] of [
+    ['cap', 'Cap height', b.cap_mm, '−20%', { cap_scale: 0.8 }],
+    ['fill', 'Fill level', b.level_mm, '+5 mm', { level_mm: b.level_mm + 5 }],
+  ]) {
+    section.append(el('div', { class: 'vessel__row' },
+      el('span', { text: label }), el('output', { id: id + '-value', text: mm(value) }),
+      el('button', { class: 'btn', type: 'button', id: id + '-adjust', text,
+        'aria-label': label + ' ' + text, onclick: () => adjust(change) })));
+  }
+  section.append(el('div', { class: 'vessel__row' },
+    el('span', { text: 'Cap base' }), el('output', { id: 'seat-value', text: mm(b.bottom_mm) })));
+  section.append(el('div', { class: 'vessel__row' },
+    el('span', { text: 'Camera' }), el('span', {}),
+    el('button', { class: 'btn', id: 'turn-45', type: 'button', text: 'Turn 45°', 'aria-label': 'Orbit camera by 45°',
+      onclick: () => {
+        S.cam.yaw += Math.PI / 4;
+        closeCompare();
+        hideFrame();
+        markDirty();
+        schedulePreview();
+      } })));
+  if (b.source) {
+    const { observed: o, assumed: a } = b.source;
+    section.append(el('p', { class: 'note', text:
+      'Observed in ' + o.image_height + ' rows: cap edge at ' + o.cap_end + ', liquid at ' + o.liquid_line + '.' }),
+      el('p', { class: 'note', text:
+        'Source scale ' + mm(a.height_mm) + '. Assumed: round body, ' + mm(a.radial_wall_mm) + ' wall and estimated glass finish.' }));
+  }
+  return section;
+}
+
 function renderInspector(force = false) {
   const st = S.state;
   if (!st) return;
   if (!S.selected) {
     S.inspectorKey = null;
     $('#insp-meta').textContent = 'No selection';
-    ui.inspector.replaceChildren(el('p', { class: 'empty', text: 'Click an object in the viewport or pick a part in the scene tree.' }), sceneSummary());
+    const start = st.bottle ? bottlePanel(st.bottle)
+      : el('p', { class: 'empty', text: 'Click an object in the viewport or pick a part in the scene tree.' });
+    ui.inspector.replaceChildren(start, sceneSummary());
     return;
   }
   const key = S.selected;
@@ -715,7 +757,9 @@ function renderInspector(force = false) {
     }
   }
   if (p.repeat > 1) tsec.append(el('p', { class: 'note', text: `Repeat x${p.repeat}: edits move the whole pattern.` }));
-  const nodes = [head, tsec];
+  const nodes = [head];
+  if (st.bottle && (key === st.bottle.group || p.parent === st.bottle.group)) nodes.push(bottlePanel(st.bottle));
+  nodes.push(tsec);
   if (p.material && st.materials[p.material]) nodes.push(materialSection(p.material));
   ui.inspector.replaceChildren(...nodes);
 }
@@ -882,6 +926,7 @@ function renderUI(sceneChanged) {
   }
   sel.value = st.scene.id;
   const canExport = st.scene.kind === 'studio';
+  $('#fit-btn').disabled = false;
   $('#export-select').disabled = !canExport;
   $('#export-select').title = canExport ? 'Download the edited native scene or model' : 'Export requires a native Studio scene';
   $('#t-pid').textContent = String(st.worker.pid);
@@ -1028,20 +1073,42 @@ $('#export-select').addEventListener('change', async e => {
     toast(err.message);
   }
 });
+async function openUpload() {
+  S.meshes.clear();
+  S.gpuMeshesReady = false;
+  S.state = null;
+  await refresh();
+}
+let fitVersion;
+const openBottle = bottleDialog(async (png, height) => {
+  await api.fitBottle(png, height, fitVersion);
+  await openUpload();
+  select(S.state.bottle.group);
+  S.expanded.add(S.state.bottle.group);
+  renderTree();
+  ui.inspector.scrollTop = 0;
+  $('[data-tab-btn="inspector"]').click();
+});
+function fitPhoto(file) {
+  timeline++;
+  togglePlay(false);
+  if (!S.state) return toast('Wait for the current scene to load.');
+  fitVersion = S.state.version;
+  openBottle(file);
+}
+$('#fit-btn').addEventListener('click', () => fitPhoto());
 $('#import-btn').addEventListener('click', () => $('#import-file').click());
 $('#import-file').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
+  if (file.type === 'image/png' || file.type === 'image/jpeg') return fitPhoto(file);
   timeline++;
   togglePlay(false);
   busy(`Importing ${file.name}`);
   try {
     await api.upload(file);
-    S.meshes.clear();
-    S.gpuMeshesReady = false;
-    S.state = null;
-    await refresh();
+    await openUpload();
   } catch (err) {
     toast(err.message);
   } finally {
@@ -1078,6 +1145,7 @@ for (const b of document.querySelectorAll('[data-tab-btn]')) {
   });
 }
 window.addEventListener('keydown', e => {
+  if ($('#fit-dialog').open) return;
   const typing = e.target.closest?.('input, select, textarea') && e.target.type !== 'range';
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); history(e.shiftKey ? 'redo' : 'undo'); return; }

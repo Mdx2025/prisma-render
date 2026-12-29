@@ -168,6 +168,18 @@ class Handler(BaseHTTPRequestHandler):
         if n < 0 or n > MAX_BODY:
             return self._error(413, "request body too large")
         raw = self.rfile.read(n) if n else b"{}"
+        if path == "/api/scene/bottle" and ctype == "application/octet-stream":
+            params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            try:
+                if set(params) != {"height_mm", "version"} or any(len(v) != 1 for v in params.values()):
+                    raise ValueError
+                height, version = float(params["height_mm"][0]), int(params["version"][0])
+            except ValueError:
+                return self._error(400, "supply a height_mm and the current scene version")
+            try:
+                return self._send(200, _with(self.bridge, self.bridge.fit_bottle(raw, height, version)))
+            except EditorError as exc:
+                return self._error(exc.status, str(exc))
         if ctype != "application/json":
             return self._error(415, "expected application/json")
         try:

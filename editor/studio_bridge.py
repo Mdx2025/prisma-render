@@ -35,6 +35,7 @@ if str(STUDIO) not in sys.path:
 
 import author  # noqa: E402
 import cli  # noqa: E402  (studio/cli.py, imported read-only)
+import device  # noqa: E402
 import export  # noqa: E402
 import imported  # noqa: E402
 import photo  # noqa: E402
@@ -1054,8 +1055,8 @@ class StudioBridge:
         cam = self.data["camera"]
         return dict(eye=list(cam["eye"]), target=list(cam["target"]), fov=cam["fov"], aspect=1.0)
 
-    def _render_camera(self, camera):
-        """Studio renders square frames. Cover a non-square viewport by widening fov."""
+    def _render_camera(self, camera, *, cover=True):
+        """Legacy width-only requests expect a square that covers the viewport."""
         base = self.session.model.camera  # eye3 target3 bg3 fov light
         if not camera:
             return list(base), 1.0
@@ -1070,33 +1071,46 @@ class StudioBridge:
         aspect = camera.get("aspect", 1.0)
         require(type(fov) in (int, float) and type(aspect) in (int, float)
                 and 1 <= fov <= 150 and 0.05 <= aspect <= 20, "invalid fov or aspect")
-        if aspect > 1:
+        if cover and aspect > 1:
             fov = math.degrees(2 * math.atan(math.tan(math.radians(fov) / 2) * aspect))
         fov = min(150.0, fov)
         return [*eye, *target, *base[6:9], fov, base[10]], aspect
 
+    def _render_gate(self, body, photographic):
+        # An explicit gate takes the same vertical FOV as the gizmo and
+        # raster projections. No overscan, cropping or horizontal stretch.
+        explicit = "height" in body
+        width = body.get("width", 320 if photographic else 512)
+        height = body.get("height", width)
+        low, high = (64 if photographic else 32), (1920 if explicit and photographic else 1024)
+        for key, extent in (("width", width), ("height", height)):
+            require(type(extent) is int and low <= extent <= high,
+                    f"{key} must be an integer in [{low}, {high}]")
+        require(width*height <= 1920*1080, "frame exceeds the Full HD pixel budget")
+        camera, aspect = self._render_camera(body.get("camera"), cover=not explicit)
+        return width, height, camera, width/height if explicit else aspect
+
     def preview(self, body):
         with self.lock:
             body = body or {}
-            width = body.get("width", 512)
-            require(type(width) is int and 32 <= width <= 1024, "width must be an integer in [32, 1024]")
+            width, height, camera, aspect = self._render_gate(body, False)
             spp = body.get("spp", 1)
             require(type(spp) is int and 1 <= spp <= 16, "spp must be an integer in [1, 16]")
-            camera, aspect = self._render_camera(body.get("camera"))
             start = time.perf_counter_ns()
-            rgb = self.session.request(tokens(["pixels", width, spp, 0, 1, *camera, 0, 0, 0, 1, 0, 0]))
+            rgb = self.session.request(tokens([*device.gate(width, height), "pixels", width,
+                                               spp, 0, 1, *camera, 0, 0, 0, 1, 0, 0]))
             render_ms = cli.elapsed(start)
-            require(len(rgb) == width * width * 3, "incomplete pixels", 500)
+            require(len(rgb) == width * height * 3, "incomplete pixels", 500)
             self.renders["preview"] += 1
             return dict(
                 ok=True,
                 backend="studio-fast-cpu",
                 width=width,
                 spp=spp,
-                height=width,
+                height=height,
                 cover_aspect=aspect,
                 fov_rendered=r5(camera[9]),
-                png_base64=base64.b64encode(export.png(width, rgb)).decode(),
+                png_base64=base64.b64encode(export.png(width, rgb, height)).decode(),
                 render_ms=render_ms,
                 worker_pid=self.pid,
                 bvh=self.last["bvh"],
@@ -1107,11 +1121,9 @@ class StudioBridge:
     def photoreal(self, body):
         with self.lock:
             body = body or {}
-            width = body.get("width", 320)
+            width, height, camera, aspect = self._render_gate(body, True)
             spp = body.get("spp", 8)
-            require(type(width) is int and 64 <= width <= 1024, "width must be an integer in [64, 1024]")
             require(type(spp) is int and 1 <= spp <= 256, "spp must be an integer in [1, 256]")
-            camera, aspect = self._render_camera(body.get("camera"))
             use_study = self.scene_id.startswith("study:") and "settings" not in body
             if use_study:
                 from examples.create.studies import studio_lights
@@ -1123,6 +1135,8 @@ class StudioBridge:
                 # Explicit settings below stay fixed in world space.
                 live = dict(self.data, camera=dict(eye=camera[:3], target=camera[3:6]))
                 options = studio_lights(self.scene_id[6:], live, max(2, min(1200, span)))
+                if width > height:
+                    options["hide_panels"] = True
             elif self.kind == "import" and "settings" not in body:
                 # The file's own lights, or a sun and sky at the scale of the model.
                 settings_path, options = "daylight", photo.daylight(self.asset)
@@ -1143,7 +1157,7 @@ class StudioBridge:
             counts_before = dict(self.counts)
             try:
                 result = self.session.frame(
-                    dict(width=width, spp=spp, photo=options, device=body.get("device", "cpu")),
+                    dict(width=width, height=height, spp=spp, photo=options, device=body.get("device", "cpu")),
                     view=camera,
                 )
             except ValueError as exc:
@@ -1157,11 +1171,13 @@ class StudioBridge:
                     "requested_device", "device", "adapter", "device_fallback"
                 ) if key in result},
                 width=width,
-                height=width,
+                height=height,
                 spp=spp,
                 bounces=options.get("bounces", 7),
                 settings=settings_path,
                 cover_aspect=aspect,
+                fov_rendered=r5(math.degrees(2*math.atan(18/options["focal_mm"]))
+                                if "focal_mm" in options else camera[9]),
                 png_base64=base64.b64encode(png).decode(),
                 png_bytes=len(png),
                 render_ms=result["render_ms"],

@@ -40,6 +40,14 @@
       </label>
       <div class="spacer"></div>
       <div class="render-controls" role="group" aria-label="Photoreal output">
+        <label class="field field--gate">
+          <select id="render-gate" aria-label="Photoreal frame" title="View: up to 512 px · 1:1: 512 × 512 · HD: 1280 × 720 · Full HD: 1920 × 1080">
+            <option value="view">View</option>
+            <option value="square">1:1</option>
+            <option value="hd">HD</option>
+            <option value="fhd">Full HD</option>
+          </select>
+        </label>
         <label class="field">
           <select id="render-device" aria-label="Photoreal device" title="Final render, independent of viewport">
             <option value="cpu">CPU</option>
@@ -72,11 +80,11 @@
         <button type="button" role="radio" data-gizmo="scale" aria-checked="false">Scale <kbd>R</kbd></button>
       </div>
       <div class="history" aria-label="History">
-        <button class="btn btn--icon" id="undo-btn" type="button" title="Undo (Ctrl+Z)" disabled>
+        <button class="btn btn--icon" id="undo-btn" type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5 3 9l4 4M3.5 9H12a4.5 4.5 0 0 1 0 9h-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Undo</span><span class="count" id="undo-count">0</span>
         </button>
-        <button class="btn btn--icon" id="redo-btn" type="button" title="Redo (Ctrl+Shift+Z)" disabled>
+        <button class="btn btn--icon" id="redo-btn" type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13 5 4 4-4 4m3.5-4H8a4.5 4.5 0 0 0 0 9h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Redo</span><span class="count" id="redo-count">0</span>
         </button>
@@ -104,6 +112,7 @@
       <ul class="tree" id="tree" role="tree" aria-label="Scene hierarchy"></ul>
     </aside>
 
+    <div class="stage">
     <section class="viewport" id="viewport" aria-label="3D viewport" tabindex="-1">
       <canvas id="gl-canvas" class="layer" aria-hidden="true"></canvas>
       <canvas id="gpu-canvas" class="layer" aria-hidden="true" hidden></canvas>
@@ -132,6 +141,7 @@
       </div>
       <div class="busy" id="busy" hidden><span class="busy__dot"></span><span id="busy-text">Rendering</span></div>
     </section>
+    </div>
 
     <aside class="panel panel--inspector" aria-labelledby="insp-title" data-panel="inspector">
       <div class="panel__head">

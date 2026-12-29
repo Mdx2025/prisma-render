@@ -70,9 +70,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(data)
+        try:
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # Switching tabs or closing a viewport can cancel an in-flight
+            # preview. A partial response cannot be replaced by a JSON error.
+            self.close_connection = True
 
     def _error(self, status, message):
         self._send(status, {"ok": False, "error": message, "worker_pid": self.bridge.pid})

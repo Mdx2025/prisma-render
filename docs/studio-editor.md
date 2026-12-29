@@ -41,10 +41,14 @@ not the resolution or samples of a CLI render.
 The **Photoreal device** selector is separate from the viewport. Leave it on
 CPU for a CPU-only session. Choose GPU to require WebGPU on the machine running
 the editor server (not necessarily the browser), or Auto for CPU fallback.
-Pick 8, 16 or 32 samples per pixel, then click **Render Photoreal**. The
-comparison shows the device actually used and any fallback reason. At 512 px,
-Auto needs at least 16 spp before it probes the adapter. A smaller viewport
-can produce a smaller frame. [Hardware setup and limits](compute.md#studio-photoreal-on-webgpu).
+Choose a frame before composing the shot: **View** follows the viewport
+(up to 512 px on the long edge); **1:1** is 512 × 512; **HD** is
+1280 × 720; **Full HD** is 1920 × 1080. The last three fit a fixed camera
+frame inside the stage. The bars are not in the output. Pick 8, 16 or 32
+samples per pixel, then click **Render Photoreal**. Compare the two images
+by dragging the divider or using its arrow keys. The readout shows the
+actual device and resolution. At 512 × 512, Auto needs at least 16 spp
+before it probes the adapter. [Hardware setup and limits](compute.md#studio-photoreal-on-webgpu).
 
 Choose any of the eight [native studies](agent-creation.md) in the scene
 menu. Try Dress or Splash and move the playhead back and forth. In raster
@@ -60,8 +64,9 @@ current simulated geometry. The JSON does not bake the playhead position,
 lighting, hidden tree rows or GPU-only overrides. Use
 [`--bake-cloth`](agent-creation.md) for animated cloth. These exports
 require a native scene, not a mesh imported from glTF or OBJ. **Save PNG**
-downloads the actual comparison frame (up to 512 px, 8 spp). For a larger
-image or a controlled benchmark use the CLI with the exported JSON.
+downloads the original comparison PNG, not a screenshot or a split image.
+Use the CLI with the exported JSON for a larger image, a different sample
+budget or a controlled benchmark.
 
 ## Interface
 
@@ -156,8 +161,13 @@ numbers only), except file uploads, which have no size limit. Every mutating rep
 | `POST /api/edit` | `{target: "keyframe", name, time}` | stores the part's transform at `time` |
 | `POST /api/time` | `{time}` | evaluates motion at 0.0 to 4.0 s |
 | `POST /api/undo`, `POST /api/redo` | | restores the exact previous values; 409 when the stack is empty |
-| `POST /api/render/preview` | `{width, spp, camera}` | Studio Fast frame, PNG base64 |
-| `POST /api/render/photoreal` | `{width, spp, camera, settings?, device?}` | Photoreal frame with the study rig, daylight for imported models or `examples/studio/tabletop.json` by default: `requested_device`, `device`, `device_fallback?`, `png_base64`, `render_ms`, `worker_pid`, `bvh`, `scene_rebuilt` |
+| `POST /api/render/preview` | `{width, height?, spp, camera}` | Studio Fast frame, PNG base64 |
+| `POST /api/render/photoreal` | `{width, height?, spp, camera, settings?, device?}` | Photoreal frame with the study rig, daylight for imported models or `examples/studio/tabletop.json` by default: `requested_device`, `device`, `device_fallback?`, `png_base64`, `render_ms`, `worker_pid`, `bvh`, `scene_rebuilt` |
+
+Supply both dimensions for a rectangular PNG using the camera’s vertical
+field of view. Preview accepts 32–1024 per side. Photoreal accepts 64–1920
+per side up to 2,073,600 pixels. Supplying only width retains the previous
+square output (up to 1024 px) and the legacy camera adjustment.
 
 Each edit is applied to a copy, pushed to the worker and only committed when
 the worker answers `ok`; on any error the previous scene is pushed back and the

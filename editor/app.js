@@ -93,6 +93,30 @@ function camSnapshot() {
   const { w, h } = viewSize();
   return S.cam.snapshot(w / h);
 }
+const gates = { square: [512, 512], hd: [1280, 720], fhd: [1920, 1080] };
+function imageSize(photo, moving = false) {
+  const { w, h, dpr } = viewSize();
+  const fixed = gates[$('#render-gate').value];
+  if (photo && fixed) return { width: fixed[0], height: fixed[1] };
+  const limit = photo ? 512 : moving ? 256 : 1024;
+  const step = photo ? 32 : 16;
+  const size = clamp(Math.round(Math.max(w, h) * Math.min(dpr, photo ? 1 : 1.25) / step) * step, 128, limit);
+  const [x, y] = fixed || [w, h];
+  const side = n => Math.max(photo ? 64 : 32, Math.round(size * n / Math.max(x, y)));
+  return { width: side(x), height: side(y) };
+}
+function setGate() {
+  const gate = $('#render-gate').value;
+  ui.vp.dataset.shape = gate === 'hd' || gate === 'fhd' ? 'wide' : gate;
+  const fixed = gates[gate];
+  const label = fixed ? fixed.join(' × ') : 'the current viewport';
+  $('#render-btn').title = 'Render ' + label + ' with the selected device';
+  closeCompare();
+  hideFrame();
+  ui.frame.hidden = true; // Do not centre a stale frame inside the new gate.
+  markDirty();
+  schedulePreview();
+}
 function markDirty() {
   S.dirty = true;
 }
@@ -322,18 +346,17 @@ function schedulePreview(delay = 160) {
 }
 async function requestPreview(moving = false) {
   if (S.mode !== 'fast' || (S.dragging && !moving)) return;
-  const { w, h, dpr } = viewSize();
-  const width = clamp(Math.round(Math.max(w, h) * Math.min(dpr, 1.25) / 16) * 16, 128, moving ? 256 : 1024);
+  const { width, height } = imageSize(false, moving);
   const seq = ++S.previewSeq;
   try {
     // First a 1 spp frame for responsiveness, then a 4 spp refinement while idle.
     for (const spp of moving ? [1] : [1, 4]) {
-      const r = await api.preview({ width, spp, camera: camSnapshot() });
+      const r = await api.preview({ width, height, spp, camera: camSnapshot() });
       if (seq !== S.previewSeq || S.mode !== 'fast' || (S.dragging && !moving)) return;
       S.frameUrl = 'data:image/png;base64,' + r.png_base64;
       ui.frame.src = S.frameUrl;
       ui.frame.hidden = false;
-      $('#vp-info').textContent = `worker frame ${r.width}px ${r.spp} spp ${r.render_ms.toFixed(0)} ms`;
+      $('#vp-info').textContent = `worker frame ${r.width}×${r.height} ${r.spp} spp ${r.render_ms.toFixed(0)} ms`;
     }
   } catch (err) {
     if (seq === S.previewSeq) toast(err.message);
@@ -932,19 +955,18 @@ function frameSelection() {
 async function renderPhotoreal() {
   const btn = $('#render-btn');
   btn.disabled = true;
-  $('#render-spp').disabled = $('#render-device').disabled = true;
+  $('#render-gate').disabled = $('#render-spp').disabled = $('#render-device').disabled = true;
   const device = $('#render-device').value;
   const spp = Number($('#render-spp').value);
-  busy(`Photoreal · ${device.toUpperCase()} · ${spp} spp`);
-  const { w, h, dpr } = viewSize();
-  const width = clamp(Math.round(Math.max(w, h) * Math.min(dpr, 1) / 32) * 32, 128, 512);
+  const { width, height } = imageSize(true);
+  busy(`Photoreal · ${width} × ${height} · ${device.toUpperCase()} · ${spp} spp`);
   try {
-    const r = await api.photoreal({ width, spp, device, camera: camSnapshot() });
+    const r = await api.photoreal({ width, height, spp, device, camera: camSnapshot() });
     const actual = r.device.toUpperCase();
     const detail = r.device_fallback || r.adapter;
     if (r.device_fallback) toast(`Auto → CPU: ${r.device_fallback}`, 'info');
     $('#compare-img').src = 'data:image/png;base64,' + r.png_base64;
-    $('#compare-meta').textContent = `${actual} | ${r.width}px | ${r.spp} spp | ${Math.round(r.render_ms)} ms${detail ? ' | ' + detail : ''}`;
+    $('#compare-meta').textContent = `${actual} | ${r.width} × ${r.height} | ${r.spp} spp | ${Math.round(r.render_ms)} ms${detail ? ' | ' + detail : ''}`;
     $('#compare-meta').title = `PID ${r.worker_pid} | BVH ${r.bvh} | ${r.scene_rebuilt ? 'rebuilt' : 'no rebuild'}`;
     $('#compare').hidden = false;
     setSplit(55);
@@ -953,7 +975,7 @@ async function renderPhotoreal() {
     toast(err.message);
   } finally {
     btn.disabled = false;
-    $('#render-spp').disabled = $('#render-device').disabled = false;
+    $('#render-gate').disabled = $('#render-spp').disabled = $('#render-device').disabled = false;
     busy(null);
   }
 }
@@ -1035,6 +1057,7 @@ function setGizmo(mode) {
 for (const b of document.querySelectorAll('#gizmo-seg button')) b.addEventListener('click', () => setGizmo(b.dataset.gizmo));
 $('#undo-btn').addEventListener('click', () => history('undo'));
 $('#redo-btn').addEventListener('click', () => history('redo'));
+$('#render-gate').addEventListener('change', setGate);
 $('#render-btn').addEventListener('click', renderPhotoreal);
 $('#frame-btn').addEventListener('click', frameSelection);
 $('#reset-btn').addEventListener('click', () => {
@@ -1068,7 +1091,12 @@ window.addEventListener('keydown', e => {
   else if (k === 'escape') { select(null); closeCompare(); }
   else if (k === ' ' && !e.target.closest('button')) { e.preventDefault(); togglePlay(); }
 });
-new ResizeObserver(() => { markDirty(); hideFrame(); schedulePreview(250); }).observe(ui.vp);
+new ResizeObserver(() => {
+  if ($('#render-gate').value === 'view') closeCompare();
+  markDirty();
+  hideFrame();
+  schedulePreview(250);
+}).observe(ui.vp);
 
 // ------------------------------------------------------------------ deep links
 // ?select=<part>&tab=inspector&gizmo=rotate&mode=fast&render=photoreal

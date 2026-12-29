@@ -89,6 +89,7 @@ class Client:
 def pixels(data):
     """(x, y) -> RGB of the unfiltered PNG the server writes."""
     width = int.from_bytes(data[16:20], "big")
+    height = int.from_bytes(data[20:24], "big")
     at, packed = 8, b""
     while at < len(data):
         size = int.from_bytes(data[at : at + 4], "big")
@@ -96,7 +97,8 @@ def pixels(data):
             packed += data[at + 8 : at + 8 + size]
         at += 12 + size
     raw = zlib.decompress(packed)
-    assert all(raw[y * (3 * width + 1)] == 0 for y in range(width)), "filtered PNG"
+    assert len(raw) == height * (3 * width + 1)
+    assert all(raw[y * (3 * width + 1)] == 0 for y in range(height)), "filtered PNG"
     return lambda x, y: tuple(raw[y * (3 * width + 1) + 1 + 3 * x :][:3])
 
 
@@ -121,11 +123,12 @@ def start():
 def stop(proc, sig):
     proc.send_signal(sig)
     try:
-        out, _ = proc.communicate(timeout=20)
+        out, err = proc.communicate(timeout=20)
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.communicate()
         raise AssertionError("server did not exit after " + sig.name)
+    check("Traceback (most recent call last)" not in err, "no unhandled bridge errors", err[-400:] if "Traceback" in err else "")
     return proc.returncode, out
 
 
@@ -270,6 +273,32 @@ def main():
         code, pv = api.post("/api/render/preview", {"width": 96, "spp": 2, "camera": cam})
         check(code == 200 and base64.b64decode(pv["png_base64"])[:4] == b"\x89PNG" and pv["worker_pid"] == pid,
               "Fast preview frame from the live worker", f"{pv.get('render_ms')} ms")
+        # A browser can leave a preview while the worker is sending it.
+        # The next request must use the same worker, not a restarted session.
+        with urllib.request.urlopen(urllib.request.Request(
+            url + "/api/render/preview", data=b'{"width":640,"height":360,"spp":1}',
+            headers={"Content-Type": "application/json"}), timeout=120) as preview:
+            check(preview.status == 200 and len(preview.read(32)) == 32, "cancel a partial preview")
+        code, resumed = api.get("/api/state")
+        check(code == 200 and resumed["worker_pid"] == pid, "worker survives client cancellation")
+        # Old width-only clients expect a square with extra horizontal coverage.
+        wide = dict(cam, aspect=16/9)
+        code, cover = api.post("/api/render/preview", dict(width=96, camera=wide))
+        check(code == 200 and cover["height"] == 96 and cover["fov_rendered"] > cam["fov"],
+              "legacy square preview still covers the viewport")
+        for mode in ("preview", "photoreal"):
+            route = "/api/render/" + mode
+            for w, h in ((128, 72), (79, 113)):
+                code, image = api.post(route, dict(width=w, height=h, camera=dict(cam, aspect=w/h), spp=2))
+                raw = base64.b64decode(image["png_base64"]) if code == 200 else b""
+                check(code == 200 and image["worker_pid"] == pid and not image["scene_rebuilt"]
+                      and (image["width"], image["height"]) == (w, h)
+                      and abs(image["fov_rendered"]-cam["fov"]) < .00001
+                      and raw[16:24] == w.to_bytes(4, "big")+h.to_bytes(4, "big")
+                      and len(pixels(raw)(w-1, h-1)) == 3, f"native {mode} {w} x {h} with vertical FOV")
+            for w, h in ((64, True), (96, 0), (1920, 1081), (1921, 64)):
+                code, rejection = api.post(route, dict(width=w, height=h))
+                check(code == 400, f"reject invalid {mode} gate {w} x {h}")
         check(after["bvh"]["counts"]["build"] == builds0, "no full rebuild since load", str(after["bvh"]["counts"]))
         code, saved = api.post("/api/export", {"format": "json", "camera": cam, "version": after["version"]})
         check(code == 200 and "aspect" not in saved["camera"] and saved["camera"]["eye"] == cam["eye"]

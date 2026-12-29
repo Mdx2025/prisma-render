@@ -7,20 +7,22 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "benchmarks/next"))
-from usage import Session, checkpoints, schedule, score
+from usage import Session, checkpoints, preview_fingerprints, schedule, score
 
 
 with subprocess.Popen([root / "build/studio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
     worker = Session(proc)
-    rows = []
+    rows, images = [], {}
     for index, (key, _, scene) in enumerate(schedule()):
         interactive = key["task"] in (10, 18)
+        if interactive and key["task"] not in images:
+            images[key["task"]] = preview_fingerprints(worker, checkpoints(key["task"], scene, worker))
         charge = 60 if key["method"] == "session" else 100
         rows.append(dict(key, model="mock", policy="fixed", budget="same", currency="units",
                          run=str(index), outcome="finished", input_tokens=charge-2, output_tokens=2,
                          cached_tokens=5, cost_micros=100, image_micros=0, elapsed_ms=1, calls=5,
                          max_edit_bytes=120, images=2 if interactive else 0,
-                         views=["a"*64, "b"*64] if interactive else [],
+                         views=images.get(key["task"], []),
                          steps=checkpoints(key["task"], scene, worker)))
 
     def change(task, method="session", **values):
@@ -49,6 +51,10 @@ with subprocess.Popen([root / "build/studio"], stdin=subprocess.PIPE, stdout=sub
     assert not score(change(4, max_edit_bytes=2049)[0], worker)["target"]
     assert not score(change(4, images=1)[0], worker)["target"]
     assert not score(change(10, views=["f"*64]*2)[0], worker)["target"]
+    assert not score(change(10, views=images[10][::-1])[0], worker)["target"]
+    assert not score(change(18, views=["a"*64, "b"*64])[0], worker)["target"]
+    extra = score(change(1, outcome="failed", images=1, views=["c"*64])[0], worker)
+    assert extra["totals"]["session"]["protocol"] == [[1, 0]]
     for task in (5, 14, 19, 20):
         bad, sent = change(task)
         sent["steps"].pop(0)

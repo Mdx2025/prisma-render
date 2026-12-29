@@ -3,10 +3,12 @@
 import argparse
 from fractions import Fraction
 from hashlib import sha256
+from itertools import zip_longest
 import json
 from pathlib import Path
 import re
 import subprocess
+from tempfile import TemporaryDirectory
 
 from agents import METHODS, ROOT, Session, actions, edit, fixture, same, wire
 from model import parse, require
@@ -45,6 +47,14 @@ def schedule():
                 yield dict(task=task, trial=trial, method=method, source=source), prompt, scene
 
 
+def paired(rows):
+    """Equivalent to zip(..., strict=True) on supported Python 3.9+."""
+    absent = object()
+    for stimulus, observation in zip_longest(schedule(), rows, fillvalue=absent):
+        require(stimulus is not absent and observation is not absent, "incomplete or oversized batch")
+        yield stimulus, observation
+
+
 def checkpoints(task, scene, worker):
     expected = []
     for cmd, patch, invalid in actions(task, scene, worker):
@@ -55,6 +65,19 @@ def checkpoints(task, scene, worker):
             event = cmd["op"]
         expected.append(dict(event=event, scene=scene))
     return expected
+
+
+def preview_fingerprints(worker, steps):
+    # Render from the frozen answers, never from untrusted trial documents.
+    with TemporaryDirectory() as tmp:
+        digests = []
+        for i, step in enumerate(steps):
+            out = Path(tmp) / f"expected{i}.png"
+            worker.update(step["scene"])
+            worker.action(dict(preview=dict(width=32, spp=2, workers=2, out=str(out))))
+            digests.append(sha256(out.read_bytes()).hexdigest())
+        require(len(set(digests)) == 2, "camera controls must differ")
+        return digests
 
 
 def verified(row, expected):
@@ -81,9 +104,9 @@ def score(rows, worker):
     """Count failed attempts in costs; never infer zero usage for missing records."""
     ids = set()
     spec = None
-    targets = {}
+    targets, previews = {}, {}
     totals = {name: dict(**dict.fromkeys(COUNTS, 0), solved=0, missed=[], protocol=[]) for name in METHODS}
-    for (key, _, scene), row in zip(schedule(), rows, strict=True):
+    for (key, _, scene), row in paired(rows):
         require(isinstance(row, dict) and all(type(row[k]) is type(v) and row[k] == v for k, v in key.items()),
                 "unexpected task, scene, repetition or client order")
         require(isinstance(row["run"], str) and row["run"].strip() and row["run"] not in ids,
@@ -109,12 +132,14 @@ def score(rows, worker):
                 target[k] += row[k]
         if i not in targets:
             targets[i] = checkpoints(i, scene, worker)
-        success = verified(row, targets[i])
+            previews[i] = preview_fingerprints(worker, targets[i]) if i in (10, 18) else []
+        success = verified(row, targets[i]) and row["views"] == previews[i]
         if success:
             target["solved"] += 1
         else:
             target["missed"].append([i, row["trial"]])
-        if client == "session" and (row["images"] != len(row["views"]) or row["max_edit_bytes"] > 2048
+        unexpected = row["images"] != len(row["views"]) or row["images"] > len(previews[i])
+        if client == "session" and (unexpected or row["max_edit_bytes"] > 2048
                                     or (success and not row["max_edit_bytes"])):
             target["protocol"].append([i, row["trial"]])
     rates = {}

@@ -60,6 +60,36 @@ def parity(cpu, gpu):
     print("PASS RGB8: RMSE %.3f, within two %.5f, max %d" % (rmse, share, max(err)))
 
 
+def compound_glass(s, folder, software):
+    """A refractive base touching the floor must respect the CPU's exclusive upper bound."""
+    from author import study
+    from create import orbit
+
+    data = study("perfume")
+    from examples.create.studies import studio_lights
+
+    s.update(data)
+    rig = studio_lights("perfume", data, 150)
+    rig.update(noise=.13, edge_samples=32, hide_panels=True, detail=True, denoise=True, seed=0)
+    images = []
+    for name in ("cpu", "gpu"):
+        where = folder / ("glass-" + name)
+        opts = dict(start=1, end=math.nextafter(25/24, 0), fps=24, shutter=.42, slices=2,
+                    temporal=False, camera=orbit(data["camera"], seconds=2, degrees=45, keys=9),
+                    out=str(where), device=name, width=112, height=63, spp=64, photo=rig)
+        if name == "gpu":
+            opts.update(resident=True, allow_software=software)
+        with redirect_stdout(StringIO()) as output:
+            status = s.animate(opts)
+        receipt = json.loads(output.getvalue())
+        assert status["rendered"] == 1 and receipt["device"] == name and not receipt["reused"]
+        assert name == "cpu" or receipt["resident"]
+        x, y, n, rgb, _ = pixels(where / "frame-0000.png")
+        assert (x, y, n) == (112, 63, 3) and max(rgb) - min(rgb) > 128
+        images.append(rgb)
+    parity(*images)
+
+
 def failed_pose(s, folder):
     """A bad GPU receipt must not commit a partial image or poison the next CPU take."""
     from threading import current_thread, main_thread
@@ -169,6 +199,7 @@ def check(s, folder, gpu, software):
     gate_chart(s, folder)
     if gpu:
         gate_chart(s, folder, True, software)
+        compound_glass(s, folder, software)
     s.update(SCENE)
     photo = dict(denoise=True, detail=True, bounces=3, glare=.1)
     for i, opts in enumerate([dict(depth=1, spp=9), dict(photo=photo, spp=9)]):

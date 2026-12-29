@@ -270,7 +270,10 @@ fn meshHit(ray: Ray, initial: Hit, anyHit: bool, begin: u32, end: u32, body: u32
     let hi = max(x,y);
     let enter = max(max(lo.x,lo.y),max(lo.z,0.0));
     let exitT = min(min(hi.x,hi.y),min(hi.z,hit.t));
-    if (enter > exitT) { // Keep boxes at hit.t: they may hold a tied triangle.
+    // A supplied upper bound (e.g. a floor touching the object) is
+    // exclusive, as in Mesh::traceBinary. Once a triangle was hit,
+    // keep boxes at that distance for the deterministic triangle tie.
+    if (enter > exitT || (hit.id == miss && enter >= hit.t)) {
       i = select(i+1u,first,count == 0u);
       continue;
     }
@@ -371,7 +374,7 @@ fn plane(ray: Ray) -> Ground {
   let x = -dot(ray.o,front)-scalar(FRONT+3u);
   let dx = -dot(ray.d,front);
   if (ray.o.y > 0 && ray.d.y < -1e-6) {
-    let d = -ray.o.y/ray.d.y;
+    let d = div32(-ray.o.y,ray.d.y);
     if ((curve == 0 || x+d*dx <= 0) && validGround(ray,d,hit.t,radius,front,curve)) {
       hit.t = d;
     }

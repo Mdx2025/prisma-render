@@ -104,7 +104,7 @@ def run(args, binary, session_type):
     bottle = getattr(args, "mode", None) == "bottle"
     family = getattr(args, "mode", None) in FAMILIES
     if family:
-        require(not (args.side or args.top or args.time), "component templates need one front image")
+        require(not args.time, "fit a static component template before animating")
         require(not (args.mode == "mug" and args.studio_contour), "preserve the handle opening")
     elif args.job == "fit":
         require(args.elevation is None, "elevation needs a component template")
@@ -132,7 +132,8 @@ def run(args, binary, session_type):
             from components import fit_parts
 
             data, diagnostics = fit_parts(session, ref, args.height, args.mode,
-                                          elevation=args.elevation or 0, depth=args.depth_ratio)
+                                          elevation=args.elevation or 0, depth=args.depth_ratio,
+                                          side=side, top=top)
             result = dict(session.stats, **diagnostics)
         elif bottle:
             from bottle import fit_bottle

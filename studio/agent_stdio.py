@@ -137,9 +137,10 @@ def call(session, params, documents=None):
 
         front = reference("png")
         if family:
-            require(not {"side_png", "top_png"} & args.keys(), "templates take one front view")
             scene, diagnostics = fit_parts(session, front, args.get("height", 150), args["mode"],
-                                           elevation=args.get("elevation", 0), depth=args.get("depth_ratio"))
+                                           elevation=args.get("elevation", 0), depth=args.get("depth_ratio"),
+                                           side=reference("side_png") if "side_png" in args else None,
+                                           top=reference("top_png") if "top_png" in args else None)
             return [text(scene), text(diagnostics)]
         if bottle:
             from bottle import fit_bottle

@@ -7,7 +7,7 @@ free-form silhouette fitter: every family promises its own editable parts.
 import math
 from statistics import median
 
-from bottle import _profile
+from bottle import _profile, _radius
 from create import Scene
 from model import number, require
 from vision import review
@@ -118,7 +118,10 @@ def mug(scene, ref, rows, height, sin, cos):
     outside = _profile([max(r, .35*radius/scale)*2 for r in radii[inset:n-inset]][::-1],
                        scale, height)
     inside = [[r-wall, y] for r, y in outside[::-1] if y > 1.5*wall]
-    inside.append([outside[0][0]-wall, 1.5*wall])
+    # At a flared foot the outer radius at y=0 can exceed the entire wall
+    # at the base of the cavity. Interpolate there; never cut through it.
+    base = 1.5 * wall
+    inside.append([_radius(outside, base) - wall, base])
     scene.material("glaze", color=ref.color, rough=.27, metal=0, coat=.48)
     scene.material("handle", color=ref.color, rough=.27, metal=0, coat=.48)
     scene.group("mug", rot=[0, 0, 0])
@@ -128,8 +131,6 @@ def mug(scene, ref, rows, height, sin, cos):
     low = max(1.1*tube, height*(1-(gaps[-1][0]-inset)/(n-2*inset))-tube)
     reach = max(g[1] for g in gaps)*scale-tube
     require(high-low > 2.4*tube and reach > radius+tube, "handle opening too narrow")
-    from bottle import _radius
-
     path = []
     for j in range(25):
         angle = math.pi*j/24
@@ -142,26 +143,54 @@ def mug(scene, ref, rows, height, sin, cos):
         wall_mm=wall, round_body=True, handle="elliptical arc, round section")
 
 
-def fit_parts(session, ref, height, family, *, elevation=0, depth=None):
+def box_depth(front, side, sin):
+    # Let a = W/(H cos + D sin) and b = D/(H cos + W sin).
+    # Inverting the two foreshortened silhouettes cancels both scales.
+    def width_ratio(image):
+        rows = list(image.rows())
+        n = len(rows)
+        require(n >= 12, "supply a larger upright side image")
+        return median(b-a+1 for a, b in rows[n//4:3*n//4])/n
+    a, b = width_ratio(front), width_ratio(side)
+    require(a*b*sin*sin < 1, "inconsistent carton views or elevation")
+    return b*(1+a*sin)/(a*(1+b*sin))
+
+
+def fit_parts(session, ref, height, family, *, elevation=0, depth=None, side=None, top=None):
     number(height, 1, 2000)
     require(family in FAMILIES, "unknown component family")
     require(depth is None or family == "carton", "only cartons accept a depth ratio")
+    require(not top or side, "top view requires a side view")
+    require(not side or (family == "carton" and depth is None),
+            "use a side image for a carton without a depth override")
     angle = math.radians(number(elevation, 0, 40))
     sin, cos = math.sin(angle), math.cos(angle)
     rows = list(ref.rows())[::-1]
     require(len(rows) >= (12 if family == "carton" else 32) and ref.aspect() >= .05, "supply a larger, upright image")
-    distance = 14*height*max(1, ref.aspect())
+    source = "prior" if depth is None else "supplied"
+    if side:
+        depth = box_depth(ref, side, sin)
+        source = "front_side"
+        if top:
+            # Straight overhead, same left-right axis as the front.
+            require(.02 <= 1 / top.aspect() <= 5, "top view too narrow")
+            depth = (depth + 1 / top.aspect()) / 2
+            source = "front_side_top"
+    distance = 14*height*max(1, ref.aspect(), ref.aspect()*(depth or 0))
     scene = Scene(eye=[0, height/2+distance*sin, distance*cos], target=[0, height/2, 0], fov=6)
     params = (scene, ref, rows, height, sin, cos)
     if family == "carton":
         observed, assumptions = carton(*params, depth)
+        observed["depth_source"] = source
+        if source != "prior":
+            observed["depth_to_width"] = assumptions.pop("depth_to_width")
     elif family == "mug":
         observed, assumptions = mug(*params)
     else:
         observed, assumptions = container(*params)
     status = session.update(scene.data)
     require(not status.get("notes"), "component geometry is incomplete")
-    report = review(session, ref)
+    report = review(session, ref, side=side, top=top)
     report.update(selected=dict(mode=family), observed=observed,
                   assumed=dict(height_mm=height, elevation_deg=elevation,
                                finish="approximate paint, no label", **assumptions))

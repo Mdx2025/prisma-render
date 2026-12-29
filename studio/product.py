@@ -85,8 +85,8 @@ def assemble(session, args):
     require(not args.bottle or not (args.side or args.top or args.finish or args.revolve),
             "bottle takes one photograph and selects its own finishes")
     if args.family:
-        require(not (args.side or args.top or args.revolve or args.bottle or args.finish),
-                "family takes one photograph and selects its own finishes")
+        require(not (args.revolve or args.bottle or args.finish),
+                "family selects its own geometry and finishes")
         require(not (args.family == "mug" and args.studio_contour), "preserve the handle opening")
     else:
         require(args.elevation is None and args.depth_ratio is None, "use --family to set template options")
@@ -102,7 +102,8 @@ def assemble(session, args):
     finish = args.finish or "lacquer"
     if args.family:
         scene, fit_report = fit_parts(session, refs[0], args.height, args.family,
-                                     elevation=args.elevation or 0, depth=args.depth_ratio)
+                                     elevation=args.elevation or 0, depth=args.depth_ratio,
+                                     side=refs[1], top=refs[2])
         finish = args.family
     elif args.bottle:
         from bottle import fit_bottle

@@ -259,7 +259,7 @@ inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoin
       s = {r.number(), r.number(), r.number(), r.number(), r.number()};
     return sculpt::loft(profile, sides);
   }
-  if (kind == "sculpt" || kind == "cloth" || kind == "liquid" || kind == "ferrofluid" || kind == "membrane")
+  if (kind == "sculpt" || kind == "cloth" || kind == "liquid" || kind == "pour" || kind == "ferrofluid" || kind == "membrane")
     return simulation(kind, sides, r, checkpoints);
   if (kind == "indexed") {
     int n = r.count(), f = r.count();

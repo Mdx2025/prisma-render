@@ -84,6 +84,17 @@ public:
         for (int x = 0; x < nx; x++)
           field[index(x, y, z)] = fn(point(x, y, z));
   }
+  // Intersect an implicit surface with a convex container. Using local grid units
+  // makes the inset independent of the caller's unit of length. The inset is
+  // slightly larger than the endpoint guard used by both contouring paths.
+  template <class Sdf> void intersect(Sdf distance) {
+    for (int z = 0; z < nz; ++z)
+      for (int y = 0; y < ny; ++y)
+        for (int x = 0; x < nx; ++x) {
+          float &s = field[index(x, y, z)];
+          s = max(s, distance(point(x, y, z)) / step + .012f);
+        }
+  }
   // Compact-support density kernel. Cost depends on the local footprint of a
   // particle, not particle count times total voxel count.
   void splat(V center, float h) {
@@ -176,7 +187,14 @@ private:
   }
 
 public:
-  Mesh surface() const {
+  Mesh surface(bool triangulate = false) const {
+    // A volume-matched sequence needs continuous interpolation when a
+    // checkerboard first appears. Use one subdivision throughout the solve.
+    if (triangulate) {
+      auto result = tetrahedra();
+      check(!result.faces.empty(), "empty surface; increase resolution or check brushes");
+      return result;
+    }
     Mesh m;
     std::vector<int> ids(field.size(), -1);
     const int stride[] = {1, nx, nx * ny};

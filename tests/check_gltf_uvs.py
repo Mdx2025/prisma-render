@@ -76,7 +76,24 @@ def check_uvs(tmp: Path) -> None:
     doc["extensionsUsed"].append("TEST_unknown")
     source.write_text(json.dumps(doc))
     assert any("TEST_unknown" in w for w in gltf_import.load_gltf(source).warnings)
-    for required in [[ext, "TEST_unknown"], [ext, ext], ["TEST_missing"], [False]]:
+    doc["extensionsRequired"] = [ext, "TEST_unknown"]
+    source.write_text(json.dumps(doc))
+    scene = gltf_import.load_gltf(source)
+    assert "unsupported required extension: TEST_unknown" in scene.warnings
+    out = validate_glb_structural(gltf_export_ir.export_scene_glb(scene), "warned.glb")
+    assert "TEST_unknown" not in out["extensionsUsed"] + out["extensionsRequired"]
+
+    # Quantized accessors are decoded, so the output needs no extension.
+    doc["extensionsUsed"].append("KHR_mesh_quantization")
+    doc["extensionsRequired"] = [ext, "KHR_mesh_quantization"]
+    source.write_text(json.dumps(doc))
+    scene = gltf_import.load_gltf(source)
+    assert not any("quantization" in w for w in scene.warnings)
+    out = validate_glb_structural(gltf_export_ir.export_scene_glb(scene), "quantized.glb")
+    assert out["extensionsRequired"] == [ext]
+
+    doc["extensionsUsed"].append("KHR_draco_mesh_compression")
+    for required in [[ext, "KHR_draco_mesh_compression"], [ext, ext], ["TEST_missing"], [False]]:
         doc["extensionsRequired"] = required
         source.write_text(json.dumps(doc))
         try:
@@ -86,7 +103,7 @@ def check_uvs(tmp: Path) -> None:
         raise AssertionError(f"accepted invalid extensionsRequired {required!r}")
     doc["extensionsRequired"] = [ext]
 
-    for invalid in (None, -1, True, 1.5, 2):
+    for invalid in (None, -1, True, 1.5, 16):
         base["extensions"][ext]["texCoord"] = invalid
         source.write_text(json.dumps(doc))
         try:
@@ -95,6 +112,19 @@ def check_uvs(tmp: Path) -> None:
             assert "texcoord" in str(exc).lower()
         else:
             raise AssertionError(f"accepted invalid texCoord {invalid!r}")
+
+    # A texture that names a set the mesh lacks still converts, with a warning.
+    base["extensions"][ext]["texCoord"] = 2
+    source.write_text(json.dumps(doc))
+    for flat in (False, True):
+        scene = gltf_import.load_gltf(source, flat_normals=flat)
+        assert any("has no TEXCOORD_2" in w for w in scene.warnings)
+        assert set(scene.geometries[0].extra_uvs[1]) == {(0.0, 0.0)}
+        result = gltf_export_ir.export_scene_glb(scene)
+        exported.write_bytes(result)
+        validate_glb_structural(result, exported.name)
+        if runner:
+            subprocess.run([*runner, str(exported)], check=True)
 
 
 if __name__ == "__main__":

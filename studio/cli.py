@@ -604,7 +604,15 @@ class Session:
                            device=done[frame], path=str(folder / f"frame-{frame:04d}.png"))
                     continue
 
-                def expose(gpu):
+                def check_receipt(metadata):
+                    require(metadata.get("resident", False) is resident, "unexpected GPU film type")
+                    if "auto_profile" in opts:
+                        profile = opts["auto_profile"]
+                        require((metadata.get("backend"), metadata.get("adapter")) ==
+                                (profile.get("backend"), profile.get("adapter")),
+                                "adapter changed after calibration")
+
+                def expose(gpu, pool=None):
                     nonlocal update_ms, native_ms, render_ms, pending, stream
                     device.check_memory(w, opts["photo"], False, gpu, temporal, h, slices)
                     if temporal and not gpu and choice.device == "gpu":
@@ -612,7 +620,8 @@ class Session:
                     if gpu and not stream:
                         stream = device.PhotoStream(w, spp, slices, allow, h, profiling, resident)
                     meta = {}
-                    packet_ms = 0
+                    packet_ms = overlap = 0
+                    inflight = None
                     for i, t in enumerate(slice_times(center, shutter / fps, slices)):
                         if not static:
                             update = self.update(data, t, skip_unchanged=True)
@@ -632,15 +641,22 @@ class Session:
                             cfg = opts["photo"]
                             stride = 16 if resident else device.stride(cfg)
                             expected = w*h*stride if i+1 == slices else 0
-                            body, meta = stream.push(packet, expected)
-                            require(meta.get("resident", False) is resident, "unexpected GPU film type")
-                            if "auto_profile" in opts:
-                                profile = opts["auto_profile"]
-                                require((meta.get("backend"), meta.get("adapter")) ==
-                                        (profile.get("backend"), profile.get("adapter")),
-                                        "adapter changed after calibration")
+                            # Only the main thread touches the native session. While
+                            # Dawn owns one immutable packet it can prepare the next
+                            # pose. Join before any subsequent write to the GPU pipe.
+                            if inflight is not None:
+                                check_receipt(inflight.result()[1])
+                                inflight = None
+                            if pool is not None and not expected and len(packet) <= (128 << 20):
+                                inflight = pool.submit(stream.push, packet, 0)
+                                overlap += 1
+                            else:
+                                body, meta = stream.push(packet, expected)
+                                check_receipt(meta)
+                            del packet
                             if expected:
                                 if resident:
+                                    meta["overlapped_slices"] = overlap
                                     args = [*device.gate(w, h), "photo-resolved", w, spp, *view, *extra]
                                 else:
                                     args = device.develop(cfg, w, spp, False, view, extra, body, h, slices)
@@ -664,6 +680,16 @@ class Session:
                     require(isinstance(rgb, bytes) and len(rgb) == w*h*3, "incomplete shutter pixels")
                     return rgb, meta
 
+                def expose_gpu():
+                    # Join on every exit (including a failed scene update). The
+                    # stream's watchdog still guards each upload separately.
+                    if (resident and slices > 1 and os.environ.get("PRISMA_WEBGPU_OVERLAP", "1") == "1"
+                            and (device.available_memory() or 0) >= (1 << 30)):
+                        from concurrent.futures import ThreadPoolExecutor
+                        with ThreadPoolExecutor(max_workers=1) as pool:
+                            return expose(True, pool)
+                    return expose(True)
+
                 if cached is not None:
                     if pilot:
                         rgb, meta = cached
@@ -671,7 +697,7 @@ class Session:
                         png, meta = cached
                     reused += 1
                 else:
-                    rgb, meta = device.render(mode, choice, lambda: expose(False), lambda: expose(True))
+                    rgb, meta = device.render(mode, choice, lambda: expose(False), expose_gpu)
                     if choice.device == "gpu" and meta["device"] == "cpu":
                         # No slice from a failed device may enter the CPU frame.
                         choice = device.Choice("cpu", meta["device_fallback"])

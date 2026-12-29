@@ -244,6 +244,16 @@ host boundary. Temporal reprojection, display effects and PNG output
 remain CPU work. Use the default paged route for larger images; even if
 one page fits, the extra resident buffers may not.
 
+For a resident animation with multiple shutter poses, one upload can
+proceed while the CPU prepares the next pose. Only one immutable packet
+is in flight; packets over 128 MiB and hosts without 1 GiB of known
+available memory use the sequential path. Set `PRISMA_WEBGPU_OVERLAP=0`
+to serialize for comparison. See `overlapped_slices` for the number of
+asynchronous pushes, not a guarantee that any work ran concurrently.
+Compare frame `total_ms` and launch to last PNG, not a sum of overlapping
+CPU, GPU and transfer stages. The next write always waits for the previous
+device receipt, including on the last shutter slice.
+
 The resident pipeline checks the feature flags and material tables of
 each packet. It specializes for the first pose, then switches to a
 general pipeline if the required features change. Both trace rays in

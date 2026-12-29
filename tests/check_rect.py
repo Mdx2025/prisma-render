@@ -60,7 +60,32 @@ def parity(cpu, gpu):
     print("PASS RGB8: RMSE %.3f, within two %.5f, max %d" % (rmse, share, max(err)))
 
 
-def shutter(s, folder, name, gpu, noise, software, temporal=True, slices=2, resident=False):
+def failed_pose(s, folder):
+    """A bad GPU receipt must not commit a partial image or poison the next CPU take."""
+    from threading import current_thread, main_thread
+
+    for enough in (False, True):
+        name = "fail-overlap-" + str(enough)
+        attempts = []
+        def reject_first(self, packet, expected):
+            attempts.append((expected, current_thread() is not main_thread()))
+            raise ValueError("rejected nonterminal shutter pose")
+
+        with patch.object(device, "select", return_value=device.Choice("gpu")), \
+                patch.dict(os.environ, PRISMA_WEBGPU_OVERLAP="1"), \
+                patch.object(device, "available_memory", return_value=(2 << 30) if enough else 0), \
+                patch.object(device.PhotoStream, "push", reject_first):
+            try:
+                shutter(s, folder, name, True, True, False, resident=True)
+            except ValueError as error:
+                assert str(error) == "rejected nonterminal shutter pose", error
+            else:
+                raise AssertionError("ignored a failed intermediate pose")
+        assert attempts == [(0, enough)] and not list((folder/name).iterdir())
+    print("PASS one in-flight pose, low memory fallback and atomic failure")
+
+
+def shutter(s, folder, name, gpu, noise, software, temporal=True, slices=2, resident=False, overlap=None):
     s.update(scene())
     opts = dict(start=0, end=1, fps=3, width=56, height=31, spp=64, shutter=.6,
                 slices=slices, temporal=temporal, device="gpu" if gpu else "cpu",
@@ -93,6 +118,8 @@ def shutter(s, folder, name, gpu, noise, software, temporal=True, slices=2, resi
         assert not software or all(r["render_ms"] is None for r in rows if r["fallback"])
     if resident:
         assert all(r["resident"] and r["readback_bytes"] == 56*31*16 for r in rows)
+        if overlap is not None:
+            assert all(r["overlapped_slices"] == (slices-1 if overlap else 0) for r in rows)
     frames = [pixels(Path(r["path"])) for r in rows]
     assert all(frame[:3] == (56, 31, 3) for frame in frames)
     assert len({frame[-1] for frame in frames}) == 3
@@ -176,14 +203,23 @@ def check(s, folder, gpu, software):
         parity(b, c)
     assert device.select("auto", 800, 8, height=23, probe=lambda: None).device == "cpu"
     print("PASS square compatibility, tall EXR offsets, odd sized PNG/PPM, glare and routing")
+    failed_pose(s, folder)
     for noise in (False, True):
         base = shutter(s, folder, f"cpu-{noise}", False, noise, False)
         if gpu:
             with patch.dict(os.environ, PRISMA_WEBGPU_PAGE_KIB="8", PRISMA_WEBGPU_BATCH="5"):
                 test = shutter(s, folder, f"gpu-{noise}", True, noise, software)
             parity(base, test)
-            resident = shutter(s, folder, f"resident-{noise}", True, noise, software, resident=True)
+            with patch.dict(os.environ, PRISMA_WEBGPU_OVERLAP="1"), \
+                    patch.object(device, "available_memory", return_value=2 << 30):
+                resident = shutter(s, folder, f"resident-{noise}", True, noise, software,
+                                   resident=True, overlap=True)
             parity(base, resident)
+            if noise:
+                with patch.dict(os.environ, PRISMA_WEBGPU_OVERLAP="0"):
+                    serial = shutter(s, folder, "sequential", True, noise, software,
+                                     resident=True, overlap=False)
+                assert resident == serial, "overlap changed the GPU image"
     rejects(lambda: shutter(s, folder, "bad", False, False, False, resident=True))
     # With 16 per interval no pixel can stop early. Different grouping can
     # only introduce rounding differences, not a change of exposure time.

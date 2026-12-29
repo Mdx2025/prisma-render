@@ -84,7 +84,9 @@ END
 ```
 
 A cylinder is centred: changing its height alone would lift its bottom.
-`cap_scale` moves its centre by half the height difference. Use just one
+`cap_scale` moves its centre by half the height difference. For an exact
+height in millimetres use `{"adjust":{"cap_mm":18.5}}`. Both keep the
+original base and reject caps too short for their bevel. Use just one
 adjustment per request. `{"adjust":{"level_mm":72}}` replaces the fill
 profile at that local height. For a relative change, send
 `{"adjust":{"level_delta_mm":5}}`: the current surface moves up 5 mm.

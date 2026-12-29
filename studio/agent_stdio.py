@@ -101,7 +101,7 @@ def definitions(sessions=False):
                  reference=dict(type="object", description="prisma_fit arguments, instead of scene or subject."),
                  copy=dict(type="object", description="Static root source, fresh target and offset [x,y,z]."),
                  finish=dict(type="object", description="Part key part, fresh material name and change object."),
-                 adjust=dict(type="object", description="cap_scale, level_mm or level_delta_mm with optional bottle name; "
+                 adjust=dict(type="object", description="cap_scale, cap_mm, level_mm or level_delta_mm with optional bottle name; "
                                                         "or turn in degrees around the target."),
                  occupancy=dict(type="number", minimum=.1, maximum=.95),
                  spp=dict(type="integer", minimum=1, maximum=64),

@@ -189,6 +189,10 @@ def check_bottle(api, pid):
     check(api.post("/api/export", {"format": "glb"})[1][:4] == b"glTF", "save a fitted GLB")
     for op, expected in (("undo", scaled), ("undo", before), ("redo", scaled)):
         check(api.post("/api/"+op)[0] == 200 and scene() == expected, "exact bottle "+op)
+    exact = dict(target="bottle", version=state()["version"], cap_mm=18.75)
+    check(api.post("/api/edit", exact)[0] == 200 and state()["bottle"]["cap_mm"] == 18.75 and
+          abs(state()["bottle"]["bottom_mm"]-original["bottom_mm"]) < 1e-6, "absolute cap height")
+    check(api.post("/api/undo")[0] == 200 and scene() == scaled, "undo absolute cap height")
     code, _ = api.upload("refit.json", json.dumps(scaled).encode())
     reopened = state()
     check(code == 200 and reopened["bottle"]["source"] is None

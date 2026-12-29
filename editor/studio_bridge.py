@@ -762,8 +762,8 @@ class StudioBridge:
         require(recipe and not self.transient and self.drag_before is None, "select a static bottle")
         require(type(body.get("version")) is int and body["version"] == self.version, "stale edit", 409)
         change = {k: v for k, v in body.items() if k not in ("target", "version")}
-        is_cap = set(change) == {"cap_scale"}
-        require(is_cap or set(change) == {"level_mm"}, "choose cap_scale or level_mm")
+        is_cap = set(change) in ({"cap_scale"}, {"cap_mm"})
+        require(is_cap or set(change) == {"level_mm"}, "choose cap_scale, cap_mm or level_mm")
         try:
             data = adjust(self.data, dict(change, bottle=recipe["group"]))
         except ValueError as exc:

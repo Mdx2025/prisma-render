@@ -228,7 +228,7 @@ def adjust(data, change):
     """One copy-on-write operation. Never change sibling parts or the input document."""
     from cli import edit
 
-    fields(change, "", "bottle cap_scale level_mm level_delta_mm turn")
+    fields(change, "", "bottle cap_scale cap_mm level_mm level_delta_mm turn")
     keys = set(change) - {"bottle"}
     require(len(keys) == 1, "choose one adjustment")
     if "turn" in keys:
@@ -244,9 +244,12 @@ def adjust(data, change):
                 and not {"motion", "rot", "repeat", "mirror"} & node.keys(),
                 "expected a static upright " + suffix)
         return node
-    if "cap_scale" in keys:
+    if keys & {"cap_scale", "cap_mm"}:
         cap = part("cap", "cylinder")
-        h = cap["height"] * number(change["cap_scale"], .01, 10)
+        if "cap_mm" in keys:
+            h = number(change["cap_mm"], .01 * cap["height"], 10 * cap["height"])
+        else:
+            h = cap["height"] * number(change["cap_scale"], .01, 10)
         require(h > 2 * cap.get("bevel", 0), "cap too short for bevel")
         x, y, z = cap.get("pos", [0, 0, 0])
         node = dict(cap, height=h, pos=[x, y + (h - cap["height"]) / 2, z])

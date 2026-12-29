@@ -88,7 +88,9 @@ budget or a controlled benchmark.
    and may also include background texture. Studio keeps the original
    image clean; the guides only specify rows. Uncheck the box to retry automatic fitting.
 3. In the inspector try **−20%** beside Cap height. Watch the height fall
-   without moving the base. Raise the liquid with **+5 mm**, then use
+   without moving the base. You can also enter the exact cap height or
+   fill level in millimetres. Press Enter to apply or Escape to cancel.
+   Raise the liquid with **+5 mm**, then use
    **Turn 45°** to inspect the other side. Turning changes the view, not the
    recipe history. Undo restores each edit, redo reapplies it. These controls
    operate on the static parts, not on arbitrary animated geometry.
@@ -188,7 +190,7 @@ numbers only), except streamed model uploads, which have no size limit. Every mu
 | `POST /api/pick` | `{u, v, camera, instance_id?}` | ray against worker AABBs then triangles, or traced by the worker for imported models; `mrt_agrees` compares with the GPU id buffer |
 | `POST /api/edit` | `{target: "part", name, transform: {pos, rot, scale}, transient?}` | atomic transform; `transient` updates the worker without an undo step (gizmo drag) |
 | `POST /api/edit` | `{target: "material", name, openpbr: {...}}` or `{..., preset}` | atomic material edit |
-| `POST /api/edit` | `{target: "bottle", version, cap_scale: 0.8}` or `level_mm` instead of `cap_scale` | keeps the cap base fixed or changes the level inside the wall |
+| `POST /api/edit` | `{target: "bottle", version, cap_scale: 0.8}` or `cap_mm` / `level_mm` instead of `cap_scale` | keeps the cap base fixed or changes the level inside the wall |
 | `POST /api/edit` | `{target: "keyframe", name, time}` | stores the part's transform at `time` |
 | `POST /api/time` | `{time}` | evaluates motion at 0.0 to 4.0 s |
 | `POST /api/undo`, `POST /api/redo` | | restores the exact previous values; 409 when the stack is empty |

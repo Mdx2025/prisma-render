@@ -109,7 +109,15 @@ def client(p):
     raised = tool("snapshot", second)["scene"]
     assert abs(max(p[1] for p in raised["parts"]["bottle_fill"]["profile"]) - height - 5) < 1e-8
     assert tool("snapshot", tool("undo", second))["scene"] == created
-    tool("close", dict(first, revision=2))
+    restored = dict(first, revision=2)
+    for bad in ({"cap_mm": 0}, {"cap_mm": True}, {"cap_mm": 18, "cap_scale": .8}):
+        tool("edit", restored, bad=True, adjust=bad)
+    sized = tool("edit", restored, adjust={"cap_mm": 18.5})
+    precise = tool("snapshot", sized)["scene"]["parts"]["bottle_cap"]
+    assert precise["height"] == 18.5
+    saved = created["parts"]["bottle_cap"]
+    assert abs(precise["pos"][1] - 9.25 - (saved["pos"][1] - saved["height"] / 2)) < 1e-9
+    tool("close", sized)
     return tool, created, guided_scene
 
 

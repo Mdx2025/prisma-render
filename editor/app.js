@@ -694,8 +694,23 @@ function bottlePanel(b) {
     ['cap', 'Cap height', b.cap_mm, '−20%', { cap_scale: 0.8 }],
     ['fill', 'Fill level', b.level_mm, '+5 mm', { level_mm: b.level_mm + 5 }],
   ]) {
+    const input = el('input', { id: id + '-value', type: 'number', step: 'any', value: fmt(value),
+      inputmode: 'decimal', 'aria-label': label + ' in millimetres' });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Escape') input.value = fmt(value);
+      if (e.key === 'Escape' || e.key === 'Enter') input.blur();
+    });
+    input.addEventListener('change', () => {
+      const next = input.valueAsNumber;
+      // Restore the last confirmed value until this revision is accepted.
+      input.value = fmt(value);
+      if (Number.isFinite(next) && next !== Number(fmt(value))) {
+        adjust(id === 'cap' ? { cap_mm: next } : { level_mm: next });
+      }
+    });
     section.append(el('div', { class: 'vessel__row' },
-      el('span', { text: label }), el('output', { id: id + '-value', text: mm(value) }),
+      el('label', { for: input.id, text: label }),
+      el('span', { class: 'num vessel__mm' }, input, el('i', { text: 'mm' })),
       el('button', { class: 'btn', type: 'button', id: id + '-adjust', text,
         'aria-label': label + ' ' + text, onclick: () => adjust(change) })));
   }

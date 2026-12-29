@@ -60,6 +60,7 @@ def measure(worker, scene, photo, args):
     s.update(scene, 0.62)
     stats = []
     for spp in (args.spp, args.reference):
+        seed = 229 if spp == args.reference else 0
         path = args.out / f"hair-{spp}.exr"
         info = s.frame(
             dict(
@@ -67,7 +68,7 @@ def measure(worker, scene, photo, args):
                 spp=spp,
                 workers=args.workers,
                 device="cpu",
-                photo=light,
+                photo=dict(light, seed=seed),
                 out=str(path),
             )
         )
@@ -78,7 +79,7 @@ def measure(worker, scene, photo, args):
                 r, g, b = pixel(x, y)
                 energy += 0.2126 * r + 0.7152 * g + 0.0722 * b
         assert isfinite(energy) and energy > 0 and pixel(0, 0) == (0.0, 0.0, 0.0)
-        stats.append(dict(spp=spp, energy=energy, ms=info["render_ms"]))
+        stats.append(dict(spp=spp, seed=seed, energy=energy, ms=info["render_ms"]))
     deviation = abs(stats[0]["energy"] / stats[1]["energy"] - 1)
     return dict(width=args.width, threads=args.workers, isolated=stats, relative_error=deviation)
 

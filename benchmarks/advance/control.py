@@ -14,6 +14,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from studies import ROOT, STUDIES, Session, Scene
 import export
 
+REFERENCE_SEED = 229  # Same independent reference seed as cycles.py, not the measured prefix.
 CASES = ("clock", "field", "bubble", "chocolate", "dew", "forest", "wish", "portrait")
 CLAY = dict(color=[0.35, 0.35, 0.35], rough=0.55, metal=0)
 
@@ -78,6 +79,8 @@ def measure(name, session, folder, cfg, case):
             device="cpu",
             photo=dict(
                 bounces=cfg["bounces"],
+                # The 32-sample estimate must not be a prefix of its own reference.
+                seed=REFERENCE_SEED if i == cfg["repeat"] + 1 else 0,
                 gain=1,
                 lights=[],
                 hdri=str(folder / "gray.hdr"),
@@ -105,6 +108,8 @@ def main():
     parser.add_argument("--threads", default=4, type=int)
     parser.add_argument("--cases", nargs="+", choices=CASES, default=CASES)
     args = parser.parse_args()
+    if args.repeat < 3 or not 1 <= args.spp < args.reference <= 256:
+        parser.error("use at least three repeats and 1 <= spp < reference <= 256")
     root = args.out.resolve()
     root.mkdir(parents=True, exist_ok=False)
     # An explicit constant environment avoids the workbench fallback softbox.
@@ -137,7 +142,8 @@ def main():
             archive.write(root / (name + ".glb"), name + ".glb")
     with ZipFile(root / "prisma.zip", "x", compression=ZIP_DEFLATED) as archive:
         archive.writestr(
-            "prisma.json", json.dumps(dict(options=options, cases=cases, stats=results))
+            "prisma.json", json.dumps(dict(options=options, cases=cases, stats=results,
+                                            reference_seed=REFERENCE_SEED))
         )
         for name in args.cases:
             for i in (args.repeat, args.repeat + 1):

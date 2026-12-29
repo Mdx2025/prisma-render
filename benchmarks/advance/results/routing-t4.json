@@ -1,0 +1,535 @@
+{
+  "shader_sha256": "5ac85752fe9b5e1a37370c66d6292dd6cb75d07101aca435723f1ca2df5e4b9a",
+  "flow": {
+    "settings": {
+      "study": "clock",
+      "spp": 12,
+      "width": 144,
+      "shutter": 0.5,
+      "slices": 3,
+      "fps": 8,
+      "end": 1,
+      "workers_on_cpu_partition": 1
+    },
+    "measurements": {
+      "interleave": {
+        "process_ms": 8229.556,
+        "status": 0,
+        "result": {
+          "ok": true,
+          "out": "build/physical/interleave",
+          "wall_ms": 8079.588390999561,
+          "action": "run",
+          "lanes": [
+            {
+              "device": "cpu",
+              "frames": 4,
+              "rendered": 4,
+              "reused": 0,
+              "shard": 0
+            },
+            {
+              "device": "gpu",
+              "frames": 4,
+              "rendered": 4,
+              "reused": 0,
+              "shard": 1
+            }
+          ],
+          "width": 144,
+          "spp": 12,
+          "fps": 8,
+          "shutter": 0.5,
+          "slices": 3
+        }
+      },
+      "videoCPU": {
+        "process_ms": 9033.313,
+        "status": 0,
+        "result": {
+          "ok": true,
+          "setup_ms": 35.145,
+          "event": "animation",
+          "backend": "photoreal",
+          "requested_device": "cpu",
+          "device": "cpu",
+          "software": false,
+          "device_fallback": "",
+          "rendered": 8,
+          "reused": 0,
+          "resumed": 0,
+          "shard": 0,
+          "shards": 1,
+          "out": "build/physical/videoCPU",
+          "frames": 8,
+          "width": 144,
+          "spp": 12,
+          "start": 0,
+          "end": 1,
+          "fps": 8,
+          "shutter": 0.5,
+          "slices": 3,
+          "update_ms": 133.808,
+          "render_ms": 8716.039,
+          "restore_ms": 5.957,
+          "total_ms": 8878.499
+        }
+      },
+      "videoGPU": {
+        "process_ms": 5184.903,
+        "status": 0,
+        "result": {
+          "ok": true,
+          "setup_ms": 36.318,
+          "event": "animation",
+          "backend": "photoreal",
+          "requested_device": "gpu",
+          "device": "gpu",
+          "software": false,
+          "device_fallback": "",
+          "rendered": 8,
+          "reused": 0,
+          "resumed": 0,
+          "shard": 0,
+          "shards": 1,
+          "out": "build/physical/videoGPU",
+          "frames": 8,
+          "width": 144,
+          "spp": 12,
+          "start": 0,
+          "end": 1,
+          "fps": 8,
+          "shutter": 0.5,
+          "slices": 3,
+          "update_ms": 118.375,
+          "render_ms": 4572.988,
+          "restore_ms": 5.609,
+          "total_ms": 5029.144
+        }
+      }
+    },
+    "report": {
+      "action": "run",
+      "lanes": [
+        {
+          "device": "cpu",
+          "frames": 4,
+          "rendered": 4,
+          "reused": 0,
+          "shard": 0
+        },
+        {
+          "device": "gpu",
+          "frames": 4,
+          "rendered": 4,
+          "reused": 0,
+          "shard": 1
+        }
+      ],
+      "width": 144,
+      "spp": 12,
+      "fps": 8,
+      "shutter": 0.5,
+      "slices": 3,
+      "frames": [
+        {
+          "index": 0,
+          "sha256": "963538e23b323ecfcac3d45cea3717d3b1029a8b89a75ae33493b9317b6b4fb9",
+          "device": "cpu",
+          "matched": true,
+          "sha256_by_lane": {
+            "cpu": "963538e23b323ecfcac3d45cea3717d3b1029a8b89a75ae33493b9317b6b4fb9",
+            "gpu": "672acf9c70854e6f99ea32a14074e4266f6920f122a1ef297cee68015d98b071",
+            "hybrid": "963538e23b323ecfcac3d45cea3717d3b1029a8b89a75ae33493b9317b6b4fb9"
+          },
+          "rmse": 0.019228295978977024,
+          "within_two": 1,
+          "max_error": 2
+        },
+        {
+          "index": 1,
+          "sha256": "f3f20813472c2b89bb96b375b4b5c8be742887cf1c1c70cc035b6d7f584b8fc1",
+          "device": "gpu",
+          "matched": true,
+          "sha256_by_lane": {
+            "cpu": "1bb88f9e02c02f2e3a0c0f2fd0445dc12e266e2ff4c67a1fdfe9d529790c6c58",
+            "gpu": "f3f20813472c2b89bb96b375b4b5c8be742887cf1c1c70cc035b6d7f584b8fc1",
+            "hybrid": "f3f20813472c2b89bb96b375b4b5c8be742887cf1c1c70cc035b6d7f584b8fc1"
+          },
+          "rmse": 0.06768607183895115,
+          "within_two": 0.9998553240740741,
+          "max_error": 8,
+          "delta_rmse": 0.06768607183895115
+        },
+        {
+          "index": 2,
+          "sha256": "258c2bb6dbe6ed2a8c0cf79fb844bf8d4541f46e78e9e80e2ed90af10595898d",
+          "device": "cpu",
+          "matched": true,
+          "sha256_by_lane": {
+            "cpu": "258c2bb6dbe6ed2a8c0cf79fb844bf8d4541f46e78e9e80e2ed90af10595898d",
+            "gpu": "44bdc663229197a837a095851f1a2e4ec2c74ba12aca329ecda2221b60d8b4e1",
+            "hybrid": "258c2bb6dbe6ed2a8c0cf79fb844bf8d4541f46e78e9e80e2ed90af10595898d"
+          },
+          "rmse": 0.020833333333333332,
+          "within_two": 1,
+          "max_error": 1,
+          "delta_rmse": 0.06768607183895115
+        },
+        {
+          "index": 3,
+          "sha256": "61e6398b5da5e39b7d98a844434e099b93e4bf07db8593d1119de64c84165627",
+          "device": "gpu",
+          "matched": true,
+          "sha256_by_lane": {
+            "cpu": "b3a142978aea7cc2a4071a830c055cc1553ca27af08cad2aa37e9ff8210a829f",
+            "gpu": "61e6398b5da5e39b7d98a844434e099b93e4bf07db8593d1119de64c84165627",
+            "hybrid": "61e6398b5da5e39b7d98a844434e099b93e4bf07db8593d1119de64c84165627"
+          },
+          "rmse": 0.05960367217399876,
+          "within_two": 0.9998553240740741,
+          "max_error": 6,
+          "delta_rmse": 0.05960367217399876
+        },
+        {
+          "index": 4,
+          "sha256": "1438c8aa0936e32ec284accd308172348c224f0c9b28eaa5e14333363f081234",
+          "device": "cpu",
+          "matched": true,
+          "sha256_by_lane": {
+            "cpu": "1438c8aa0936e32ec284accd308172348c224f0c9b28eaa5e14333363f081234",
+            "gpu": "ad218ffaaecd84ceb09cb9c994588ec400350a132d01b2bc9fc4a7512f2d5625",
+            "hybrid": "1438c8aa0936e32ec284accd308172348c224f0c9b28eaa5e14333363f081234"
+          },
+          "rmse": 0.03630645171610677,
+          "within_two": 0.999951774691358,
+          "max_error": 5,
+          "delta_rmse": 0.05960367217399876
+        },
+        {
+          "index": 5,
+          "sha256": "a27d8558e9d893c923e0aa48e9e0a2bffec96793ff88c80e70143dec6127a314",
+          "device": "gpu",
+          "matched": true,
+          "sha256_by_lane": {
+            "cpu": "e61939af3215838c7321f260f57f094392c28b975b726fb9f87178b419e95441",
+            "gpu": "a27d8558e9d893c923e0aa48e9e0a2bffec96793ff88c80e70143dec6127a314",
+            "hybrid": "a27d8558e9d893c923e0aa48e9e0a2bffec96793ff88c80e70143dec6127a314"
+          },
+          "rmse": 0.24022826507628903,
+          "within_two": 0.9995659722222222,
+          "max_error": 38,
+          "delta_rmse": 0.24022826507628903
+        },
+        {
+          "index": 6,
+          "sha256": "c29fa348606b11c0721b596ff6142b8191a207d280c6fe04d23fc7cae7777a3b",
+          "device": "cpu",
+          "matched": true,
+          "sha256_by_lane": {
+            "cpu": "c29fa348606b11c0721b596ff6142b8191a207d280c6fe04d23fc7cae7777a3b",
+            "gpu": "7d2ae74f6b8db276ffe1502d19325835fe0f2168d6c88f9520d5648a9225ce2f",
+            "hybrid": "c29fa348606b11c0721b596ff6142b8191a207d280c6fe04d23fc7cae7777a3b"
+          },
+          "rmse": 0.008965239227331983,
+          "within_two": 1,
+          "max_error": 1,
+          "delta_rmse": 0.24022826507628903
+        },
+        {
+          "index": 7,
+          "sha256": "15519457f3ce49f0606c436aecdaa95842046268867849b8bd4ab47bcef6b5b9",
+          "device": "gpu",
+          "matched": true,
+          "sha256_by_lane": {
+            "cpu": "8147864d04d174c3700b006c2793909368b443d893a3ea3345d49053bc49a718",
+            "gpu": "15519457f3ce49f0606c436aecdaa95842046268867849b8bd4ab47bcef6b5b9",
+            "hybrid": "15519457f3ce49f0606c436aecdaa95842046268867849b8bd4ab47bcef6b5b9"
+          },
+          "rmse": 0.23854950051830096,
+          "within_two": 0.9996141975308642,
+          "max_error": 39,
+          "delta_rmse": 0.23854950051830096
+        }
+      ]
+    }
+  },
+  "large": [
+    {
+      "width": 4096,
+      "channels": 50331648,
+      "outside_two": 6,
+      "rmse": 0.03168283167051761,
+      "peak": 202,
+      "rgb_sha256": [
+        "c727ec065fbb9120ca6eaa3219a1fd6faebb9379cb864f60b0ca61ad8dc0d96b",
+        "c1c1615e924ff2a2818692b5ffb59a1ca47d17ca508f81783d7ff66f450b21d0"
+      ],
+      "cpu": {
+        "process_ms": 6301.326,
+        "status": 0,
+        "result": {
+          "ok": true,
+          "parts": 1,
+          "materials": 1,
+          "plate_bores": 0,
+          "triangles": 12,
+          "shapes": 1,
+          "layout": "flat",
+          "bounds_mm": [
+            -25.91858,
+            21.27605,
+            -23.66892,
+            35.91858,
+            78.72395,
+            23.66892
+          ],
+          "bvh": "build",
+          "native_ms": 0.074773,
+          "update_ms": 0.992,
+          "path": "build/physical/page4096cpu.ppm",
+          "bytes": 50331665,
+          "requested_device": "cpu",
+          "width": 4096,
+          "spp": 1,
+          "backend": "photoreal",
+          "bounces": 1,
+          "device": "cpu",
+          "render_ms": 6115.217,
+          "total_ms": 6176.585
+        },
+        "sha256": "f8e6b36c32aa40275d439257af5a7b8bdfd036672dc0ae1f771faf48b9eceaed"
+      },
+      "gpu": {
+        "process_ms": 7815.14,
+        "status": 0,
+        "result": {
+          "ok": true,
+          "parts": 1,
+          "materials": 1,
+          "plate_bores": 0,
+          "triangles": 12,
+          "shapes": 1,
+          "layout": "flat",
+          "bounds_mm": [
+            -25.91858,
+            21.27605,
+            -23.66892,
+            35.91858,
+            78.72395,
+            23.66892
+          ],
+          "bvh": "build",
+          "native_ms": 0.088882,
+          "update_ms": 1.086,
+          "path": "build/physical/page4096gpu.ppm",
+          "bytes": 50331665,
+          "requested_device": "gpu",
+          "width": 4096,
+          "spp": 1,
+          "backend": "vulkan",
+          "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+          "fallback": false,
+          "storage_limit_bytes": 2147483644,
+          "buffer_limit_bytes": 1099511627776,
+          "pages": 13,
+          "page_bytes": 67108848,
+          "scene_bytes": 21632,
+          "reused_scene": false,
+          "scene_upload_bytes": 21632,
+          "readback_bytes": 805306368,
+          "staged_pages": true,
+          "compute_readback_ms": 4585.746,
+          "integrator": "photoreal",
+          "bounces": 1,
+          "denoise": true,
+          "device": "gpu",
+          "render_ms": 7620.616,
+          "total_ms": 7683.474
+        },
+        "sha256": "df0519e503152b54ead27f56335aeffb8259deb6f5d5c5844d6f3f8139623603"
+      }
+    },
+    {
+      "width": 8192,
+      "channels": 201326592,
+      "outside_two": 9,
+      "rmse": 0.011272627715284556,
+      "peak": 119,
+      "rgb_sha256": [
+        "751f4981b1edf0bd3505bceb4ea254532ee0dc0c4d56a413879219288025ab9e",
+        "ef854d355de04f0901f5a1c2cea3b8c4763f8829d2dbe6d84c1870431cec82ee"
+      ],
+      "cpu": {
+        "process_ms": 28139.441,
+        "status": 0,
+        "result": {
+          "ok": true,
+          "parts": 1,
+          "materials": 1,
+          "plate_bores": 0,
+          "triangles": 12,
+          "shapes": 1,
+          "layout": "flat",
+          "bounds_mm": [
+            -25.91858,
+            21.27605,
+            -23.66892,
+            35.91858,
+            78.72395,
+            23.66892
+          ],
+          "bvh": "build",
+          "native_ms": 0.187058,
+          "update_ms": 1.122,
+          "path": "build/physical/page8192cpu.ppm",
+          "bytes": 201326609,
+          "requested_device": "cpu",
+          "width": 8192,
+          "spp": 1,
+          "backend": "photoreal",
+          "bounces": 1,
+          "device": "cpu",
+          "render_ms": 27589.164,
+          "total_ms": 27941.074
+        },
+        "sha256": "79c573af5b2dc4f488414bb0651b0cb1294b442e640edf2ed613eb3699e9ca4e"
+      },
+      "gpu": {
+        "process_ms": 24603.14,
+        "status": 0,
+        "result": {
+          "ok": true,
+          "parts": 1,
+          "materials": 1,
+          "plate_bores": 0,
+          "triangles": 12,
+          "shapes": 1,
+          "layout": "flat",
+          "bounds_mm": [
+            -25.91858,
+            21.27605,
+            -23.66892,
+            35.91858,
+            78.72395,
+            23.66892
+          ],
+          "bvh": "build",
+          "native_ms": 0.084268,
+          "update_ms": 1.048,
+          "path": "build/physical/page8192gpu.ppm",
+          "bytes": 201326609,
+          "requested_device": "gpu",
+          "width": 8192,
+          "spp": 1,
+          "backend": "vulkan",
+          "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+          "fallback": false,
+          "storage_limit_bytes": 2147483644,
+          "buffer_limit_bytes": 1099511627776,
+          "pages": 49,
+          "page_bytes": 67108848,
+          "scene_bytes": 21632,
+          "reused_scene": false,
+          "scene_upload_bytes": 21632,
+          "readback_bytes": 3221225472,
+          "staged_pages": true,
+          "compute_readback_ms": 14082.346,
+          "integrator": "photoreal",
+          "bounces": 1,
+          "denoise": true,
+          "device": "gpu",
+          "render_ms": 24092.851,
+          "total_ms": 24427.383
+        },
+        "sha256": "6e8cf413ddfeb5080ab0054071df6e8b94394d7fec8981472ed270f58e88d6f4"
+      }
+    }
+  ],
+  "automatic": {
+    "noProfile512": {
+      "process_ms": 4417.514,
+      "status": 0,
+      "result": {
+        "ok": true,
+        "parts": 1,
+        "materials": 1,
+        "plate_bores": 0,
+        "triangles": 308898,
+        "shapes": 1,
+        "layout": "flat",
+        "bounds_mm": [
+          -130,
+          13.41428,
+          -130,
+          130,
+          24.33684,
+          130
+        ],
+        "bvh": "build",
+        "native_ms": 425.7716,
+        "update_ms": 427.169,
+        "path": "build/physical/noProfile512.png",
+        "bytes": 293190,
+        "requested_device": "auto",
+        "width": 512,
+        "spp": 32,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "fallback": false,
+        "storage_limit_bytes": 2147483644,
+        "buffer_limit_bytes": 1099511627776,
+        "pages": 1,
+        "page_bytes": 12582912,
+        "scene_bytes": 61472936,
+        "reused_scene": false,
+        "scene_upload_bytes": 61472936,
+        "readback_bytes": 12582912,
+        "compute_readback_ms": 795.344,
+        "integrator": "photoreal",
+        "bounces": 9,
+        "denoise": true,
+        "device": "gpu",
+        "render_ms": 3789.378,
+        "total_ms": 3805.688
+      },
+      "sha256": "1cf97997ff2396a9ba1f480fe13254a22f909139913bfca3a2074dc18da1fd90"
+    },
+    "noProfile64": {
+      "process_ms": 784.195,
+      "status": 0,
+      "result": {
+        "ok": true,
+        "parts": 1,
+        "materials": 1,
+        "plate_bores": 0,
+        "triangles": 32040,
+        "shapes": 1,
+        "layout": "flat",
+        "bounds_mm": [
+          -55,
+          16,
+          -55,
+          55,
+          126,
+          55
+        ],
+        "bvh": "build",
+        "native_ms": 32.397677,
+        "update_ms": 33.392,
+        "path": "build/physical/noProfile64.png",
+        "bytes": 8814,
+        "requested_device": "auto",
+        "width": 64,
+        "spp": 8,
+        "backend": "photoreal",
+        "bounces": 7,
+        "device": "cpu",
+        "device_fallback": "work below GPU threshold (4194304 pixel-samples)",
+        "render_ms": 631.03,
+        "total_ms": 631.899
+      },
+      "sha256": "9ae2ef672963e7df886750f31b1dcee1d612260d879959f50fababac149d08be"
+    }
+  }
+}

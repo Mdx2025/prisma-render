@@ -6,6 +6,11 @@
   Add paged readback, hardware calibration for stills and sequences,
   explicit CPU recovery, optional temporal filtering, resumable CPU takes
   and independent frame lanes.
+- Reduce rounding differences on thin geometry in the WebGPU shader.
+  Report optional per-card memory snapshots in `prisma devices` and record
+  [hardware and software checks](benchmarks/advance/README.md#device-checks).
+  A physical T4 passed the image limits on all five original 1080² frames;
+  use the same CPU build if you need byte identity.
 - Add opt-in dielectric transport, local haze, microdisplacement, refracted
   light proposals and edge-aware adaptive sampling. Keep CPU as the default.
 - Add three-view fitting, opt-in studio contours and the `product` kit command,

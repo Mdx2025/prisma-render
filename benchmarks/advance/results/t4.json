@@ -1,0 +1,915 @@
+{
+  "platform": "Google Colab standard (free), Ubuntu 24.04.5, 2 vCPU Intel Xeon @ 2.00 GHz, NVIDIA T4 15 GiB, Vulkan 580.82.07",
+  "build": "x86-64 GCC 13.3.0 C++20 -O3 -ffp-contract=off -fno-math-errno -Wall -Wextra -Wpedantic -s -static-libstdc++ -static-libgcc (ARCH=)",
+  "webgpu": "0.6.2",
+  "node": "22.23.5",
+  "worker_revision": "f0c0464c24c3140a0cf55fe5165a5153bbae94d3",
+  "shader_sha256": "5ac85752fe9b5e1a37370c66d6292dd6cb75d07101aca435723f1ca2df5e4b9a",
+  "prior_shader_sha256": "fb085dc4c1f2ca9d4cbf134fd3946e03378a63d563c4703b75f5e4d5ea131ab8",
+  "runs": [
+    {
+      "case": "field",
+      "pose": 1.25,
+      "temporal": false,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 308898,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "1b6775b19790e60284390c75a09caa90a7ce9477f3e44a70fc82df150c89f6f8",
+      "inputs": [
+        "904294f6a2cbe54120afcf750bf55cf25d928a8c144d16e8402ccdf44916203c",
+        "686bfccb7863970c092c6bf15cb672c54faabc67eb7d27ef55f5e145b9277f34"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 512,
+        "spp": 32,
+        "sha256": {
+          "cpu": "e3f3f113211576cf8ce3ea9bbe5dc842ffb9aceb77d6d41a9e6102eedce43be2",
+          "gpu": "1745245e4aafd77ec5e44104ec91a70face06f9369abdb321692926d612a7b07"
+        },
+        "cpu_ms": [
+          20164.495,
+          19664.662,
+          21725.291
+        ],
+        "gpu_ms": [
+          2570.746,
+          2193.109,
+          2324.658
+        ],
+        "rmse": 0.004784159653873394,
+        "within_two": 1,
+        "recommendation": "gpu",
+        "reason": ""
+      },
+      "calibration_ms": 94230.171,
+      "replay": {
+        "gpu": {
+          "requested": "auto",
+          "render_ms": 3040.798,
+          "process_ms": 3485.513,
+          "sha256": [
+            "1cf97997ff2396a9ba1f480fe13254a22f909139913bfca3a2074dc18da1fd90"
+          ]
+        },
+        "cpu": {
+          "requested": "cpu",
+          "render_ms": 21961.047,
+          "process_ms": 22419.631,
+          "sha256": [
+            "6f30007259f135249b2c79eee5e1adf03c852b4f63e9c2506d0771a68ab15ae2"
+          ]
+        }
+      },
+      "median_ratio": 8.674177018727056,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 0.004784159653873394,
+          "max_error": 1,
+          "within_two": 1,
+          "contrast_ratio": 0.99999949786738
+        }
+      ]
+    },
+    {
+      "case": "wish",
+      "pose": 0.62,
+      "temporal": false,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 242684,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "1b6775b19790e60284390c75a09caa90a7ce9477f3e44a70fc82df150c89f6f8",
+      "inputs": [
+        "5a087e0cb6b8543e29ea31d77a81f046c60e5172d23f25bfcd9b486afdfafa03",
+        "5446d1fc6883135829eb5b18d8c03c5b31c47c9cd008423fbabfa27ffaf29e49"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 256,
+        "spp": 24,
+        "sha256": {
+          "cpu": "d682f2cf457cece24e01f1b1895e585e6d15adba0ae05f0846b53fd266e152dc",
+          "gpu": "e8081be533bcc92078f2ad2c3d37a32ef51d2e48fcffada082e2e4050aa59352"
+        },
+        "cpu_ms": [
+          6201.028,
+          7213.367,
+          5589.338
+        ],
+        "gpu_ms": [
+          2344.482,
+          2098.875,
+          2395.548
+        ],
+        "rmse": 0.5593399008424834,
+        "within_two": 0.9983367919921875,
+        "recommendation": "gpu",
+        "reason": ""
+      },
+      "calibration_ms": 50363.397,
+      "replay": {
+        "gpu": {
+          "requested": "auto",
+          "render_ms": 3026.98,
+          "process_ms": 5093.744,
+          "sha256": [
+            "90b9b3306d8633524917ec185a45818fa732178e9f29f67133b11ee3d473ffb4"
+          ]
+        },
+        "cpu": {
+          "requested": "cpu",
+          "render_ms": 6222.609,
+          "process_ms": 7538.616,
+          "sha256": [
+            "b5d3fe80b02cf7f6ef6b48ef1378a30500e58826bd57574b873e7bc6ce9d7b5a"
+          ]
+        }
+      },
+      "median_ratio": 2.644945877170309,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 0.5593399008424834,
+          "max_error": 98,
+          "within_two": 0.9983367919921875,
+          "contrast_ratio": 0.9998572828882362
+        }
+      ]
+    },
+    {
+      "case": "clock",
+      "pose": null,
+      "temporal": true,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 34052,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "1b6775b19790e60284390c75a09caa90a7ce9477f3e44a70fc82df150c89f6f8",
+      "inputs": [
+        "cf834f08faf98551d53e4746704b9946a21ba7d523c8dd96d7e75daf7dbf8a38",
+        "2da8d655ccfa7b82972a20576b03045856a70a9323d1363a4785ae03a85d3dd6"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 96,
+        "spp": 12,
+        "sha256": {
+          "cpu": {
+            "0": "6dba03717c0718e0d136d0af52cbef6b670269342035fe40c6ae7e01e7f15a57",
+            "1": "953b20d6760057556b32dfaf6c065b264911fe83cab684b03e34613d631c8c19",
+            "2": "3e0f448aa2ccaea40add83868a14fbd78c86ffd81216d291121021ce10f590fe",
+            "3": "a399c5ced13f8964e88171214e671ac1d235fd06e3643f88e3a281215a2bcd28",
+            "4": "4ca49f46c5eeaca2b54a85d35b8abddf2ff66bb90a31b213eb638e3aa2170702",
+            "5": "676ea513a0029631488a6939ca22be3916d719d428d759becb165c42c80ba5dd"
+          },
+          "gpu": {
+            "0": "b472ce4164a03fded98c72db1277bfed76cb4ed24889acf2e9353673c4041246",
+            "1": "381ff7d02077c3e8cba55626aa0c228ad73e03d1e9335885fd802323f5bc9ac1",
+            "2": "7a9783e87e622c2c4245ef7d2b1a9647d0850380479105ebdff0d8f658ce0c7e",
+            "3": "07b2a78143cd9ee77630b9387e9fe0e0d0905c6072e15d74fd067c3f98c3db88",
+            "4": "6507d9d58c669106f7129566428867a5f95197fd98f13595e03148026a30c6e8",
+            "5": "31e3eb0349724015748be3d73589edec7cbec2117e9dbaaad15535568a5989ea"
+          }
+        },
+        "cpu_ms": [
+          2328.391,
+          2213.282,
+          2304.741
+        ],
+        "gpu_ms": [
+          2706.119,
+          2830.678,
+          2335.61
+        ],
+        "rmse": 0.29566945774080344,
+        "within_two": 0.9996383101851852,
+        "pilot_frames": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "recommendation": "cpu",
+        "reason": "measured GPU saving below 10%"
+      },
+      "calibration_ms": 22991.556,
+      "replay": {
+        "cpu": {
+          "requested": "auto",
+          "render_ms": 4333.851,
+          "process_ms": 4791.382,
+          "sha256": [
+            "d030a71b1867bb26ee4194393207be6878436412d3d8294b714dabe875f903ef",
+            "ee5e77565cf737863412d4c5bc93cb987f2503ecd7e396aa4ce91c193775e3f0",
+            "bea3e4ab5634fe5d720ca35c465cb2227708bc04a490e0a5fb517c014798d1ed",
+            "6ac5522563dd9abb40fd75b4576011ecc467a58d8deb485b56b430c8b878e5cc",
+            "b69a235f024f859bdd49df72304dbea86e46c839468c4cced1ffce1b636164ff",
+            "220654e2256f11baea7f7316394b43a232366a3beafe884539d8b202b36a54a2"
+          ]
+        },
+        "gpu": {
+          "requested": "gpu",
+          "render_ms": 2899.435,
+          "process_ms": 3510.815,
+          "sha256": [
+            "a84a2828806f395466a344cc8c1d5bc61ac21257ee29cef5619c243b616b828f",
+            "24c5639ac7f6f2985012ff71dbea449cf9fbab1b7d4a4b4cae717085222b946e",
+            "3288a92d72d7a488bb22799691da8b536d2b122f71ef4b0d637ee82b24412b38",
+            "1c38adb32f8c543f09c7061edb4c8f602930307c46fa0d8571ae5d760aed3260",
+            "55aee687ea6563bff075ace00a602487ff6fae33e56f317d7176e39b4348a7b3",
+            "0943271b990e55a75f8687ec7a355786af9bd5a7f33ac7501aca8e0098845299"
+          ]
+        }
+      },
+      "median_ratio": 0.8516776239330199,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 0.29566945774080344,
+          "max_error": 37,
+          "within_two": 0.9996383101851852,
+          "contrast_ratio": 1.0001053235803699
+        },
+        {
+          "identical": false,
+          "rmse": 0.11937578776160476,
+          "max_error": 12,
+          "within_two": 0.9997829861111112,
+          "contrast_ratio": 1.000335784560626
+        },
+        {
+          "identical": false,
+          "rmse": 0.05031728036871333,
+          "max_error": 3,
+          "within_two": 0.9998553240740741,
+          "contrast_ratio": 1.0000169819170885
+        },
+        {
+          "identical": false,
+          "rmse": 0.022502571869471737,
+          "max_error": 1,
+          "within_two": 1,
+          "contrast_ratio": 1.0000058383762307
+        },
+        {
+          "identical": false,
+          "rmse": 0.12870661800590721,
+          "max_error": 12,
+          "within_two": 0.9996744791666666,
+          "contrast_ratio": 1.0001657530516321
+        },
+        {
+          "identical": false,
+          "rmse": 0.02946278254943948,
+          "max_error": 2,
+          "within_two": 1,
+          "contrast_ratio": 0.9999888441103876
+        }
+      ]
+    },
+    {
+      "case": "field",
+      "pose": 1.25,
+      "temporal": false,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 308898,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "1b6775b19790e60284390c75a09caa90a7ce9477f3e44a70fc82df150c89f6f8",
+      "inputs": [
+        "904294f6a2cbe54120afcf750bf55cf25d928a8c144d16e8402ccdf44916203c",
+        "686bfccb7863970c092c6bf15cb672c54faabc67eb7d27ef55f5e145b9277f34"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 192,
+        "spp": 24,
+        "sha256": {
+          "cpu": "e46d5a74a1ddcfda1f9dc9c32ad6e7b755edc998d3682ab6cc96ccff56ac8aee",
+          "gpu": "5d8452b992a152f417dd1e905671ff2dab111c6e803fc6c9e228f92370dd9e34"
+        },
+        "cpu_ms": [
+          1924.561,
+          3457.862,
+          2114.198
+        ],
+        "gpu_ms": [
+          1306.073,
+          1170.761,
+          1398.848
+        ],
+        "rmse": 0.003007032652029301,
+        "within_two": 1,
+        "recommendation": "gpu",
+        "reason": ""
+      },
+      "calibration_ms": 16008.368,
+      "replay": {
+        "gpu": {
+          "requested": "auto",
+          "render_ms": 1860.358,
+          "process_ms": 2292.575,
+          "sha256": [
+            "22f469718304e2e1295b9c851c19f76a1f33f0d064bd857140dfc08799c64af0"
+          ]
+        },
+        "cpu": {
+          "requested": "cpu",
+          "render_ms": 2594.318,
+          "process_ms": 3050.714,
+          "sha256": [
+            "0928ce9adfe7adbab55a61f0deca1c01f790518ca74186a990cce574d4878b44"
+          ]
+        }
+      },
+      "median_ratio": 1.6187441283909856,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 0.003007032652029301,
+          "max_error": 1,
+          "within_two": 1,
+          "contrast_ratio": 0.9999990489269994
+        }
+      ]
+    },
+    {
+      "case": "bubble",
+      "pose": 0,
+      "temporal": false,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 32040,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "1b6775b19790e60284390c75a09caa90a7ce9477f3e44a70fc82df150c89f6f8",
+      "inputs": [
+        "6ce5eb0563b70260fe7136ff61945d9dc930a3d18738e336a324900193c7f19b",
+        "4a2f81c6ead4ac7991cbe866612998391ead68c7f8c27de11b4742df1eee94c5"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 64,
+        "spp": 8,
+        "sha256": {
+          "cpu": "d58d36554ee15bb498b96bf8209c81801769ada539327d9a21b1deb9e7a11306",
+          "gpu": "fc90f5766a85f7813d251e8bcd26b9d3b10a44ed297505c110a4664f6d15a3b4"
+        },
+        "cpu_ms": [
+          83.711,
+          70.529,
+          73.767,
+          69.464,
+          67.95
+        ],
+        "gpu_ms": [
+          902.707,
+          848.463,
+          822.803,
+          821.208,
+          825.893
+        ],
+        "rmse": 0.009021097956087902,
+        "within_two": 1,
+        "recommendation": "cpu",
+        "reason": "measured GPU saving below 10%"
+      },
+      "calibration_ms": 6639.596,
+      "replay": {
+        "cpu": {
+          "requested": "auto",
+          "render_ms": 1136.307,
+          "process_ms": 1332.404,
+          "sha256": [
+            "9ae2ef672963e7df886750f31b1dcee1d612260d879959f50fababac149d08be"
+          ]
+        },
+        "gpu": {
+          "requested": "gpu",
+          "render_ms": 1820.141,
+          "process_ms": 2034.603,
+          "sha256": [
+            "5375fb0e3fc7bf0e3520ab929985d762babab7df153dde1146badb5e76ab978a"
+          ]
+        }
+      },
+      "median_ratio": 0.08539726090425756,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 0.009021097956087902,
+          "max_error": 1,
+          "within_two": 1,
+          "contrast_ratio": 0.9999936251932363
+        }
+      ]
+    }
+  ],
+  "prior": [
+    {
+      "case": "field",
+      "pose": 1.25,
+      "temporal": false,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 308898,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "1b6775b19790e60284390c75a09caa90a7ce9477f3e44a70fc82df150c89f6f8",
+      "inputs": [
+        "904294f6a2cbe54120afcf750bf55cf25d928a8c144d16e8402ccdf44916203c",
+        "686bfccb7863970c092c6bf15cb672c54faabc67eb7d27ef55f5e145b9277f34"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 512,
+        "spp": 32,
+        "sha256": {
+          "cpu": "e3f3f113211576cf8ce3ea9bbe5dc842ffb9aceb77d6d41a9e6102eedce43be2",
+          "gpu": "3fdd2820682797ac7bc153293f9d5301bbb4cb80921bbc7d45d60d857f4df21a"
+        },
+        "cpu_ms": [
+          21208.501,
+          21152.342,
+          19537.414
+        ],
+        "gpu_ms": [
+          2062.192,
+          1951.103,
+          2235.556
+        ],
+        "rmse": 0.1826389456177959,
+        "within_two": 0.9995702107747396,
+        "recommendation": "gpu",
+        "reason": ""
+      },
+      "calibration_ms": 91551.033,
+      "replay": {
+        "gpu": {
+          "requested": "auto",
+          "render_ms": 3002.82,
+          "process_ms": 3463.344,
+          "sha256": [
+            "cb08a175cf7c65b9006c8168c0a1d9ba4d704bc8a7d5eee7000ee08252fca23e"
+          ]
+        },
+        "cpu": {
+          "requested": "cpu",
+          "render_ms": 20178.232,
+          "process_ms": 20745.298,
+          "sha256": [
+            "6f30007259f135249b2c79eee5e1adf03c852b4f63e9c2506d0771a68ab15ae2"
+          ]
+        }
+      },
+      "median_ratio": 10.25721271346218,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 0.1826389456177959,
+          "max_error": 41,
+          "within_two": 0.9995702107747396,
+          "contrast_ratio": 0.9999202864465744
+        }
+      ]
+    },
+    {
+      "case": "wish",
+      "pose": 0.62,
+      "temporal": false,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 242684,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "1b6775b19790e60284390c75a09caa90a7ce9477f3e44a70fc82df150c89f6f8",
+      "inputs": [
+        "5a087e0cb6b8543e29ea31d77a81f046c60e5172d23f25bfcd9b486afdfafa03",
+        "5446d1fc6883135829eb5b18d8c03c5b31c47c9cd008423fbabfa27ffaf29e49"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 256,
+        "spp": 24,
+        "sha256": {
+          "cpu": "d682f2cf457cece24e01f1b1895e585e6d15adba0ae05f0846b53fd266e152dc",
+          "gpu": "48538bee15b895393e8cd24d3429b452a6d8eca24317caac5b673e9491c367c3"
+        },
+        "cpu_ms": [
+          5428.905,
+          7063.62,
+          5493.823
+        ],
+        "gpu_ms": [
+          2243.201,
+          1996.618,
+          2326.716
+        ],
+        "rmse": 6.215832305361237,
+        "within_two": 0.8468780517578125,
+        "recommendation": "cpu",
+        "reason": "auto profile failed the image tolerance"
+      },
+      "calibration_ms": 36150.862,
+      "replay": {
+        "cpu": {
+          "requested": "auto",
+          "render_ms": 6173.142,
+          "process_ms": 7706.439,
+          "sha256": [
+            "b5d3fe80b02cf7f6ef6b48ef1378a30500e58826bd57574b873e7bc6ce9d7b5a"
+          ]
+        },
+        "gpu": {
+          "requested": "gpu",
+          "render_ms": 2858.892,
+          "process_ms": 4148.593,
+          "sha256": [
+            "6dc518336dac6d88a1368d9a59ab271edf9f9f2fec734b2455bdea23ee3309a7"
+          ]
+        }
+      },
+      "median_ratio": 2.4490997463000417,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 6.215832305361237,
+          "max_error": 146,
+          "within_two": 0.8468780517578125,
+          "contrast_ratio": 1.001565411532044
+        }
+      ]
+    },
+    {
+      "case": "clock",
+      "pose": null,
+      "temporal": true,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 34052,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "1b6775b19790e60284390c75a09caa90a7ce9477f3e44a70fc82df150c89f6f8",
+      "inputs": [
+        "cf834f08faf98551d53e4746704b9946a21ba7d523c8dd96d7e75daf7dbf8a38",
+        "2da8d655ccfa7b82972a20576b03045856a70a9323d1363a4785ae03a85d3dd6"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 96,
+        "spp": 12,
+        "sha256": {
+          "cpu": {
+            "0": "6dba03717c0718e0d136d0af52cbef6b670269342035fe40c6ae7e01e7f15a57",
+            "1": "953b20d6760057556b32dfaf6c065b264911fe83cab684b03e34613d631c8c19",
+            "2": "3e0f448aa2ccaea40add83868a14fbd78c86ffd81216d291121021ce10f590fe",
+            "3": "a399c5ced13f8964e88171214e671ac1d235fd06e3643f88e3a281215a2bcd28",
+            "4": "4ca49f46c5eeaca2b54a85d35b8abddf2ff66bb90a31b213eb638e3aa2170702",
+            "5": "676ea513a0029631488a6939ca22be3916d719d428d759becb165c42c80ba5dd"
+          },
+          "gpu": {
+            "0": "324fbd2a00fd8ebcdd0936422917d03e985592470d0c07184dcdaf70bf2d6160",
+            "1": "f9bd9b084e9a0febbbdab48ab511845250f26963d900e1e31a86e44e115a549c",
+            "2": "259301e8c23439312bcd53dcd033b26100660f69a84bca7fb9eab164c084f8c6",
+            "3": "c14a2e40c2526a595be0c4f6480ccc6e6de1ae50cb8c4a10ac5c92eb38fa1efc",
+            "4": "2f1ebb94aa8006e6f29736fa91c681ec31a8e3eaa34d2f3bd883cf9d5184aa18",
+            "5": "cc5b4ea021aad63d93f308ee5cf399a017ef5f051baad76343d07ddaaddb58f5"
+          }
+        },
+        "cpu_ms": [
+          3622.607,
+          2237.424,
+          2544.436
+        ],
+        "gpu_ms": [
+          2281.722,
+          2498.413,
+          2735.595
+        ],
+        "rmse": 1.8487553683592206,
+        "within_two": 0.9852792245370371,
+        "pilot_frames": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "recommendation": "cpu",
+        "reason": "auto profile failed the image tolerance"
+      },
+      "calibration_ms": 24148.504,
+      "replay": {
+        "cpu": {
+          "requested": "auto",
+          "render_ms": 2788.837,
+          "process_ms": 3198.25,
+          "sha256": [
+            "d030a71b1867bb26ee4194393207be6878436412d3d8294b714dabe875f903ef",
+            "ee5e77565cf737863412d4c5bc93cb987f2503ecd7e396aa4ce91c193775e3f0",
+            "bea3e4ab5634fe5d720ca35c465cb2227708bc04a490e0a5fb517c014798d1ed",
+            "6ac5522563dd9abb40fd75b4576011ecc467a58d8deb485b56b430c8b878e5cc",
+            "b69a235f024f859bdd49df72304dbea86e46c839468c4cced1ffce1b636164ff",
+            "220654e2256f11baea7f7316394b43a232366a3beafe884539d8b202b36a54a2"
+          ]
+        },
+        "gpu": {
+          "requested": "gpu",
+          "render_ms": 2883.048,
+          "process_ms": 3489.632,
+          "sha256": [
+            "2c4b3faabf2da3fb15da31473b1e8663f4bb8296f1402c3c926ab50a73d0bbe8",
+            "412824f2c49b7c6bac23ddeafc193aebda6796ef410da2772d3871255ca6a93a",
+            "f13b27f531f1058fd3809f4374e2d6759c846ab6402a02d718c5de6a63b29fb9",
+            "e007733852cb236eb3e18732109d5af9cb25f85d16fc4ff6e87431e0e0f298ca",
+            "de0383b72852e78d8cce56b12ec0069df1d3bda6017466ccf7a54647a47c2487",
+            "8d68d590b1fe928d4dc5b35e648407e217bf2ad264ab4f1d5da080bddbc648bf"
+          ]
+        }
+      },
+      "median_ratio": 1.0184208935832466,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 0.864604250081654,
+          "max_error": 49,
+          "within_two": 0.9936704282407407,
+          "contrast_ratio": 0.9990836848507828
+        },
+        {
+          "identical": false,
+          "rmse": 1.439549163447182,
+          "max_error": 102,
+          "within_two": 0.9852792245370371,
+          "contrast_ratio": 0.9978448736381647
+        },
+        {
+          "identical": false,
+          "rmse": 1.8487553683592206,
+          "max_error": 135,
+          "within_two": 0.9878833912037037,
+          "contrast_ratio": 0.9987886232476785
+        },
+        {
+          "identical": false,
+          "rmse": 1.230284331785558,
+          "max_error": 58,
+          "within_two": 0.9879918981481481,
+          "contrast_ratio": 1.0028491276006317
+        },
+        {
+          "identical": false,
+          "rmse": 1.5348007772756456,
+          "max_error": 126,
+          "within_two": 0.9870515046296297,
+          "contrast_ratio": 1.000254549329292
+        },
+        {
+          "identical": false,
+          "rmse": 0.9566334561599048,
+          "max_error": 29,
+          "within_two": 0.9866174768518519,
+          "contrast_ratio": 0.9970157995286637
+        }
+      ]
+    },
+    {
+      "case": "field",
+      "pose": 1.25,
+      "temporal": false,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 308898,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "1b6775b19790e60284390c75a09caa90a7ce9477f3e44a70fc82df150c89f6f8",
+      "inputs": [
+        "904294f6a2cbe54120afcf750bf55cf25d928a8c144d16e8402ccdf44916203c",
+        "686bfccb7863970c092c6bf15cb672c54faabc67eb7d27ef55f5e145b9277f34"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 192,
+        "spp": 24,
+        "sha256": {
+          "cpu": "e46d5a74a1ddcfda1f9dc9c32ad6e7b755edc998d3682ab6cc96ccff56ac8aee",
+          "gpu": "3c2cd9b7a5bf6ce08bc6ad2bc0fea810c5db1ef495fd2751de1df669a26ea572"
+        },
+        "cpu_ms": [
+          3177.484,
+          1943.754,
+          1923.178
+        ],
+        "gpu_ms": [
+          1289.225,
+          1189.378,
+          1304.266
+        ],
+        "rmse": 0.11540895732375177,
+        "within_two": 0.9997468171296297,
+        "recommendation": "gpu",
+        "reason": ""
+      },
+      "calibration_ms": 26794.946,
+      "replay": {
+        "gpu": {
+          "requested": "auto",
+          "render_ms": 2139.976,
+          "process_ms": 2596.704,
+          "sha256": [
+            "c26f3ad9487de4b1c505c6343dc74ded02a5860ed62eac820dadc964a6927438"
+          ]
+        },
+        "cpu": {
+          "requested": "cpu",
+          "render_ms": 2599.11,
+          "process_ms": 3188.158,
+          "sha256": [
+            "0928ce9adfe7adbab55a61f0deca1c01f790518ca74186a990cce574d4878b44"
+          ]
+        }
+      },
+      "median_ratio": 1.5076918303632028,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 0.11540895732375177,
+          "max_error": 13,
+          "within_two": 0.9997468171296297,
+          "contrast_ratio": 0.9999961957079978
+        }
+      ]
+    },
+    {
+      "case": "bubble",
+      "pose": 0,
+      "temporal": false,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 32040,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "1b6775b19790e60284390c75a09caa90a7ce9477f3e44a70fc82df150c89f6f8",
+      "inputs": [
+        "6ce5eb0563b70260fe7136ff61945d9dc930a3d18738e336a324900193c7f19b",
+        "4a2f81c6ead4ac7991cbe866612998391ead68c7f8c27de11b4742df1eee94c5"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 64,
+        "spp": 8,
+        "sha256": {
+          "cpu": "d58d36554ee15bb498b96bf8209c81801769ada539327d9a21b1deb9e7a11306",
+          "gpu": "d58d36554ee15bb498b96bf8209c81801769ada539327d9a21b1deb9e7a11306"
+        },
+        "cpu_ms": [
+          76.67,
+          69.238,
+          67.094,
+          69.096,
+          66.983
+        ],
+        "gpu_ms": [
+          852.997,
+          799.877,
+          823.677,
+          840.093,
+          875.837
+        ],
+        "rmse": 0,
+        "within_two": 1,
+        "recommendation": "cpu",
+        "reason": "measured GPU saving below 10%"
+      },
+      "calibration_ms": 6512.631,
+      "replay": {
+        "cpu": {
+          "requested": "auto",
+          "render_ms": 816.609,
+          "process_ms": 964.563,
+          "sha256": [
+            "9ae2ef672963e7df886750f31b1dcee1d612260d879959f50fababac149d08be"
+          ]
+        },
+        "gpu": {
+          "requested": "gpu",
+          "render_ms": 1474.988,
+          "process_ms": 1620.21,
+          "sha256": [
+            "9ae2ef672963e7df886750f31b1dcee1d612260d879959f50fababac149d08be"
+          ]
+        }
+      },
+      "median_ratio": 0.08224803682449444,
+      "differences": [
+        {
+          "identical": true,
+          "rmse": 0,
+          "max_error": 0,
+          "within_two": 1,
+          "contrast_ratio": 1
+        }
+      ]
+    }
+  ]
+}

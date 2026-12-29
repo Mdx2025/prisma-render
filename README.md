@@ -36,7 +36,9 @@ installing Blender, running a browser or opening a 3D editor.
 - **Preview before the final render.** Use **Fast** to check framing and placement.
   Switch to **[Photoreal](docs/photoreal.md)** for soft shadows, reflections
   and depth of field on the same geometry.
-
+- **Use a GPU when it helps.** CPU is the default. Run `./prisma devices` to
+  check for [optional WebGPU](docs/compute.md#studio-photoreal-on-webgpu).
+  [Measure both devices](docs/compute.md#choose-by-measurement) before choosing a profile.
 - **Bring a scene from Blender.** Export a GLB and run
   `./prisma render room.glb --out out/room.png`. Textures, instances, lights
   and camera come along. Add a [sun, sky and haze](docs/import.md).
@@ -226,6 +228,12 @@ of coffee and the bubbles are modeled surfaces.
 
 ## CPU benchmarks
 
+**[Eight matched scenes](benchmarks/advance/README.md#matched-cpu-rendering-not-a-comparison-of-final-artwork).**
+On a four-thread CPU at 512 × 512 and 32 spp, Prisma had a lower median
+time through EXR writing in seven of eight neutral-material controls.
+Cycles finished first in the forest. They share geometry, camera and light,
+not a shading implementation. Check both image errors and timings.
+
 **Espresso V2 vs. Blender Cycles · 1024 × 1024.** Both engines used the
 Italian Morning model and camera with two area lights instead of the gallery
 lighting. Times cover rendering through EXR output, not setup or modeling.
@@ -288,7 +296,10 @@ forest. Try [light transport](docs/photoreal.md#opt-in-transport),
 [resumable or temporal rendering](docs/animation.md#repeatable-takes)
 and [three-view fitting](docs/agent-creation.md#select-a-shape).
 These are explicit controls. A recipe with no device selection still runs
-on CPU. GPU validation on a software adapter is **not** a hardware benchmark.
+on CPU. In a [paired test on one Xeon and NVIDIA T4](benchmarks/advance/README.md#nvidia-t4-on-vulkan),
+the 512² field rendered in 20.16 s on two virtual CPU cores and 2.32 s on
+WebGPU. The CPU won the small bubble and six-frame clock tests. Images
+passed the stated RGB tolerances, not a bit-exact equivalence test.
 
 ## Research scenes
 

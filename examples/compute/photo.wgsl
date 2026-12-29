@@ -38,7 +38,81 @@ fn loadVec(i: u32) -> vec3f { return vec3f(scalar(i), scalar(i+1u), scalar(i+2u)
 fn sq(x: f32) -> f32 { return x*x; }
 fn p5(x: f32) -> f32 { return sq(sq(x))*x; }
 fn bell(x: f32) -> f32 { return exp(-x*x); }
-fn unit(v: vec3f) -> vec3f { return v*(1.0/max(sqrt(dot(v,v)),1e-15)); }
+// A backend may contract multiply-adds, approximate reciprocals and
+// reassociate sums. On paths through fine fibres an ulp can change a hit.
+// Observe the binary32 bits at trajectory-sensitive steps only. The mask
+// is exactly zero on every PGP1 packet (validated by photo.mjs), but is
+// not a compile-time constant. This limits contraction; it does not make
+// the entire integrator, transcendentals or GPU images bit-exact.
+fn fixedFloat(x: f32) -> f32 {
+  return bitcast<f32>(bitcast<u32>(x) ^ (scene[0u] ^ 0x31504750u));
+}
+fn fixedV(x: vec3f) -> vec3f {
+  return bitcast<vec3f>(bitcast<vec3u>(x) ^ vec3u(scene[0u] ^ 0x31504750u));
+}
+fn fixedDot(x: vec3f, y: vec3f) -> f32 {
+  let a = fixedV(x*y);
+  return fixedFloat(fixedFloat(a.x+a.y)+a.z);
+}
+fn fixedCross(x: vec3f, y: vec3f) -> vec3f {
+  return fixedV(fixedV(x.yzx*y.zxy)-fixedV(x.zxy*y.yzx));
+}
+// Residual of a*b using two 12-bit mantissas and the remaining bits.
+fn residual(a: f32, b: f32, ab: f32) -> f32 {
+  let ah = bitcast<f32>(bitcast<u32>(a) & 0xfffff000u);
+  let bh = bitcast<f32>(bitcast<u32>(b) & 0xfffff000u);
+  let al = a-ah;
+  let bl = b-bh;
+  let first = fixedFloat(fixedFloat(ah*bh)-ab);
+  return fixedFloat(fixedFloat(first+fixedFloat(ah*bl))+fixedFloat(al*bh))+fixedFloat(al*bl);
+}
+// The first correction below a power of four may itself round to
+// a half-ulp. sqrt(4^k*(1-2^-24)) is just below this midpoint;
+// round down to the binary32 predecessor of 2^k. Unit rays land
+// on this boundary particularly often.
+fn root32(a: f32) -> f32 {
+  let x = fixedFloat(sqrt(a));
+  let xx = fixedFloat(x*x);
+  let rem = fixedFloat(a-xx)-residual(x,x,xx);
+  let v = fixedFloat(x+fixedFloat(rem/(2*max(1e-18,x))));
+  let bits = bitcast<u32>(a);
+  let below = (bits & 0xffffffu) == 0x7fffffu;
+  let predecessor = (((bits >> 24u)+63u) << 23u) | 0x7fffffu;
+  return select(v, bitcast<f32>(predecessor), below && bits >= 0x800000u);
+}
+// Similarly 1/(1-2^-24) rounds UP, not down. Use that result
+// scaled by the reciprocal power of two for normal inputs/outputs.
+fn inv32(a: f32) -> f32 {
+  let x = fixedFloat(1.0/a);
+  let ax = fixedFloat(a*x);
+  let rem = fixedFloat(1-ax)-residual(a,x,ax);
+  let v = fixedFloat(x+fixedFloat(rem*x));
+  let bits = bitcast<u32>(a);
+  let exponent = (bits >> 23u) & 255u;
+  let below = (bits & 0x7fffffu) == 0x7fffffu;
+  let next = ((253u-exponent) << 23u) | (bits & 0x80000000u) | 1u;
+  return select(v,bitcast<f32>(next),below && exponent > 0u && exponent < 253u);
+}
+fn div32(a: f32, b: f32) -> f32 {
+  let v = fixedFloat(a/b);
+  let ab = fixedFloat(b*v);
+  return v+fixedFloat((fixedFloat(a-ab)-residual(b,v,ab))/b);
+}
+fn sum3(x: vec3f, y: vec3f, z: vec3f) -> vec3f {
+  return fixedV(fixedV(fixedV(x)+fixedV(y))+fixedV(z));
+}
+fn world32(m: mat3x3f, v: vec3f) -> vec3f {
+  return sum3(m[0]*v.x,m[1]*v.y,m[2]*v.z);
+}
+fn local32(m: mat3x3f, v: vec3f) -> vec3f {
+  return vec3f(fixedDot(m[0],v),fixedDot(m[1],v),fixedDot(m[2],v));
+}
+fn reflect32(v: vec3f, n: vec3f) -> vec3f {
+  return fixedV(v-fixedV(n*(2*fixedDot(v,n))));
+}
+fn unit(v: vec3f) -> vec3f {
+  return fixedV(v*inv32(max(root32(fixedDot(v,v)),1e-15)));
+}
 fn blend(a: f32, b: f32, t: f32) -> f32 { return a+(b-a)*t; }
 fn blend3(a: vec3f, b: vec3f, t: f32) -> vec3f { return a+(b-a)*t; }
 fn ease(a: f32, b: f32, x: f32) -> f32 {
@@ -196,17 +270,17 @@ fn meshHit(ray: Ray, initial: Hit, anyHit: bool, begin: u32, end: u32, body: u32
       if (scene[tri+3u] == 2u) { continue; } // Kind::Air; CPU traces visible.
       let ab = loadVec(tri+4u);
       let ac = loadVec(tri+8u);
-      let p = cross(ray.d,ac);
-      let det = dot(ab,p);
+      let p = fixedCross(ray.d,ac);
+      let det = fixedDot(ab,p);
       if (abs(det) < 1e-16) { continue; }
-      let reciprocal = 1.0/det;
+      let reciprocal = inv32(det);
       let s = ray.o-loadVec(tri);
-      let u = dot(s,p)*reciprocal;
+      let u = fixedFloat(fixedDot(s,p)*reciprocal);
       if (u < 0 || u > 1) { continue; }
-      let q = cross(s,ab);
-      let v = dot(ray.d,q)*reciprocal;
+      let q = fixedCross(s,ab);
+      let v = fixedFloat(fixedDot(ray.d,q)*reciprocal);
       if (v < 0 || u+v > 1) { continue; }
-      let t = dot(ac,q)*reciprocal;
+      let t = fixedFloat(fixedDot(ac,q)*reciprocal);
       // The lowest index wins a tie, whatever the visiting order.
       if (t > eps && (t < hit.t || (t == hit.t && hit.id != miss && body == hit.body && j < hit.id))) {
         hit = Hit(t,u,v,j,body);
@@ -228,7 +302,7 @@ fn objectSlot(h: Hit) -> u32 {
 
 fn normalOf(h: Hit, n: vec3f) -> vec3f {
   if (h.body == miss) { return unit(n); }
-  return unit(basis(h.body+4u)*n);
+  return unit(world32(basis(h.body+4u),n));
 }
 
 fn localPoint(h: Hit, j: u32) -> vec3f {
@@ -260,8 +334,8 @@ fn closest(ray: Ray, limit: f32, anyHit: bool) -> Hit {
     }
     b += 8u;
     if (leaf) {
-      let local = transpose(basis(slot+4u));
-      let r = Ray(local*(100*ray.o-loadVec(slot)),local*(100*ray.d));
+      let axes = basis(slot+4u);
+      let r = Ray(local32(axes,fixedV(100*ray.o)-loadVec(slot)),local32(axes,100*ray.d));
       h = meshHit(r,h,anyHit,scene[slot+7u],scene[slot+11u],slot);
       if (anyHit && h.id != miss) { return h; }
     }
@@ -544,14 +618,14 @@ struct BSDF {
 struct Scatter { value: vec3f, pdf: f32 }
 fn fresnel(f0: vec3f, c: f32) -> vec3f { return f0+(1-f0)*p5(1-saturate(c)); }
 fn makeBSDF(n: vec3f, axis: vec3f, view: vec3f, m: Ink) -> BSDF {
-  var t = unit(axis-n*dot(axis,n));
-  if (dot(t,t) < .99) {
+  var t = unit(fixedV(axis-fixedV(n*fixedDot(axis,n))));
+  if (fixedDot(t,t) < .99) {
     t = unit(select(vec3f(0,-n.z,n.y),vec3f(-n.y,n.x,0),abs(n.z)<.95));
   }
-  let basis = mat3x3f(t,cross(n,t),n);
-  let wo = transpose(basis)*view;
-  let aspect = sqrt(1-.9*m.aniso);
-  let alpha = max(.001,sq(blend(m.rough,min(m.rough,.105),m.coat)));
+  let basis = mat3x3f(t,fixedCross(n,t),n);
+  let wo = local32(basis,view);
+  let aspect = root32(1-fixedFloat(.9*m.aniso));
+  let alpha = max(.001,sq(fixedFloat(m.rough+fixedFloat((min(m.rough,.105)-m.rough)*m.coat))));
   let skin = .04+.025*m.coat;
   let f0 = blend3(vec3f(skin),m.color,m.metal);
   let albedo = m.color*(1-m.metal);
@@ -572,7 +646,7 @@ fn makeBSDF(n: vec3f, axis: vec3f, view: vec3f, m: Ink) -> BSDF {
       missing = (1-E)/E;
     }
   }
-  return BSDF(basis,albedo,f0,wo,alpha/aspect,alpha*aspect,spec,skin,edge,missing);
+  return BSDF(basis,albedo,f0,wo,div32(alpha,aspect),alpha*aspect,spec,skin,edge,missing);
 }
 fn smith(b: BSDF, d: vec3f) -> f32 {
   return 2*d.z/(d.z+sqrt(sq(b.ax*d.x)+sq(b.ay*d.y)+sq(d.z)));
@@ -613,55 +687,48 @@ fn evalBSDF(b: BSDF, direction: vec3f) -> Scatter {
   f *= 1+b.f0*b.missing;
   return Scatter(f*(p*smith(b,wi))+diffuse(b,wi)*(wi.z/pi),b.spec*p+(1-b.spec)*wi.z/pi);
 }
-// Residual of a float product split into high and low mantissa parts.
-// Keep small terms until the last addition. A one-ulp angular error can
-// select a different strand on the next bounce through thin fibres.
-fn splitError(a: f32, b: f32, ab: f32) -> f32 {
-  let ah = bitcast<f32>(bitcast<u32>(a) & 0xfffff000u);
-  let bh = bitcast<f32>(bitcast<u32>(b) & 0xfffff000u);
-  let al = a-ah;
-  let bl = b-bh;
-  return (((ah*bh-ab)+ah*bl)+al*bh)+al*bl;
-}
 // Built-in trig accuracy varies by driver. A small direction error can
 // choose another occluder or HDR texel. Sampling angles are bounded by
 // 3*pi (including panorama rotation); not for arbitrary texture phases.
 // Range reduce by pi/2 (split into two floats) before evaluating on [-pi/4, pi/4].
-fn circle(a: f32) -> vec2f {
+
+fn circle(angle: f32) -> vec2f {
+  let a = fixedFloat(angle);
   let k = round(a * .6366197723675814);
-  let z = a-k*1.5703125;
-  let w = k*.00048382679489661923;
-  let x = z-w;
-  let e = (z-x)-w;
-  let t = x*x;
-  let p = splitError(x,x,t);
-  let z3 = x*t;
-  let q3 = splitError(x,t,z3)+x*p;
-  let r = z3*.16666667163372039795;
-  let sr = ((splitError(z3,.16666667163372039795,r)-z3*.000000004967053731282552)+q3*.16666666666666666);
+  let z = fixedFloat(a-k*1.5703125);
+  let w = fixedFloat(k*.00048382679489661923);
+  let x = fixedFloat(z-w);
+  let e = fixedFloat(z-x)-w;
+  let t = fixedFloat(x*x);
+  let p = residual(x,x,t);
+  let z3 = fixedFloat(x*t);
+  let q3 = residual(x,t,z3)+x*p;
+  let r = fixedFloat(z3*.16666667163372039795);
+  let sr = ((residual(z3,.16666667163372039795,r)-z3*.000000004967053731282552)+q3*.16666666666666666);
   let ss = t*(.008333333333333333+t*(-.0001984126984126984+t*(.000002755731922398589-t*.00000002505210838544172)));
   let cc = .041666666666666664+t*(-.001388888888888889+t*(.0000248015873015873+t*(-.000000275573192239859+t*.00000000208767569878681)));
-  let head = 1-.5*t;
-  let c = head+(((1-head)-.5*t)+((t*t*cc-.5*p)-x*e));
-  let root = x-r;
-  let s = root+(((x-root)-r)+(z3*ss-sr+e*c));
+  let head = fixedFloat(1-.5*t);
+  let c = head+fixedFloat(fixedFloat((1-head)-.5*t)+((t*t*cc-.5*p)-x*e));
+  let root = fixedFloat(x-r);
+  let s = root+fixedFloat(fixedFloat((x-root)-r)+(z3*ss-sr+e*c));
   let q = i32(k) & 3;
   let v = select(vec2f(c,s),vec2f(-s,c),(q & 1) != 0);
   return select(v,-v,q >= 2);
 }
 
 fn sampleBSDF(b: BSDF, choice: f32, u: f32, v: f32) -> vec3f {
-  let r = sqrt(u);
+  let r = root32(u);
   let disk = circle(tau*v);
-  let x = r*disk.x;
-  var y = r*disk.y;
-  if (choice >= b.spec) { return b.basis*vec3f(x,y,sqrt(max(0,1-u))); }
+  let x = fixedFloat(r*disk.x);
+  var y = fixedFloat(r*disk.y);
+  if (choice >= b.spec) { return world32(b.basis, vec3f(x,y,root32(max(0,1-u)))); }
   let view = unit(vec3f(b.ax*b.wo.x,b.ay*b.wo.y,b.wo.z));
   let a = select(vec3f(1,0,0),unit(vec3f(-view.y,view.x,0)),view.z < .999999);
-  let c = cross(view,a);
-  y = blend(sqrt(max(0,1-x*x)),y,.5*(1+view.z));
-  let h = a*x+c*y+view*sqrt(max(0,1-x*x-y*y));
-  return b.basis*reflect(-b.wo,unit(vec3f(b.ax*h.x,b.ay*h.y,max(0,h.z))));
+  let c = fixedCross(view,a);
+  let y0 = root32(max(0,1-fixedFloat(x*x)));
+  y = fixedFloat(y0+fixedFloat((y-y0)*(.5*(1+view.z))));
+  let h = sum3(a*x,c*y,view*root32(max(0,fixedFloat(1-fixedFloat(x*x))-fixedFloat(y*y))));
+  return world32(b.basis,reflect32(-b.wo,unit(vec3f(b.ax*h.x,b.ay*h.y,max(0,h.z)))));
 }
 
 struct Panel { p: vec3f, width: f32, x: vec3f, height: f32, y: vec3f, n: vec3f, rgb: vec3f }
@@ -876,10 +943,12 @@ fn direct(o: vec3f, g: vec3f, bsdf: BSDF, s: PathSamples, fog: bool, cone: vec4f
       let n = scene[LIGHT_COUNT];
       if (n == 0u) { continue; }
       let b = panel(min(u32(lightSample(s,4u,fog)*f32(n)),n-1u));
-      let delta = b.p+b.x*((lightSample(s,5u,fog)-.5)*b.width)+b.y*((lightSample(s,6u,fog)-.5)*b.height)-o;
+      let offsetX = fixedFloat((lightSample(s,5u,fog)-.5)*b.width);
+      let offsetY = fixedFloat((lightSample(s,6u,fog)-.5)*b.height);
+      let delta = fixedV(sum3(b.p,b.x*offsetX,b.y*offsetY)-o);
       let t = length(delta);
       let d = unit(delta);
-      let c = -dot(b.n,d);
+      let c = -fixedDot(b.n,d);
       if (c <= 1e-6) { continue; }
       q = LightRay(d,t,b.rgb,sq(t)/(b.width*b.height*c*f32(n)));
     } else if (k == 1u) {
@@ -1127,7 +1196,7 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
                 tint = loadInk(scene[scene[OBJECT]+16u*o+3u]).color;
                 n = normalOf(h,loadVec(j+12u)*(1-h.u-h.v)+loadVec(j+16u)*h.u+loadVec(j+20u)*h.v);
               }
-              (*guides).normal += select(n,-n,dot(n,ray.d) > 0);
+              (*guides).normal += select(n,-n,fixedDot(n,ray.d) > 0);
               (*guides).albedo += tint;
             } else {
               (*guides).albedo += vec3f(1);
@@ -1135,7 +1204,7 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
             record = false;
           }
           let d = scatterPhase(ray.d,scalar(a+7u),extra(s,2u),extra(s,3u));
-          prev = phasePdf(dot(d,ray.d));
+          prev = phasePdf(fixedDot(d,ray.d));
           weight *= color;
           ray = Ray(p,d);
           if (depth >= 3u) {
@@ -1151,7 +1220,7 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
       if (light.id != miss) { seen.value = panel(light.id).rgb; } else { seen = sky(ray.d); }
       if (light.id == miss && (flags() & 512u) != 0u) {
         let j = scene[60u];
-        if (dot(ray.d,loadVec(j)) >= scalar(j+3u)) {
+        if (fixedDot(ray.d,loadVec(j)) >= scalar(j+3u)) {
           result += weight*loadVec(j+4u)*select(1.0,mis(prev,1/scalar(j+7u)),prev > 0);
         }
       }
@@ -1161,7 +1230,7 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
     }
     if (depth == scene[BOUNCES]) { break; }
     weight *= exp(-medium.xyz*t);
-    let p = ray.o+ray.d*t;
+    let p = ray.o+fixedV(ray.d*t);
     var g = ground.n;
     var axis = vec3f(1,0,0);
     var surface: Surface;
@@ -1169,21 +1238,21 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
       surface = floorInk(p,g);
     } else {
       let j = scene[TRI]+36u*h.id;
-      let w = 1-h.u-h.v;
+      let w = fixedFloat(fixedFloat(1-h.u)-h.v);
       let obj = objectSlot(h);
       let o = scene[OBJECT]+obj*16u;
       let slot = scene[o+3u];
       let m = loadInk(slot);
-      let ng = cross(loadVec(j+4u),loadVec(j+8u));
+      let ng = fixedCross(loadVec(j+4u),loadVec(j+8u));
       g = normalOf(h,ng);
-      let front = dot(g,ray.d) < 0;
+      let front = fixedDot(g,ray.d) < 0;
       if (!front) { g = -g; }
-      var nn = loadVec(j+12u)*w+loadVec(j+16u)*h.u+loadVec(j+20u)*h.v;
-      if (dot(nn,nn) < 1e-8) { nn = ng; }
+      var nn = sum3(loadVec(j+12u)*w,loadVec(j+16u)*h.u,loadVec(j+20u)*h.v);
+      if (fixedDot(nn,nn) < 1e-8) { nn = ng; }
       var n = normalOf(h,nn);
-      if (dot(n,g) < 0) { n = -n; }
+      if (fixedDot(n,g) < 0) { n = -n; }
       if (m.ior > 1) {
-        if (dot(n,ray.d) >= 0) { n = g; }
+        if (fixedDot(n,ray.d) >= 0) { n = g; }
         let nested = (flags() & 128u) != 0u;
         var next = select(air,vec4f((1-m.color)*2,m.ior),front);
         var transmitted = false;
@@ -1193,14 +1262,14 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
           let film = scene[57u]+slot*8u;
           let y = localPoint(h,j).y;
           let nm = clamp(scalar(film)+y*scalar(film+1u),0,10000);
-          let r = filmReflect(saturate(-dot(ray.d,n)),medium.w,m.ior,nm);
+          let r = filmReflect(saturate(-fixedDot(ray.d,n)),medium.w,m.ior,nm);
           let probability = (r.x+r.y+r.z)/3;
           if (sampleAt(s,12u) < probability) {
-            let d = reflect(ray.d,n);
-            ray = Ray(p+g*away(p),select(reflect(ray.d,g),d,dot(d,g) > 0));
+            let d = reflect32(ray.d,n);
+            ray = Ray(p+fixedV(g*away(p)),select(reflect32(ray.d,g),d,fixedDot(d,g) > 0));
             weight *= r/probability;
           } else {
-            ray = Ray(p-g*away(p),ray.d);
+            ray = Ray(p-fixedV(g*away(p)),ray.d);
             weight *= (1-r)/(1-probability);
           }
           prev = 0;
@@ -1230,13 +1299,13 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
           ray = Ray(p+g*select(away(p),-away(p),transmitted),event.d);
         } else {
           var split = dielectric(ray.d,n,medium.w,next.w);
-          if (dot(split.xyz,g) > 0) { split = dielectric(ray.d,g,medium.w,next.w); }
+          if (fixedDot(split.xyz,g) > 0) { split = dielectric(ray.d,g,medium.w,next.w); }
           if (sampleAt(s,12u) < split.w) {
-            let d = reflect(ray.d,n);
-            ray = Ray(p+g*away(p),select(reflect(ray.d,g),d,dot(d,g) > 0));
+            let d = reflect32(ray.d,n);
+            ray = Ray(p+fixedV(g*away(p)),select(reflect32(ray.d,g),d,fixedDot(d,g) > 0));
           } else {
             transmitted = true;
-            ray = Ray(p-g*away(p),split.xyz);
+            ray = Ray(p-fixedV(g*away(p)),split.xyz);
           }
         }
         if (transmitted) {
@@ -1260,21 +1329,21 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
         input = importedSurface(slot,m,n,h,j);
         let skin = scene[52u]+47u*slot;
         if (scalar(skin+46u) > 0) {
-          let lightPdf = glowPdf(skin,t,dot(g,ray.d));
+          let lightPdf = glowPdf(skin,t,fixedDot(g,ray.d));
           result += weight*emission(skin,interpolatedUv(h))*select(1.0,mis(prev,lightPdf),prev > 0);
         }
       }
       surface = applyTexture(slot,input.ink,input.n,local,axes);
     }
     var n = surface.n;
-    if (dot(n,ray.d) > -.0001 || dot(n,g) < .15) { n = g; }
+    if (fixedDot(n,ray.d) > -.0001 || fixedDot(n,g) < .15) { n = g; }
     if (record) {
       (*guides).albedo += weight*surface.ink.color;
       (*guides).normal += n;
       record = false;
     }
     let bsdf = makeBSDF(n,axis,-ray.d,surface.ink);
-    let origin = p+g*away(p);
+    let origin = fixedV(p+fixedV(g*away(p)));
     var cone = vec4f(0);
     if ((flags() & 32768u) != 0u && h.id == miss && abs(p.y) < .001) { cone = floorCone(p); }
     result += weight*direct(origin,g,bsdf,s,false,cone);
@@ -1283,9 +1352,9 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
       let c = 1-cone.w*sampleAt(s,10u);
       let v = circle(tau*sampleAt(s,11u))*sqrt(max(0.,1-c*c));
       let x = perpendicular(cone.xyz);
-      d = unit(cone.xyz*c+x*v.x+cross(cone.xyz,x)*v.y);
+      d = unit(cone.xyz*c+x*v.x+fixedCross(cone.xyz,x)*v.y);
     }
-    if (dot(g,d) <= 0) { break; }
+    if (fixedDot(g,d) <= 0) { break; }
     var f = evalBSDF(bsdf,d);
     f.pdf = guidedPdf(cone,d,f.pdf);
     if (f.pdf <= 1e-12) { break; }
@@ -1300,22 +1369,23 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
   }
   return plume(primary,first,result);
 }
+
 fn camera(index: u32, pixel: u32, step: u32) -> Ray {
   let width = batch.width;
-  let u = (f32(index%width)+cameraSample(pixel,step,0u))/f32(width);
-  let v = (f32(index/width)+cameraSample(pixel,step,1u))/f32(width);
+  let u = div32(fixedFloat(f32(index%width)+cameraSample(pixel,step,0u)),f32(width));
+  let v = div32(fixedFloat(f32(index/width)+cameraSample(pixel,step,1u)),f32(width));
   let right = loadVec(RIGHT);
   let up = loadVec(UP);
   var offset = vec3f(0);
   let aperture = scalar(EYE+3u);
   if (aperture > 0) {
-    let r = aperture*sqrt(cameraSample(pixel,step,2u));
+    let r = fixedFloat(aperture*root32(cameraSample(pixel,step,2u)));
     let phi = tau*cameraSample(pixel,step,3u);
     let lens = circle(phi);
-    offset = (right*lens.x+up*lens.y)*r;
+    offset = fixedV((fixedV(right*lens.x)+fixedV(up*lens.y))*r);
   }
-  let film = (right*(2*u-1)+up*(1-2*v))*scalar(FORWARD+3u);
-  return Ray(loadVec(EYE)+offset,unit(loadVec(FORWARD)+film-offset));
+  let film = fixedV((fixedV(right*(2*u-1))+fixedV(up*(1-2*v)))*scalar(FORWARD+3u));
+  return Ray(fixedV(loadVec(EYE)+offset),unit(fixedV(loadVec(FORWARD)+film)-offset));
 }
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {

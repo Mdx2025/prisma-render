@@ -46,6 +46,8 @@ def display(path, frame, width):
 
 def evaluate(a, b, folder, previews=None):
     p, c = json.loads(a.read("prisma.json")), json.loads(b.read("cycles.json"))
+    if p.get("reference_seed") != 229:
+        raise ValueError("make a new Studio reference with the independent seed")
     assert p["cases"] == c["cases"] and p["options"] == c["options"]
     width, last = p["options"]["width"], p["options"]["repeat"]
     results = []
@@ -81,7 +83,7 @@ def evaluate(a, b, folder, previews=None):
                 mask_iou=round(len(left & right) / len(left | right), 5),
             )
         )
-    return dict(blender=c["blender"], options=p["options"], results=results)
+    return dict(blender=c["blender"], options=p["options"], reference_seed=229, results=results)
 
 
 if __name__ == "__main__":

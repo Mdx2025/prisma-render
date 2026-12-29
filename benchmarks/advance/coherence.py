@@ -42,6 +42,8 @@ def run(session, name, args):
                                ("single", args.spp, False), ("history", args.spp, True)):
         folder = args.out/(name+"-"+tag)
         opts = dict(config, start=start, end=start+.5, spp=spp, out=str(folder), temporal=temporal)
+        if tag == "reference":
+            opts["photo"] = dict(config["photo"], seed=229)
         with redirect_stdout(StringIO()):
             info = session.animate(opts)
         assert info["rendered"] == 12 and info["device"] == "cpu"
@@ -50,6 +52,7 @@ def run(session, name, args):
     assert results["single"][0] == results["history"][0], "history leaked from an earlier take"
     record = dict(case=name, width=args.width, spp=args.spp, reference=args.reference,
                   fps=args.fps, frames=12, start=start, stats=stats,
+                  seed=config["photo"].get("seed", 0), reference_seed=229,
                   single=compare(results["reference"],results["single"]),
                   history=compare(results["reference"],results["history"]))
     print(json.dumps(record), flush=True)

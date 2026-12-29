@@ -1,0 +1,237 @@
+"""Recompute summaries from the recorded evidence; never infer hardware timings."""
+
+import json
+from math import isclose, isfinite
+from pathlib import Path
+from statistics import median
+
+DATA = Path(__file__).with_name("results")
+ORIGINAL = {"Lens", "Wish", "Bloom", "Tide", "Field"}
+NEUTRAL = {"clock", "field", "bubble", "chocolate", "dew", "forest", "wish", "portrait"}
+
+
+def records(name):
+    path = DATA / name
+    if path.suffix == ".jsonl":
+        return [json.loads(line) for line in path.read_text().splitlines()]
+    return json.loads(path.read_bytes())
+
+
+def grouped(rows, cases):
+    assert {r["case"] for r in rows} == cases
+    for name in sorted(cases):
+        yield name, [r for r in rows if r["case"] == name]
+
+
+def paired(label, width, workers, trials, expected=None):
+    rows = records(label + ".jsonl")
+    settings = rows.pop(0)["parameters"]
+    assert settings["width"] == width and settings["workers"] == workers
+    assert settings["runs"] == trials and settings["spp"] == (32 if width == 224 else 192)
+    cold = settings["warmup"]
+    assert cold == (1 if width == 224 else 0)
+    savings = {}
+    for name, group in grouped(rows, ORIGINAL):
+        frames = [r for r in group if r["event"] == "frame"]
+        summary, = [r for r in group if r["event"] == "median"]
+        assert summary["identical"] and len({r["sha256"] for r in frames}) == 1
+        if expected:
+            assert frames[0]["sha256"] == expected[name]
+        for i in range(-cold, trials):
+            tags = [r["tag"] for r in frames if r["trial"] == i]
+            assert tags == (["candidate", "base"] if i % 2 else ["base", "candidate"])
+        times = {}
+        for tag in ("base", "candidate"):
+            values = [r["render_ms"] for r in frames if r["tag"] == tag and r["trial"] >= 0]
+            assert len(values) == trials and all(isfinite(t) and t > 0 for t in values)
+            times[tag] = median(values)
+            assert times[tag] == summary[tag]
+        assert isclose(times["base"] / times["candidate"], summary["speedup"])
+        savings[name] = round(100 * (1 - times["candidate"] / times["base"]), 2)
+    return {"pairs": len(savings) * trials, "time_reduction_pct": savings}
+
+
+def processors():
+    baseline = {r["case"]: r for r in records("host-variation.json")}
+    assert set(baseline) == ORIGINAL
+    for name, pair in grouped(records("quality.jsonl")[1:], ORIGINAL):
+        fixed, adaptive = pair
+        assert fixed["tag"] == "fixed" and adaptive["tag"] == "adaptive"
+        assert fixed["sha256"] == fixed["previous"]["sha256"] == baseline[name]["milan"]
+        assert all(r["width"] == 1080 and r["spp"] == 192 and r["device"] == "cpu" for r in pair)
+        assert isclose(adaptive["speedup"], fixed["render_ms"] / adaptive["render_ms"])
+    for name, group in grouped(records("threads.jsonl"), ORIGINAL):
+        fixed = [r for r in group if r["mode"] == "fixed"]
+        assert sorted(r["workers"] for r in fixed) == [4, 16]
+        assert all(r["width"] == 1080 and r["spp"] == 192 for r in fixed)
+        assert {r["sha256"] for r in fixed} == {baseline[name]["epyc"]}
+    return {
+        label: paired(label, width, workers, trials, {k: v[key] for k, v in baseline.items()}
+                      if key else None)
+        for label, width, workers, trials, key in (
+            ("paired-png", 224, 4, 6, None),
+            ("paired-exr", 224, 4, 4, None),
+            ("paired-1080", 1080, 4, 2, "milan"),
+            ("pgo-1080", 1080, 16, 4, "epyc"),
+        )
+    }
+
+
+def neutral():
+    results, shapes = {}, {}
+    for width, spp, count in ((192, 16, 3), (512, 32, 5)):
+        info = records(f"neutral-{width}.json")
+        assert info["options"] == dict(width=width, spp=spp, repeat=count, threads=4,
+                                        reference=128, bounces=4)
+        assert info["reference_seed"] == 229
+        winners = {}
+        for name, group in grouped(info["results"], NEUTRAL):
+            r, = group
+            identity = (r["sha256"], r["camera"], r["pose"], r["triangles"])
+            assert shapes.setdefault(name, identity) == identity
+            a, b = r["prisma_ms"], r["cycles_ms"]
+            assert len(a) == len(b) == count and all(isfinite(t) and t > 0 for t in a + b)
+            assert 0 <= r["mask_iou"] <= 1
+            winners[name] = ("tie" if median(a) == median(b) else
+                             "prisma" if median(a) < median(b) else "cycles")
+        results[width] = winners
+    return results
+
+
+def software():
+    report = {}
+    for group, count in (("software", 10), ("software-wish", 3), ("study-images", 13),
+                         ("shutter-single", 24), ("shutter-temporal", 24), ("detail", 6)):
+        rows = records(group + ".jsonl")
+        assert len(rows) == count
+        assert len({(r["case"], r["spp"], r.get("frame")) for r in rows}) == count
+        for r in rows:
+            assert r["software"] and r["adapter"].startswith("SwiftShader")
+            assert 0 <= r["rmse"] <= 255 and 0 <= r["within_two"] <= 1
+            assert (r["rmse"] <= 1 and r["within_two"] >= .995) == r["within_profile_image_limits"]
+            assert (r["max_error"] == 0) == r["identical"]
+        report[group] = dict(tested=count, passed=sum(r["within_profile_image_limits"] for r in rows),
+                             worst_rmse=max(r["rmse"] for r in rows))
+    for r in records("large-images.json"):
+        assert r["fallback"] and r["spp"] == 1 and r["guided"]
+        assert r["channels"] == 3 * r["width"] ** 2
+        assert r["readback_bytes"] == r["channels"] * 16
+        assert 0 <= r["outside_two"] < r["channels"] * .003
+    return report
+
+
+def hardware():
+    info = records("t4.json")
+    assert info["shader_sha256"] != info["prior_shader_sha256"]
+    expected = {("field", 192, 24), ("field", 512, 32), ("clock", 96, 12),
+                ("wish", 256, 24), ("bubble", 64, 8)}
+    assert len(info["runs"]) == len(info["prior"]) == len(expected)
+    keys = {}
+    identities = set()
+    for records_key in ("prior", "runs"):
+        routes = {}
+        for r in info[records_key]:
+            p = r["profile"]
+            case = (r["case"], p["width"], p["spp"])
+            identities.add((p["adapter"], r["worker_sha256"], r["host"], r["logical_cpus"]))
+            assert p["software"] is False and p["backend"] == "vulkan"
+            assert p["adapter"].startswith("NVIDIA")
+            assert len(p["cpu_ms"]) == len(p["gpu_ms"]) == (5 if case[0] == "bubble" else 3)
+            assert all(0 < x < 1e12 for x in p["cpu_ms"] + p["gpu_ms"])
+            cpu, gpu = median(p["cpu_ms"]), median(p["gpu_ms"])
+            assert isclose(cpu / gpu, r["median_ratio"])
+            count = 6 if case[0] == "clock" else 1
+            assert len(r["differences"]) == count
+            assert r["temporal"] is (count == 6)
+            if count == 6:
+                assert p["pilot_frames"] == list(range(count))
+            # The replay is verified against each calibration frame, so the
+            # worst RGB statistics must agree with the profile.
+            assert isclose(p["rmse"], max(e["rmse"] for e in r["differences"]))
+            assert isclose(p["within_two"], min(e["within_two"] for e in r["differences"]))
+            accurate = p["rmse"] <= 1 and p["within_two"] >= .995
+            route = "gpu" if accurate and gpu <= .9 * cpu else "cpu"
+            assert p["recommendation"] == route
+            assert (p["reason"] == "") is (route == "gpu")
+            for tag in ("cpu", "gpu"):
+                replay = r["replay"][tag]
+                assert replay["requested"] == ("auto" if tag == route else tag)
+                assert len(replay["sha256"]) == count
+                assert 0 < replay["render_ms"] <= replay["process_ms"]
+            identity = (r["inputs"], r["triangles"], r["pose"], p["sha256"]["cpu"],
+                        r["replay"]["cpu"]["sha256"])
+            assert keys.setdefault(case, identity) == identity
+            routes[case] = route
+        assert set(routes) == expected
+    assert len(identities) == 1
+    return {f"{case}-{width}": tag for (case, width, _), tag in routes.items()}
+
+
+def replay_proofs():
+    t4 = records("t4.json")
+    routing = records("routing-t4.json")
+    assert routing["shader_sha256"] == t4["shader_sha256"]
+    observed = t4["runs"][0]["profile"]["adapter"]
+    for row in routing["large"]:
+        width = row["width"]
+        assert width in (4096, 8192) and row["channels"] == 3 * width**2
+        assert 0 <= row["outside_two"] / row["channels"] < .003
+        assert 0 <= row["rmse"] <= 1 and 0 <= row["peak"] <= 255
+        for device in ("gpu", "cpu"):
+            report = row[device]["result"]
+            assert report["device"] == device and report["ok"]
+            assert report["width"] == width and report["spp"] == report["bounces"] == 1
+        gpu = row["gpu"]["result"]
+        assert gpu["adapter"] == observed and gpu["fallback"] is False and gpu["staged_pages"]
+        assert gpu["readback_bytes"] == width**2 * 48 and 0 < gpu["page_bytes"] <= (64 << 20)
+        assert gpu["pages"] == (gpu["readback_bytes"] + gpu["page_bytes"] - 1) // gpu["page_bytes"]
+    assert sorted(x["width"] for x in routing["large"]) == [4096, 8192]
+    for width, tag in [(64, "cpu"), (512, "gpu")]:
+        row = routing["automatic"][f"noProfile{width}"]
+        opts, = [r for r in t4["runs"] if r["profile"]["width"] == width]
+        assert row["result"]["requested_device"] == "auto" and row["result"]["device"] == tag
+        assert row["sha256"] == opts["replay"][tag]["sha256"][0]
+    farm = routing["flow"]
+    assert len(farm["report"]["frames"]) == 8
+    assert all(a["result"]["ok"] and a["status"] == 0 for a in farm["measurements"].values())
+    for i, f in enumerate(farm["report"]["frames"]):
+        tag = ("cpu", "gpu")[i % 2]
+        assert (f["index"], f["device"], f["matched"]) == (i, tag, True)
+        assert f["sha256"] == f["sha256_by_lane"][tag] == f["sha256_by_lane"]["hybrid"]
+        assert 0 <= f["rmse"] <= 1 and .995 <= f["within_two"] <= 1
+    reference = {r["case"]: r["milan"] for r in records("host-variation.json")}
+    for name, group in grouped(records("full-t4.json")["shots"], ORIGINAL):
+        row, = group
+        gpu = row["result"]
+        assert gpu["device"] == "gpu" and gpu["adapter"] == observed and not gpu["fallback"]
+        assert gpu["width"] == 1080 and gpu["spp"] == 192
+        assert 0 < gpu["render_ms"] <= gpu["total_ms"] <= row["process_ms"]
+        assert row["cpu_sha256"] == reference[name]
+        d = row["difference"]
+        assert 0 <= d["rmse"] <= 1 and .995 <= d["within_two"] <= 1
+        assert not d["identical"] and row["cpu_sha256"] != row["sha256"]
+    return dict(originals=len(reference), partitioned_frames=8, large_images=2)
+
+
+def motion():
+    info = records("filaments.json")
+    low, high = info["isolated"]
+    assert low["seed"] != high["seed"] and low["spp"] < high["spp"]
+    error = abs(low["energy"] / high["energy"] - 1)
+    assert isclose(info["relative_error"], error) and error < .03
+    for r in records("coherence.json"):
+        assert r["seed"] != r["reference_seed"] and r["spp"] < r["reference"]
+        for tag in ("single", "history"):
+            for key in ("rmse", "residual_delta"):
+                row = r[tag]
+                assert len(row[key]) == r["frames"] - (key == "residual_delta")
+                assert median(row[key]) == row["median_" + key] and max(row[key]) == row["worst_" + key]
+    return dict(frames=info["frames"], hairs=info["hairs"], relative_error=error)
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("run without Python -O: this check uses assertions")
+    print(json.dumps(dict(cpu=processors(), neutral=neutral(), software=software(),
+                          hardware=hardware(), hardware_replay=replay_proofs(),
+                          filaments=motion()), indent=2, allow_nan=False))

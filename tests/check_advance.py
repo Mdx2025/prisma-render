@@ -873,6 +873,10 @@ def check_transport(s, folder, allow):
 def check_gpu(s, folder, allow):
     adapter = device.probe_adapter()
     assert not adapter.reason and (allow or not adapter.software), adapter
+    subprocess.run(
+        ["node", ROOT / "tests/trajectory.mjs"] + (["--allow-software"] if allow else []),
+        check=True, timeout=120,
+    )
     photo = dict(
         bounces=4,
         seed=32,

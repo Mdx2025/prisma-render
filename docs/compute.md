@@ -206,9 +206,18 @@ long software-driver queues; it does not mix CPU and GPU pixels. The
 watchdog applies to each band. One incomplete band rejects the whole
 frame. Physical adapters keep their persistent device. Large jobs check
 estimated host headroom where available before
-starting. An advertised 8192 limit is not evidence of an 8K hardware run. Adapter
+starting. A [T4 transfer test](../benchmarks/advance/README.md#transfer-and-interleaving)
+covers 4096 and 8192 square at one sample, not a guarantee for heavy jobs. Adapter
 binding and buffer limits are not a reading of free VRAM. The Studio command
-`devices` reports host headroom separately. The shader, runtime, model, worker
+`devices` reports host headroom separately. Its `video_memory` list contains
+optional per-card snapshots from `nvidia-smi` and Linux DRM VRAM counters,
+in bytes. An empty list means no reading, not zero bytes free. The numbers
+can change immediately. The two sources may see the same card and their
+ordinals need not match the adapter selected by Dawn. Do not add them
+together or use them as reservations. These diagnostics run only on
+`devices`, never in the CPU path or the auto policy.
+
+The shader, runtime, model, worker
 and referenced assets are included in the measurement key. For storage and
 timing details see the [workload controls](../benchmarks/advance/README.md).
 
@@ -220,6 +229,9 @@ For a native or imported Photoreal still, create a local profile on the target h
 ./prisma calibrate scene.json --photo photo.json --width 512 --spp 32 --runs 3 --out profile.json
 ./prisma render scene.json --photo photo.json --width 512 --spp 32 --device auto --auto-profile profile.json --out measured.png
 ```
+
+See the [paired Xeon and T4 measurements](../benchmarks/advance/README.md#nvidia-t4-on-vulkan)
+for examples of both decisions, including the cost of calibration.
 
 This is opt-in. A warm-up pair precedes 3–21 alternating pairs. Reject
 software adapters, changed inputs or unstable output. Pick hardware only

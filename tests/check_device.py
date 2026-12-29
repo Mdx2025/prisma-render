@@ -169,6 +169,27 @@ def test_action():
             assert (root / 'software.ppm').read_bytes().endswith(b'gpu')
 
 
+def test_memory_sources():
+    with TemporaryDirectory() as parent, patch.object(device.shutil, 'which', return_value=None):
+        root = Path(parent)
+        for card, used in [('card1', '1024'), ('card2', '-3'), ('card2-HDMI-A-1', '8')]:
+            path = root / card / 'device'
+            path.mkdir(parents=True)
+            (path / 'mem_info_vram_total').write_text('4096')
+            (path / 'mem_info_vram_used').write_text(used)
+        drm = dict(source='drm', device='card1', total_bytes=4096, free_bytes=3072)
+        assert device.video_memory(root) == [drm]
+        with patch.object(device.shutil, 'which', return_value='nvidia-smi'):
+            report = SimpleNamespace(stdout=b'0, 16384, 8192\n1, [N/A], 9\n2, 5, 9\n')
+            with patch.object(device.subprocess, 'run', return_value=report):
+                assert device.video_memory(root) == [
+                    dict(source='nvidia-smi', device='0', total_bytes=16 << 30, free_bytes=8 << 30),
+                    drm,
+                ]
+            with patch.object(device.subprocess, 'run', side_effect=subprocess.TimeoutExpired('cmd', 3)):
+                assert device.video_memory(root) == [drm]
+
+
 def test_mixed_benchmark():
     class Mixed:
         def action(self, cmd):
@@ -185,5 +206,6 @@ if __name__ == '__main__':
     test_policy()
     test_probe()
     test_action()
+    test_memory_sources()
     test_mixed_benchmark()
     print('PASS: device selection, CLI fallback and software timing suppression')

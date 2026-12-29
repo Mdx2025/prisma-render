@@ -133,6 +133,44 @@ STREAM_BYTES = 64 << 20
 SOFTWARE_BAND_BYTES = 768 << 20
 
 
+def video_memory(drm=Path('/sys/class/drm')):
+    """Diagnostic snapshots only. Never identify a WebGPU adapter by an ordinal."""
+    readings = []
+    program = shutil.which('nvidia-smi')
+    if program:
+        try:
+            sample = subprocess.run(
+                [program, '--query-gpu=index,memory.total,memory.free', '--format=csv,noheader,nounits'],
+                capture_output=True, timeout=3, check=True,
+            )
+            for line in sample.stdout.splitlines():
+                try:
+                    index, total, free = (int(v) for v in line.split(b','))
+                except ValueError:
+                    continue
+                if 0 <= index and 0 <= free <= total and total > 0:
+                    readings.append(dict(source='nvidia-smi', device=str(index),
+                                         total_bytes=total << 20, free_bytes=free << 20))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        cards = sorted(drm.glob('card[0-9]*'))
+    except OSError:
+        return readings
+    for card in cards:
+        if not card.name[4:].isdigit():
+            continue
+        try:
+            total = int((card / 'device/mem_info_vram_total').read_text())
+            used = int((card / 'device/mem_info_vram_used').read_text())
+        except (ValueError, OSError):
+            continue
+        if 0 <= used <= total and total > 0:
+            readings.append(dict(source='drm', device=card.name, total_bytes=total,
+                                 free_bytes=total - used))
+    return readings
+
+
 def available_memory():
     """Best-effort free *host* memory, including a tighter Linux cgroup cap."""
     limits = []

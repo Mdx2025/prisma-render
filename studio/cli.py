@@ -814,7 +814,7 @@ def main():
         adapter = device.probe_adapter()
         output(
             ok=True, default="cpu", worker_built=binary.is_file(),
-            host_available_bytes=device.available_memory(),
+            host_available_bytes=device.available_memory(), video_memory=device.video_memory(),
             gpu_available=not (adapter.reason or adapter.software),
             backend=adapter.backend, adapter=adapter.name, software=adapter.software,
             storage_limit_bytes=adapter.storage_limit_bytes, buffer_limit_bytes=adapter.buffer_limit_bytes,

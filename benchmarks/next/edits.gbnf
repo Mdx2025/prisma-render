@@ -1,0 +1,23 @@
+# Syntactic constraints only: no names, dimensions, paths, or target values
+# from the task list. The observer still checks objects, ranges and results.
+root ::= "{\"steps\":" sp "[" step (sep step){0,5} "]}"
+step ::= "{" action (sep "\"show\":" sp boolean)? "}"
+action ::= set | turn | fit | finish | copy | control
+set ::= ("\"set\":" | "\"reject\":") sp "{" assignment (sep assignment)* "}"
+assignment ::= "\"" [a-zA-Z_] [a-zA-Z0-9_.-]* "\":" sp value
+value ::= number | boolean | name | array | arithmetic
+arithmetic ::= ("{\"add\":" | "{\"mul\":") sp number "}"
+array ::= "[" (number (sep number)* | point (sep point)*) "]"
+point ::= "[" number sep number "]"
+turn ::= "\"turn\":" sp number
+fit ::= "\"reframe\":" sp number
+finish ::= "\"finish\":" sp "{\"part\":" sp name sep "\"name\":" sp name sep "\"change\":" sp "{" finish-field (sep finish-field)? "}}"
+finish-field ::= "\"color\":" sp "[" number sep number sep number "]" | "\"rough\":" sp number
+copy ::= "\"copy\":" sp "{\"source\":" sp name sep "\"target\":" sp name sep "\"offset\":" sp "[" number sep number sep number "]}"
+control ::= ("\"undo\":" | "\"reopen\":") sp "true"
+adjust ::= "\"adjust\":" sp "{\"bottle\":" sp name sep ("\"cap_scale\":" | "\"level_mm\":") sp number "}"
+number ::= "-"? ("0" | [1-9] [0-9]*) ("." [0-9]+)? ([eE] [-+]? [0-9]+)?
+name ::= "\"" [a-zA-Z_] [a-zA-Z0-9_-]* "\""
+boolean ::= "true" | "false"
+sep ::= "," sp
+sp ::= " "?

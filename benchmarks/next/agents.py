@@ -147,7 +147,7 @@ def same(a, b):
         return isinstance(b, list) and len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
     if type(a) in (float, int) and type(b) in (float, int):
         return abs(a-b) < 1e-8
-    return a == b
+    return type(a) is type(b) and a == b
 
 
 class Client:

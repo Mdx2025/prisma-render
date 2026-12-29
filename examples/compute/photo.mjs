@@ -81,6 +81,14 @@ async function main() {
     let uploadMs = 0, recordMs = 0, waitMs = 0, readMs = 0, uploadBytes = 0, copyBytes = 0;
     device.pushErrorScope('validation');
     const code = readFileSync(new URL('photo.wgsl', import.meta.url), 'utf8');
+    if (args.includes('--resident')) {
+      if (!streaming || band >= 0)
+        throw Error('Resident resolution needs a full take');
+      const { runResident } = await import('./resident.mjs');
+      return await runResident({ device, usage, mode: GPUMapMode, profile, meta, code, width, height,
+        batchSize, spp, slices, clock, stream: packets(true,limit), limit, write, uploadScene,
+        check: () => { if (failure) throw failure; } });
+    }
     const module = device.createShaderModule({ code });
     const messages = (await module.getCompilationInfo()).messages.filter(m => m.type === 'error');
     if (messages.length) throw Error(messages.map(m => `${m.lineNum}:${m.linePos}: ${m.message}`).join('\n'));

@@ -1,8 +1,10 @@
 """Exercise the MCP transport, not just the in-memory document table."""
 
-from base64 import b64encode
+from base64 import b64decode, b64encode
+import struct
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import subprocess
 import sys
 
@@ -42,6 +44,14 @@ def client(p):
             assert size <= 2048
         if op in ("preview", "render") and not bad:
             assert content[-1]["type"] == "image" and content[-1]["data"].startswith("iVBOR")
+            if "height" in args:
+                w, h = args.get("width", 256), args["height"]
+                img = b64decode(content[-1]["data"], validate=True)
+                assert struct.unpack("!II", img[16:24]) == (w, h)
+                review = json.loads(content[1]["text"])
+                for r in (review, review["render"]):
+                    assert (r["width"], r["height"]) == (w, h)
+                assert review["visible_pixels"] == sum(review["first_hits"].values()) <= w*h
         return json.loads(content[0]["text"])
 
     # Bright background, blue liquid and an independently specified dark lid.
@@ -63,6 +73,42 @@ def client(p):
     assert tool("snapshot", first)["scene"] == created
     tool("close", first)
     return tool, created
+
+
+def local_files(bottle):
+    """Only the local transport can be asked to write a recipe or geometry."""
+    with TemporaryDirectory() as temp:
+        root = Path(temp)
+        original = root / "original.json"
+        original.write_text(compact(bottle))
+        with subprocess.Popen([sys.executable, ROOT / "studio/cli.py", "live", original, "--sessions"],
+                              cwd=root, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
+            def reply():
+                status = json.loads(p.stdout.readline())
+                assert status.pop("ok"), status
+                return status
+
+            first = reply()
+            def command(operation, document, **options):
+                print(compact(dict(op=operation, **document, **options)), file=p.stdin, flush=True)
+                return reply()
+
+            changed = command("edit", first, adjust={"cap_scale": .8})
+            # Interleave the documents: saving the worker's last scene is incorrect.
+            other = command("open", {}, subject="perfume")
+            for op, filename in [("save", "out.json"), ("export", "out.glb"), ("preview", "out.png")]:
+                output = command(op, changed, out=filename, **({"width": 48, "height": 35} if op == "preview" else {}))
+                blob = (root / filename).read_bytes()
+                assert len(blob) == output["bytes"] and output["revision"] == 1
+                if op == "save":
+                    assert json.loads(blob) == command("snapshot", changed)["scene"] != bottle
+                elif op == "export":
+                    assert blob[:4] == b"glTF" and int.from_bytes(blob[8:12], "little") == len(blob)
+                else:
+                    assert blob[1:4] == b"PNG" and struct.unpack("!II", blob[16:24]) == (48, 35)
+            assert command("snapshot", command("undo", changed))["scene"] == bottle
+            assert command("close", other)["closed"]
+        assert p.returncode == 0
 
 
 def main():
@@ -87,6 +133,13 @@ def main():
         assert abs(cap["pos"][1] - 137.85) < 1e-6 and abs(cap["height"] - 16.2) < 1e-6
         assert tool("snapshot", b)["scene"] == bottle
         assert tool("preview", b, width=48) == b
+        assert tool("preview", b, width=64, height=36) == b
+        assert tool("render", b, width=36, height=64, spp=2) == b
+        for h in (0, True, 31, 513):
+            tool("preview", b, width=48, height=h, bad=True)
+        assert tool("snapshot", b)["scene"] == bottle
+        for command in ("save", "export", "preview"):
+            tool(command, b, out="not-a-file.png", bad=True)
         original = tool("undo", short)
         assert compact(start) == compact(tool("snapshot", original)["scene"])
         shortened = tool("redo", original)
@@ -121,6 +174,7 @@ def main():
         tool("snapshot", raised, bad=True)
         reopened = tool("open", scene=snapshot)
         assert tool("snapshot", reopened)["scene"] == snapshot
+    local_files(bottle)
     print("PASS sessions: fit, isolation, revision, undo/redo, opt-in images, 2 KiB and reopen")
 
 

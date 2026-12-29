@@ -284,8 +284,10 @@ def render_timeout():
 class PhotoStream:
     """One Node/Dawn device per animation. No output until a full shutter commits."""
 
-    def __init__(self, width, spp, slices, software, height=None, profile=False):
+    def __init__(self, width, spp, slices, software, height=None, profile=False, resident=False):
         self.args = ['node', PHOTO_RUNNER, str(width), str(spp), '--stream', str(slices), '--pages']
+        if resident:
+            self.args.append("--resident")
         if profile:
             self.args.append("--profile")
         self.height = width if height is None else height
@@ -301,6 +303,7 @@ class PhotoStream:
     def push(self, packet, expected):
         pixels = self.width * self.height
         if (self.software and expected > SOFTWARE_BAND_BYTES and self.slices == 1
+                and '--resident' not in self.args
                 and expected in (16 * pixels, 48 * pixels) and probe_adapter().software):
             return self._bands(packet, expected // pixels)
         return self._push(packet, expected)

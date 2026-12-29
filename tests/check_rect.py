@@ -16,7 +16,7 @@ from check_animation import ROOT, Session, scene
 from check_photo_gpu import SCENE
 import device
 from animation import frame_key
-from vision import pixels
+from vision import coverage, pixels
 
 
 def render(s, folder, label, w, h=None, suffix="png", **opts):
@@ -60,12 +60,14 @@ def parity(cpu, gpu):
     print("PASS RGB8: RMSE %.3f, within two %.5f, max %d" % (rmse, share, max(err)))
 
 
-def shutter(s, folder, name, gpu, noise, software, temporal=True, slices=2):
+def shutter(s, folder, name, gpu, noise, software, temporal=True, slices=2, resident=False):
     s.update(scene())
     opts = dict(start=0, end=1, fps=3, width=56, height=31, spp=64, shutter=.6,
                 slices=slices, temporal=temporal, device="gpu" if gpu else "cpu",
                 allow_software=gpu and software, profile=True, out=str(folder / name),
                 photo=dict(denoise=True, detail=True, bounces=3, blue_noise=True, seed=73))
+    if resident:
+        opts["resident"] = True
     if noise:
         opts["photo"].update(noise=.5, edge_samples=64)
     key = frame_key(s.model, opts, ROOT / "build/studio")
@@ -80,7 +82,7 @@ def shutter(s, folder, name, gpu, noise, software, temporal=True, slices=2):
             assert row["stages"] is None and "gpu_profile" not in row
         else:
             stages = row["stages"]
-            assert all(v >= 0 for v in stages.values()) and stages["resolve_ms"] > 0
+            assert all(v >= 0 for v in stages.values()) and (resident or stages["resolve_ms"] > 0)
             assert stages["packet_ms" if gpu else "cpu_sample_ms"] > 0
     if noise:
         assert all(min(16*slices, 64) <= r["mean_spp"] <= 64 for r in rows)
@@ -89,13 +91,57 @@ def shutter(s, folder, name, gpu, noise, software, temporal=True, slices=2):
     if gpu:
         assert all(r["compute_submissions"] <= r["compute_dispatches"] for r in rows)
         assert not software or all(r["render_ms"] is None for r in rows if r["fallback"])
+    if resident:
+        assert all(r["resident"] and r["readback_bytes"] == 56*31*16 for r in rows)
     frames = [pixels(Path(r["path"])) for r in rows]
     assert all(frame[:3] == (56, 31, 3) for frame in frames)
     assert len({frame[-1] for frame in frames}) == 3
     return b"".join(frame[3] for frame in frames)
 
 
+def gate_chart(s, folder, gpu=False, software=False, width=192, height=108):
+    # 1 mm covers height/108 pixels at the front faces. A centre crop,
+    # incorrect aspect or horizontal FOV will lose the corner targets.
+    parts = {f"p{i}": dict(shape="box", material="red", size=[7, 7, 1],
+                          pos=[x, 100+y, -.5])
+             for i, (x, y) in enumerate([(x, y) for x in (-86, 86) for y in (-44, 44)])}
+    parts["disk"] = dict(shape="cylinder", radius=27, height=1, sides=128,
+                         material="red", pos=[0, 100, -.5], rot=[90, 0, 0])
+    s.update(dict(version=1, parts=parts, materials=dict(red=dict(color=[.85, .003, .003],
+                  rough=.87, metal=0)), background=[.5, .5, .5],
+                  camera=dict(eye=[0, 100, 500], target=[0, 100, 0],
+                              fov=math.degrees(2*math.atan(54/500)))))
+    if width == 192 and height == 108:
+        mask, info = coverage(s, width, height=height)
+        assert len(mask) == width * height and info["height"] == height
+        assert not info["hidden"] and not info["border_pixels"]
+        assert all(mask[y*width+x] for y in (10, 98) for x in (10, 182))
+        assert len(coverage(s, 32, height=51)[0]) == 32*51
+        assert len(coverage(s, 1, height=57)[0]) == 57
+        rejects(lambda: coverage(s, 32, height=1025))
+        rejects(lambda: s.request("rect 1025 coverage 32 0 1 20 0 1 0 30"))
+    for i, opts in enumerate([dict(depth=1), dict(photo=dict(bounces=2))]):
+        rgb, _ = render(s, folder, f"chart-{width}-{gpu}-{i}", width, height,
+                        spp=8, device="gpu" if gpu else "cpu",
+                        allow_software=software, **opts)
+        def red(x, y):
+            k = 3*(int(y*height/108)*width + int(x*height/108))
+            r, g, b = rgb[k:k+3]
+            return r > 50 and r > 1.35*max(g, b)
+        for x in (10, 182):
+            for y in (10, 98):
+                assert red(x, y), (x, y, i, "missing corner")
+                assert not red(x, y-7) and not red(x, y+7)
+        extent = [sum(red(96+a*t, 54+b*t) for t in range(-42, 42)) for a, b in ((1, 0), (0, 1))]
+        assert all(abs(v-54) <= 2 for v in extent) and abs(extent[0]-extent[1]) <= 2, (i, extent)
+        print("PASS circle: horizontal/vertical diameters in mm", extent, "at", width, height,
+              "and four corners", "Photoreal" if i else "Fast", "GPU" if gpu else "CPU")
+
+
 def check(s, folder, gpu, software):
+    gate_chart(s, folder)
+    if gpu:
+        gate_chart(s, folder, True, software)
     s.update(SCENE)
     photo = dict(denoise=True, detail=True, bounces=3, glare=.1)
     for i, opts in enumerate([dict(depth=1, spp=9), dict(photo=photo, spp=9)]):
@@ -136,6 +182,9 @@ def check(s, folder, gpu, software):
             with patch.dict(os.environ, PRISMA_WEBGPU_PAGE_KIB="8", PRISMA_WEBGPU_BATCH="5"):
                 test = shutter(s, folder, f"gpu-{noise}", True, noise, software)
             parity(base, test)
+            resident = shutter(s, folder, f"resident-{noise}", True, noise, software, resident=True)
+            parity(base, resident)
+    rejects(lambda: shutter(s, folder, "bad", False, False, False, resident=True))
     # With 16 per interval no pixel can stop early. Different grouping can
     # only introduce rounding differences, not a change of exposure time.
     x = shutter(s, folder, "x", False, False, False, False, 4)

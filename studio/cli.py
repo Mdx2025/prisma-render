@@ -495,7 +495,7 @@ class Session:
         encoded = elapsed(encoding)
         writing = now()
         result = save(path, body) if view is None else {"png": body}
-        if meta.get("stages"):
+        if profile and meta.get("stages"):
             meta["stages"].update(encode_ms=encoded, write_ms=elapsed(writing))
         return dict(
             **result,
@@ -512,7 +512,7 @@ class Session:
     def animate(self, opts, *, pilot=None):
         begin = now()
         fields(opts, "out photo start end fps width spp",
-               "height profile shutter slices workers camera vapor device allow_software resume shard shards temporal auto_profile")
+               "height profile resident shutter slices workers camera vapor device allow_software resume shard shards temporal auto_profile")
         profiling = opts.get("profile", False)
         require(type(profiling) is bool, "profile must be boolean")
         start, end = (number(opts[k], 0, 3600) for k in ("start", "end"))
@@ -540,6 +540,14 @@ class Session:
         resume = opts.get("resume", False)
         require(type(allow) is bool and (not allow or mode == "gpu"),
                 "allow_software requires --device gpu")
+        resident = opts.get("resident", False)
+        require(type(resident) is bool, "resident must be boolean")
+        if resident:
+            cfg = opts["photo"]
+            require(mode == "gpu" and cfg.get("denoise") and cfg.get("detail")
+                    and not cfg.get("oidn") and spp > 1,
+                    "resident needs gpu, denoise and detail, no OIDN, and at least two samples")
+            require(w*h <= 2560*1080, "resident film exceeds 2560 x 1080 pixels; use paged WebGPU")
         require(type(resume) is bool and not (resume and allow), "invalid resume mode")
         require(not resume or mode == "cpu", "resume requires fixed CPU rendering")
         require(spp <= 256 and w <= 8192, "invalid Photoreal budget")
@@ -602,7 +610,7 @@ class Session:
                     if temporal and not gpu and choice.device == "gpu":
                         self.request("photo-history 1")  # discard any failed-device history
                     if gpu and not stream:
-                        stream = device.PhotoStream(w, spp, slices, allow, h, profiling)
+                        stream = device.PhotoStream(w, spp, slices, allow, h, profiling, resident)
                     meta = {}
                     packet_ms = 0
                     for i, t in enumerate(slice_times(center, shutter / fps, slices)):
@@ -622,15 +630,20 @@ class Session:
                             packet = self.request(tokens(["photo-gpu", *view, *extra]))
                             packet_ms += elapsed(started_render)
                             cfg = opts["photo"]
-                            expected = w*h*device.stride(cfg) if i+1 == slices else 0
+                            stride = 16 if resident else device.stride(cfg)
+                            expected = w*h*stride if i+1 == slices else 0
                             body, meta = stream.push(packet, expected)
+                            require(meta.get("resident", False) is resident, "unexpected GPU film type")
                             if "auto_profile" in opts:
                                 profile = opts["auto_profile"]
                                 require((meta.get("backend"), meta.get("adapter")) ==
                                         (profile.get("backend"), profile.get("adapter")),
                                         "adapter changed after calibration")
                             if expected:
-                                args = device.develop(cfg, w, spp, False, view, extra, body, h, slices)
+                                if resident:
+                                    args = [*device.gate(w, h), "photo-resolved", w, spp, *view, *extra]
+                                else:
+                                    args = device.develop(cfg, w, spp, False, view, extra, body, h, slices)
                                 rgb = self.request(tokens(args), body)
                         else:
                             pending = True
@@ -826,6 +839,8 @@ def main():
             for key in ("width", "spp"):
                 p.add_argument("--" + key, type=int, required=True)
             if name == "animate":
+                p.add_argument("--resident", action="store_true", default=None,
+                               help="keep sample selection, exposure and spatial filtering on the GPU")
                 p.add_argument("--device", choices=("auto", "cpu", "gpu"))
                 p.add_argument("--allow-software", action="store_true")
                 p.add_argument("--auto-profile", metavar="PROFILE.json",
@@ -920,7 +935,7 @@ def main():
                             line = sys.stdin.buffer.readline(LIMIT + 1)
                         raise ValueError(f"input exceeds {LIMIT >> 30} GiB")
                     cmd = parse(line)
-                    reply = session.action(cmd) if docs is None else docs.request(session, cmd)
+                    reply = session.action(cmd) if docs is None else docs.request(session, cmd, local=True)
                     output(ok=True, **(dict(content=reply) if isinstance(reply, list) else reply))
                 except ERRORS as e:
                     output(ok=False, error=str(e))

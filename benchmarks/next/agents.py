@@ -5,6 +5,7 @@ usage, billing or the success rate of an autonomous agent.
 """
 
 import argparse
+from base64 import b64decode
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -154,6 +155,7 @@ class Client:
         self.method, self.folder, self.row, self.enc = method, folder, row, enc
         self.p = None
         self.opens = 0
+        self.last_image = None
 
     def close(self):
         if self.p:
@@ -198,7 +200,7 @@ class Client:
             if self.method == "session":
                 cmd.append("--sessions")
         self.record("request", "prisma "+" ".join(Path(x).name for x in cmd[2:]))
-        self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.p = subprocess.Popen(cmd, cwd=self.folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         if self.method == "mcp":
             self.exchange(dict(jsonrpc="2.0", id=0, method="initialize", params=dict(
                 protocolVersion="2025-06-18", capabilities={}, clientInfo={})))
@@ -234,17 +236,34 @@ class Client:
                 self.changes.update(patch)
                 self.row["images"] += 1
                 encoded = result["content"][-1]["data"]
+                self.last_image = b64decode(encoded, validate=True)
                 self.row["image_chars"] += len(encoded)
                 if self.enc:
                     self.row["image_wire_tokens"] += len(self.enc.encode_ordinary(encoded))
 
+    def show(self):
+        # Tasks 10 and 18 actually request the resulting images. Reuse the
+        # MCP preview already received; both local clients can save a PNG.
+        if self.method == "mcp":
+            image = self.last_image
+        else:
+            dest = "view" + str(self.row["calls"]) + ".png"
+            request = (dict(op="preview", **self.ref, width=32, out=dest) if self.method == "session"
+                       else dict(preview=dict(width=32, spp=2, out=dest)))
+            answer = self.exchange(request)
+            image = (self.folder/dest).read_bytes()
+            require(answer["ok"] and answer["bytes"] == len(image), "failed preview")
+            self.row["images"] += 1
+            self.row["image_file_bytes"] += len(image)
+        require(image and image.startswith(b"\x89PNG"), "missing requested view")
+        self.row["requested_views"].append(sha256(image).hexdigest())
+
     def snapshot(self, count):
-        if self.method == "session":
-            return self.exchange(dict(op="snapshot", **self.ref), count=count)["scene"]
-        if self.method == "live":
-            dest = self.folder / f"save{self.row['calls']}.json"
-            require(self.exchange({"save": str(dest)}, count=count)["ok"], "failed to save")
-            return read(dest)
+        if self.method in ("live", "session"):
+            dest = f"save{self.row['calls']}.json"
+            cmd = (dict(op="save", **self.ref, out=dest) if self.method == "session" else {"save": dest})
+            require(self.exchange(cmd, count=count)["ok"], "failed to save")
+            return read(self.folder/dest)
         return self.scene
 
     def act(self, cmd, patch, expect_error):
@@ -267,7 +286,8 @@ class Client:
 
 def attempt(i, trial, method, checker, enc):
     row = dict(task=i, trial=trial, method=method, calls=0, request_bytes=0, reply_bytes=0,
-               max_edit_bytes=0, images=0, image_chars=0, loaded_file_bytes=0, cached_tokens=None, ok=False)
+               max_edit_bytes=0, images=0, image_chars=0, image_file_bytes=0,
+               requested_views=[], loaded_file_bytes=0, cached_tokens=None, ok=False)
     if enc:
         row.update(request_tokens=0, reply_tokens=0, loaded_file_tokens=0, image_wire_tokens=0)
     with TemporaryDirectory() as tmp:
@@ -280,8 +300,12 @@ def attempt(i, trial, method, checker, enc):
             state = deepcopy(source)
             for cmd, patch, invalid in sequence:
                 client.act(cmd, patch, invalid)
+                if i in (10, 18):
+                    client.show()
                 if not invalid and patch:
                     state = edit(state, patch)
+            if i in (10, 18):
+                require(len(set(row["requested_views"])) == 2, "same view twice")
             row["client_ms"] = round((perf_counter()-started)*1000, 3)
             actual = client.snapshot(False)  # Grader, never shown to the client.
             require(same(actual, state), "wrong final scene")
@@ -320,6 +344,9 @@ def main():
                             print(i, method, item["error"], flush=True)
                         rows.append(item)
                         print(wire(item), file=stream, flush=True)
+    for task in (10, 18):
+        views = {tuple(row["requested_views"]) for row in rows if row["task"] == task and row["ok"]}
+        require(len(views) <= 1, "different requested views between clients")
     for method in METHODS:
         group = [a for a in rows if a["method"] == method]
         ok = sum(a["ok"] for a in group)

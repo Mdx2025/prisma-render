@@ -39,6 +39,7 @@ def definitions(sessions=False):
         set=dict(type="object", description="Optional patch keyed by existing dotted paths."),
         time=dict(type="number", minimum=0, maximum=3600),
         width=dict(type="integer", minimum=32, maximum=512),
+        height=dict(type="integer", minimum=32, maximum=512, description="Image rows; defaults to width."),
     )
     tools = [
         tool(
@@ -52,7 +53,7 @@ def definitions(sessions=False):
             "Fit an upright silhouette from a base64 PNG. Returns editable geometry, not a 3D scan.",
             dict(
                 png=dict(type="string"),
-                side_png=dict(type="string", description="Optional right view for hull."),
+                side_png=dict(type="string", description="Optional right view for a hull or carton."),
                 top_png=dict(type="string", description="Overhead view (+X right, -Z up), with side_png."),
                 mode=dict(type="string", enum=["lathe", "loft", "hull", "inflate", "auto", "bottle", *FAMILIES]),
                 height=dict(type="number", minimum=1, maximum=2000),
@@ -157,9 +158,10 @@ def call(session, params, documents=None):
     photo = name == "prisma_render"
     repair = name == "prisma_reframe"
     require(repair or name in ("prisma_preview", "prisma_render"), "unknown tool")
-    optional = "ground occupancy" if repair else ("device spp" if photo else "device")
+    optional = "ground occupancy" if repair else ("device spp height" if photo else "device height")
     fields(args, "", "scene subject set width time " + optional)
     width = count(args.get("width", 256), 32, 512)
+    height = count(args.get("height", width), 32, 512)
     spp = count(args.get("spp", 12 if photo else 2), 1, 64)
     t = number(args.get("time", 0), 0, 3600)
     require(("scene" in args) != ("subject" in args), "supply either scene or subject")
@@ -185,7 +187,7 @@ def call(session, params, documents=None):
     with TemporaryDirectory() as d:
         path = Path(d) / "preview.png"
         mode = args.get("device", "cpu")
-        options = dict(width=width, spp=spp, device=mode, out=str(path))
+        options = dict(width=width, height=height, spp=spp, device=mode, out=str(path))
         if mode == "cpu":
             options["workers"] = 3
         if photo:
@@ -204,10 +206,14 @@ def call(session, params, documents=None):
             options.update(photo=config)
         result = session.action({"render" if photo else "preview": options})
         image = b64encode(path.read_bytes()).decode("ascii")
-    info = review(session)
+    # Keep the legacy square diagnostic grid for existing callers. An
+    # explicit gate returns the centre-sampled mask of that exact rectangle.
+    info = review(session, width=width, height=height) if "height" in args else review(session)
     info["render"] = {k: result[k] for k in (
         "width", "spp", "backend", "requested_device", "device", "adapter", "device_fallback", "render_ms"
     ) if k in result}
+    if "height" in args:
+        info["render"]["height"] = result["height"]
     return [text(info), dict(type="image", mimeType="image/png", data=image)]
 
 

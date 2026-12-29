@@ -1,0 +1,44 @@
+{
+  "input_sha256": "b7d7ca671366cdebedaf2e9053eaee7a97d60d1264979ef35960490f21d73fde",
+  "width": 768,
+  "spp": 128,
+  "workers": 12,
+  "cases": {
+    "single": {
+      "fit_and_review_ms": 50.71790888905525,
+      "iou_front": 0.9721208963001563,
+      "parts": [
+        "subject"
+      ],
+      "render_ms": 19870.979,
+      "sha256": "81d6be8347a85ec492c3f565c1b9d9032ac0de4d4d2696dd47830ed93b9e0c0b"
+    },
+    "generator": {
+      "fit_and_review_ms": 43.57498185709119,
+      "iou_front": 0.8928776329809032,
+      "parts": [
+        "bottle_shell",
+        "bottle_cap",
+        "bottle_ring",
+        "bottle_fill"
+      ],
+      "render_ms": 25787.048,
+      "sha256": "72f190eee52745c5160048ed0b83c5fe48f307721b642bdd77f352711f9d51e5",
+      "seat_delta_mm": 0.0,
+      "uncorrected_mm": 2.025
+    },
+    "observed": {
+      "fit_and_review_ms": 50.392149947583675,
+      "iou_front": 0.9698175214044799,
+      "parts": [
+        "bottle_shell",
+        "bottle_fill",
+        "bottle_cap"
+      ],
+      "render_ms": 22138.008,
+      "sha256": "0b95da6e3fdfd08f728f328a81065690b2be8a40e90e4bd0b49760a00fddc601",
+      "seat_delta_mm": -1.4210854715202004e-14,
+      "uncorrected_mm": 2.4943052391799556
+    }
+  }
+}

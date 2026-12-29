@@ -66,7 +66,8 @@ def check_kit(session, dest):
     session.update(turned)
     path = dest.with_suffix(".restored.png")
     session.frame(dict(out=str(path), photo=read(dest / "photo.json"),
-                       width=report["still"]["width"], spp=report["still"]["spp"]))
+                       width=report["still"]["width"], height=report["still"]["height"],
+                       spp=report["still"]["spp"]))
     require(path.read_bytes() == (dest / "before-45.png").read_bytes(),
             "different CPU image after GLB recovery")
     changed = read(dest / "after-45.json")

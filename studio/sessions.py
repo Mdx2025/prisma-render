@@ -1,4 +1,4 @@
-"""Process-local Studio documents for an opt-in MCP tool. No filesystem handles."""
+"""Process-local Studio documents. Only the local CLI may write files."""
 
 from collections import deque
 from dataclasses import dataclass, field
@@ -89,13 +89,14 @@ class Documents:
         status = session.update(scene)
         require(not status.get("notes"), "incomplete scene; no changes recorded")
 
-    def request(self, session, args):
+    def request(self, session, args, *, local=False):
         from author import study
         from bottle import adjust
         from cli import edit
         from vision import frame
 
-        fields(args, "op", "scene subject reference id revision set adjust copy finish paths occupancy width spp device")
+        fields(args, "op", "scene subject reference id revision set adjust copy finish paths occupancy width height spp device"
+               + (" out" if local else ""))
         op = args["op"]
         if op == "open":
             fields(args, "op", "scene subject reference")
@@ -120,8 +121,10 @@ class Documents:
             return dict(id=key, revision=0, **details)
 
         options = {"edit": "set adjust copy finish", "get": "paths", "reframe": "occupancy",
-                   "preview": "width device", "render": "width spp device",
+                   "preview": "width height device", "render": "width height spp device",
                    "snapshot": "", "close": "", "undo": "", "redo": ""}
+        if local:  # CLI only. The MCP transport must never accept client paths.
+            options.update(save="out", export="out", preview="width height device out")
         require(isinstance(op, str) and op in options, "unknown session operation")
         fields(args, "op id revision", options[op])
         key = args["id"]
@@ -139,12 +142,22 @@ class Documents:
             paths = args.get("paths")
             require(isinstance(paths, list) and 0 < len(paths) <= 64, "request 1..64 paths")
             return dict(info, values={p: lookup(doc.scene, p) for p in paths})
+        if local and (op in ("save", "export") or op == "preview" and "out" in args):
+            dest = args.get("out")
+            require(isinstance(dest, str) and dest, "expected an output path")
+            self.load(session, doc.scene)
+            if op == "preview":
+                frame_info = session.action({"preview": dict(
+                    device=args.get("device", "cpu"), width=args.get("width", 256),
+                    height=args.get("height", args.get("width", 256)), spp=2, out=dest)})
+                return dict(info, path=frame_info["path"], bytes=frame_info["bytes"])
+            return dict(info, **session.action({op: dest}))
         if op in ("preview", "render"):
             # The caller explicitly requested an image. Reuse the stateless
             # tool with the correct document even if another handle ran last.
             from agent_stdio import call, text
 
-            options = {k: args[k] for k in ("width", "spp", "device") if k in args}
+            options = {k: args[k] for k in ("width", "height", "spp", "device") if k in args}
             return [text(info), *call(session, dict(name="prisma_" + op,
                                                    arguments=dict(scene=doc.scene, **options)))]
 

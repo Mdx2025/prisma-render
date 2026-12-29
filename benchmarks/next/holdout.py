@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "studio"))
 from cli import Session
 from components import fit_parts
+from box_boundary import top_seam
 from create import orbit
 from model import read, require
 from sessions import Documents
@@ -24,6 +25,7 @@ from vision import Reference, coverage, fit, iou, normalize
 
 DEVELOPMENT = {"container": [26, 71], "carton": [46, 67], "mug": [10, 45]}
 RESERVED = {"container": [5, 24, 61, 92], "carton": [1, 31, 54, 79], "mug": [16, 43, 59, 81]}
+FOLLOWUP = {"container": [50, 70, 72, 95], "carton": [39, 84, 96, 98], "mug": [11, 89, 97]}
 PITCH = 18
 MASK = 12
 
@@ -93,7 +95,10 @@ def build(session, front, folder, cases):
                 try:
                     mode = family
                     if route == "parts":
-                        data, report = fit_parts(session, image, 150, family, elevation=PITCH)
+                        ratio = None
+                        if cases == FOLLOWUP and family == "carton":
+                            ratio, _ = top_seam(image, list(image.rows())[::-1], math.sin(math.radians(PITCH)))
+                        data, report = fit_parts(session, image, 150, family, elevation=PITCH, depth=ratio)
                     else:
                         mode = {"container": "lathe", "carton": "hull", "mug": "auto"}[family]
                         data, _, report = fit(session, image, 150, mode)
@@ -217,10 +222,12 @@ def main():
     p.add_argument("step", choices=("fit", "score"))
     p.add_argument("photos", type=Path)
     p.add_argument("recipes", type=Path)
-    p.add_argument("--dev", action="store_true")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--dev", action="store_true")
+    group.add_argument("--followup", action="store_true")
     p.add_argument("--out", type=Path)
     args = p.parse_args()
-    cases = DEVELOPMENT if args.dev else RESERVED
+    cases = DEVELOPMENT if args.dev else FOLLOWUP if args.followup else RESERVED
     with subprocess.Popen([ROOT / "build/studio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
         s = Session(worker)
         if args.step == "fit":

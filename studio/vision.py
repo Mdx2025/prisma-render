@@ -12,7 +12,9 @@ import zlib
 from model import require, tokens, number
 
 
-def coverage(session, width=192, side=False, fov=None, top=False):
+def coverage(session, width=192, side=False, fov=None, top=False, *, height=None):
+    rows = width if height is None else height
+    require(type(rows) is int and 1 <= rows <= 1024, "invalid mask height")
     c = session.model.camera
     if top:
         x, y, z, a, b, d = c[:6]
@@ -22,10 +24,11 @@ def coverage(session, width=192, side=False, fov=None, top=False):
     elif side:
         x, y, z, a, b, d = c[:6]
         c = [a + z - d, y, d - x + a, *c[3:]]
-    raw = session.request(tokens(["coverage", width, *c[:6], c[9] if fov is None else fov]))
+    gate = [] if rows == width else ["rect", rows]
+    raw = session.request(tokens([*gate, "coverage", width, *c[:6], c[9] if fov is None else fov]))
     names = session.model.names()
     size = 2 if len(names) < 65536 else 4
-    require(isinstance(raw, bytes) and len(raw) == width * width * size, "invalid coverage buffer")
+    require(isinstance(raw, bytes) and len(raw) == width * rows * size, "invalid coverage buffer")
     ids = memoryview(raw).cast("H" if size == 2 else "I")
     counts = Counter(ids)
     by_name = {key: counts[i + 1] for i, key in enumerate(names)}
@@ -36,8 +39,11 @@ def coverage(session, width=192, side=False, fov=None, top=False):
         + sum(mask[width:-width:width])
         + sum(mask[2 * width - 1 : -width : width])
     )
+    if rows == 1 or width == 1:
+        edges = sum(mask)
     return mask, dict(
         width=width,
+        **({} if height is None else dict(height=height)),
         visible_pixels=sum(mask),
         border_pixels=edges,
         first_hits=by_name,
@@ -402,8 +408,9 @@ def topology(session):
     return defects
 
 
-def review(session, reference=None, width=192, deep=False, side=None, fov=None, top=None):
-    mask, result = coverage(session, width, fov=fov)
+def review(session, reference=None, width=192, deep=False, side=None, fov=None, top=None, *, height=None):
+    rows = width if height is None else height
+    mask, result = coverage(session, width, fov=fov, height=height)
     info = session.inspection()
     floor = info["bounds_mm"][1]
     result.update(
@@ -426,25 +433,25 @@ def review(session, reference=None, width=192, deep=False, side=None, fov=None, 
             reference_sha256=reference.digest,
             reference_mask_sha256=reference.mask_sha256,
             reference_mask=reference.method,
-            silhouette_iou=iou(reference.normalized, normalize(mask, width, width)),
+            silhouette_iou=iou(reference.normalized, normalize(mask, width, rows)),
         )
     if side:
-        side_mask, stats = coverage(session, width, side=True, fov=fov)
+        side_mask, stats = coverage(session, width, side=True, fov=fov, height=height)
         if not stats["visible_pixels"] or stats["border_pixels"]:
             issues.append("check_side_framing")
         result.update(
             side_reference_sha256=side.digest,
             side_reference_mask_sha256=side.mask_sha256,
             side_mask_sha256=stats["mask_sha256"],
-            side_silhouette_iou=iou(side.normalized, normalize(side_mask, width, width)),
+            side_silhouette_iou=iou(side.normalized, normalize(side_mask, width, rows)),
         )
     if top:
-        mask, stats = coverage(session, width, top=True, fov=fov)
+        mask, stats = coverage(session, width, top=True, fov=fov, height=height)
         if not stats["visible_pixels"] or stats["border_pixels"]:
             issues.append("check_top_framing")
         result.update(top_reference_sha256=top.digest, top_reference_mask_sha256=top.mask_sha256,
                       top_mask_sha256=stats["mask_sha256"],
-                      top_silhouette_iou=iou(top.normalized, normalize(mask, width, width)))
+                      top_silhouette_iou=iou(top.normalized, normalize(mask, width, rows)))
     result["warnings"] = issues
     return result
 

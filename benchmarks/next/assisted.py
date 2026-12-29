@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 
-from holdout import ROOT, RESERVED, PITCH, Session, camera, dump, editing, fit_parts, iou, photo, pose
+from holdout import ROOT, RESERVED, FOLLOWUP, PITCH, Session, camera, dump, editing, fit_parts, iou, photo, pose
 from create import Scene
 from export import png
 from model import require
@@ -42,11 +42,12 @@ def main():
     p = ArgumentParser(description=__doc__)
     p.add_argument("photos", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--followup", action="store_true")
     args = p.parse_args()
     with subprocess.Popen([ROOT/"build/studio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
         s = Session(worker)
         result = dict(assisted=True, scored_view=45, inputs=[0, 90], boxes=[], synthetic=third_view(s))
-        for i in RESERVED["carton"]:
+        for i in (FOLLOWUP if args.followup else RESERVED)["carton"]:
             front = photo(args.photos, i, 0)
             side = photo(args.photos, i, 90)
             item = dict(id=i, reference_sha256=[front.digest, side.digest])

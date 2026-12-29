@@ -178,15 +178,43 @@ static void gpu(const Scene &scene, Reader &r) {
 
 // Denoise and develop float32 sample sums returned by Dawn like a CPU frame.
 static void photoDevelop(const Scene &scene, Reader &r, bool guides, bool adaptive, TakeHistory *history,
-                         int height, int slices) {
-  int w = r.count(8192), spp = r.count(256), linear = r.count(1);
+                         int height, int slices, bool resolved = false) {
+  int w = r.count(8192), spp = r.count(256), linear = resolved ? 0 : r.count(1);
   const int rows = height ? height : w;
   if (w < 1 || spp < 1 || slices < 1 || spp % slices)
     throw std::invalid_argument("invalid Photoreal develop parameters");
   // Take the fixed-length body first: a live session must stay in step.
   Film film;
   auto start = Clock::now();
-  film.ingest(std::cin, w, rows, spp, linear, guides, adaptive, slices);
+  Frame frame;
+  std::vector<float> uncertainty;
+  if (resolved) {
+    // GPU-resident mode returns linear, spatially filtered RGB and variance
+    // of the unfiltered mean. Never apply the spatial filter a second time.
+    const size_t count = size_t(w) * rows;
+    if (count > 2560 * 1080)
+      throw std::invalid_argument("oversized GPU film");
+    frame.linear.resize(count);
+    if (history)
+      uncertainty.resize(count);
+    std::array<std::array<float, 4>, 1024> block;
+    bool valid = true;
+    for (size_t i = 0; i < count;) {
+      size_t n = min(count - i, block.size());
+      if (!std::cin.read(reinterpret_cast<char *>(block.data()), n * sizeof(block[0])))
+        throw std::runtime_error("incomplete resolved film");
+      for (size_t j = 0; j < n; ++j, ++i) {
+        auto [red, green, blue, variance] = block[j];
+        valid &= std::isfinite(red + green + blue + variance) && variance >= 0;
+        frame.linear[i] = {red, green, blue};
+        if (history)
+          uncertainty[i] = variance;
+      }
+    }
+    if (!valid)
+      throw std::runtime_error("invalid resolved film");
+  } else
+    film.ingest(std::cin, w, rows, spp, linear, guides, adaptive, slices);
   profile = {0, millis(start)};
   V eye = r.vec() * .01f, target = r.vec() * .01f;
   (void)r.vec();
@@ -195,12 +223,16 @@ static void photoDevelop(const Scene &scene, Reader &r, bool guides, bool adapti
   (void)vaporSettings(r);
   PhotoSet set(scene, r);
   const auto guide = pinhole(set, eye, target, fov).framed(w, rows);
-  if (adaptive != (set.noise > 0) || set.edgeSamples > spp)
-    throw std::invalid_argument("mismatched adaptive sample budget");
-  std::vector<float> uncertainty;
-  start = Clock::now();
-  auto frame = film.finish(defaultWorkers(), set, guide, history ? &uncertainty : nullptr);
-  profile.resolve = millis(start);
+  if (resolved) {
+    if (spp == 1 || !set.denoise || !set.detail || set.neural)
+      throw std::invalid_argument("incompatible resolved film");
+  } else {
+    if (adaptive != (set.noise > 0) || set.edgeSamples > spp)
+      throw std::invalid_argument("mismatched adaptive sample budget");
+    start = Clock::now();
+    frame = film.finish(defaultWorkers(), set, guide, history ? &uncertainty : nullptr);
+    profile.resolve = millis(start);
+  }
   if (history && !linear) {
     start = Clock::now();
     history->accumulate(frame, w, defaultWorkers(), set, guide, std::move(uncertainty));
@@ -250,7 +282,8 @@ int main() {
         if (!height || (command != "pixels" && command != "linear" && command != "photo-pixels" &&
                         command != "photo-linear" && command != "photo-slice" &&
                         command != "photo-slice-linear" && command != "photo-develop" &&
-                        command != "photo-guides" && !command.starts_with("photo-adapt")))
+                        command != "photo-guides" && command != "photo-resolved" && command != "coverage" &&
+                        !command.starts_with("photo-adapt")))
           throw std::invalid_argument("invalid rectangular render");
       }
       if (command == "update" || command == "instances") {
@@ -293,6 +326,8 @@ int main() {
         gpu(scene, r);
       else if (command == "photo-gpu")
         photoGpu(scene, r);
+      else if (command == "photo-resolved")
+        photoDevelop(scene, r, false, false, history.get(), height, 1, true);
       else if (command == "photo-develop" || command == "photo-guides" ||
                command == "photo-adapt" || command == "photo-adapt-guides" ||
                command == "photo-adapt-shutter" || command == "photo-adapt-shutter-guides") {
@@ -315,15 +350,17 @@ int main() {
         V eye = r.vec(), target = r.vec();
         Lens lens(eye * .01f, target * .01f, r.number());
         r.end();
-        if (w < 1)
-          throw std::invalid_argument("missing mask width");
+        const int rows = height ? height : w;
+        if (w < 1 || rows > 1024)
+          throw std::invalid_argument("invalid mask dimensions");
+        lens = lens.framed(w, rows);
         // Pinhole centre sample, including glass. Zero denotes background.
         // Two bytes per pixel, or four once a scene has more parts than that.
         const int size = scene.objects.size() < 65536 ? 2 : 4;
-        std::vector<char> ids(size_t(size) * w * w);
-        for (int y = 0; y < w; y++)
+        std::vector<char> ids(size_t(size) * w * rows);
+        for (int y = 0; y < rows; y++)
           for (int x = 0; x < w; x++) {
-            auto ray = lens.ray((x + .5f) / w, (y + .5f) / w, Samples{0, 0});
+            auto ray = lens.ray((x + .5f) / w, (y + .5f) / rows, Samples{0, 0});
             auto hit = scene.trace(ray);
             if (hit.id < 0)
               continue;

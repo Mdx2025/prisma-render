@@ -294,6 +294,37 @@ deforming field sees almost no advantage, as there is no reliable rigid
 correspondence. For the five-second flight, the camera tracks the tuft
 of seed 50 and shifts its focal plane as the seed leaves the flower.
 
+### Same 48 frames at two budgets
+
+```sh
+for samples in 192 48; do
+  python3 benchmarks/advance/motion.py --out "build/take-$samples" --cases field \
+    --width 1080 --workers 16 --seconds 2 --fps 24 --slices 2 --spp "$samples"
+done
+python3 benchmarks/advance/take_quality.py build/take-192 build/take-48
+```
+
+[Two full CPU takes](results/take-1080.json) of the new dynamic field,
+not the static Field model. One AMD EPYC 7413, 16 render threads, GCC
+13.3.0, 1080 × 1080, 24 fps, 0.42 shutter, two slices and temporal history.
+Each take has 48 distinct PNGs. Render the 192-spp take first, then the
+48-spp preview, **not** alternating. These are medians across different
+poses, not repeated timings of one pose.
+
+| Samples per pixel | Median frame (s) | Slowest frame (s) | Sum of render (s) | Take (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 192 | 30.18 | 74.80 | 1628.47 | 1634.23 |
+| 48 | 11.68 | 23.99 | 525.73 | 531.78 |
+
+The lower budget **changes the image**, not just the time. The median
+RGB8 RMSE was 6.090 (worst 6.648, zero-based frame 30);
+the median share of channels within two levels was
+84.69%. Median RMS change in the frame residual was
+7.796. These are decoded source PNGs, before video compression.
+The two takes use the same seed, unlike the independent reference in the
+small control above. The higher budget is not noise-free ground truth.
+No 10-second median was reached at either budget.
+
 ### Fine-strand filters
 
 ```sh
@@ -470,6 +501,30 @@ record both on each image and reject build changes during capture.
 All five met the RGB limits; none matched the CPU byte for byte. At
 least 99.91% of channels were within two on each shot. Keep the CPU path
 and the same build for exact references.
+
+#### Repeat on a second T4 allocation
+
+A [second free Colab session](results/repeat-t4.json) used the same shader,
+NVIDIA driver, Dawn version and two-vCPU Xeon class, but a fresh Studio
+worker built with GCC 13.3 for x86-64-v3 (AVX2). This is a replication,
+**not** a controlled benchmark of AVX2 versus SSE2 or a second GPU model.
+No `-march=native` build was used in either session. Repeat the 512² field
+and 256² dandelion commands above, with three pairs per case:
+
+| Scene | CPU median (s) | T4 median (s) | CPU / T4 | Profile |
+| --- | ---: | ---: | ---: | --- |
+| Field, 32 spp | 20.804 | 2.393 | 8.69× | GPU |
+| Dandelion, 24 spp | 5.727 | 2.345 | 2.44× | GPU |
+
+The four replay PNG hashes (two devices × two scenes) matched the
+corresponding files from the first allocation. Running
+`node tests/trajectory.mjs` with the physical adapter passed all 390
+boundary inputs. The five original scenes were also re-rendered, with
+per-shot shader and worker hashes. All five 1080² PNGs matched the
+first **T4** shots byte for byte (not the CPU references). Single render
+times in seconds: Field 24.470, Lens 23.730, Wish 88.704, Tide 95.009 and
+Bloom 88.065. This checks replay on the same class of device and software
+stack, not determinism across vendors.
 
 #### Transfer and interleaving
 

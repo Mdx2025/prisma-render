@@ -168,6 +168,55 @@ def hardware():
     return {f"{case}-{width}": tag for (case, width, _), tag in routes.items()}
 
 
+def repeated_hardware():
+    data = records("repeat-t4.json")
+    earlier = records("t4.json")
+    proof = data["numerical"]
+    root = DATA.parents[2]
+    assert proof["shader_sha256"] == earlier["shader_sha256"]
+    assert proof["test_sha256"] == sha256((root / "tests/trajectory.mjs").read_bytes()).hexdigest()
+    assert proof["output"] == "PASS 390 WebGPU trajectory boundary inputs"
+    assert not proof["adapter"]["fallback"] and "T4" in proof["hardware"]
+    assert proof["adapter"]["backend"] == "vulkan"
+    adapter = proof["adapter"]["adapter"]
+    different_worker = data["runs"][0]["worker_sha256"]
+    assert different_worker != earlier["runs"][0]["worker_sha256"]
+    assert len(data["runs"]) == 2 and {r["case"] for r in data["runs"]} == {"field", "wish"}
+    for r in data["runs"]:
+        p = r["profile"]
+        assert not p["software"] and p["adapter"] == adapter and p["backend"] == "vulkan"
+        prev, = [prior for prior in earlier["runs"] if prior["case"] == r["case"]
+                 and prior["profile"]["width"] == p["width"]]
+        assert prev["inputs"] == r["inputs"] and prev["profile"]["spp"] == p["spp"]
+        assert r["worker_sha256"] == different_worker
+        assert (r["pose"], r["triangles"]) == (prev["pose"], prev["triangles"])
+        assert p["sha256"] == prev["profile"]["sha256"]
+        for device in ("cpu", "gpu"):
+            assert r["replay"][device]["sha256"] == prev["replay"][device]["sha256"]
+            assert 0 < r["replay"][device]["render_ms"] <= r["replay"][device]["process_ms"]
+        assert len(p["cpu_ms"]) == len(p["gpu_ms"]) == 3
+        assert isclose(median(p["cpu_ms"]) / median(p["gpu_ms"]), r["median_ratio"])
+        assert isclose(p["rmse"], r["differences"][0]["rmse"])
+        assert isclose(p["within_two"], r["differences"][0]["within_two"])
+        assert all(v > 0 for v in p["cpu_ms"] + p["gpu_ms"])
+        eligible = p["rmse"] <= 1 and p["within_two"] >= .995 and median(p["gpu_ms"]) <= .9 * median(p["cpu_ms"])
+        assert p["recommendation"] == ("gpu" if eligible else "cpu")
+        assert r["replay"][p["recommendation"]]["requested"] == "auto"
+    controls = {row["case"]: row for row in records("full-t4.json")["shots"]}
+    assert set(data["album"]) == set(controls)
+    for name, shot in data["album"].items():
+        assert shot["build"] == {"worker_sha256": different_worker, "shader_sha256": proof["shader_sha256"]}
+        result = shot["result"]
+        assert result["device"] == "gpu" and result["requested_device"] == "gpu"
+        assert result["adapter"] == adapter and result["fallback"] is False
+        assert result["width"] == 1080 and result["spp"] == 192
+        assert result["ok"] and shot["status"] == 0
+        assert 0 < result["render_ms"] <= result["total_ms"] <= shot["process_ms"]
+    same = sum(s["sha256"] == controls[n]["sha256"] for n, s in data["album"].items())
+    assert same == len(controls)
+    return {"trajectory_boundary_inputs": 390, "matched_t4_repeats": same}
+
+
 def replay_proofs():
     t4 = records("t4.json")
     routing = records("routing-t4.json")
@@ -241,6 +290,30 @@ def filters():
     return {"edges": f["edges"], "settings": len(f["results"])}
 
 
+def take_quality():
+    info = records("take-1080.json")
+    frames = info["frames"]
+    assert len(frames) == 48 and info["width"] == 1080 and info["fps"] == 24
+    assert [r["frame"] for r in frames] == list(range(48))
+    assert info["case"] == "field" and info["workers"] == 16
+    assert info["temporal"] and info["slices"] == 2 and info["shutter"] == .42
+    assert all(0 <= r["rmse"] <= r["max_error"] <= 255 and 0 <= r["within_two"] <= 1 for r in frames)
+    for label, spp in (("reference", 192), ("candidate", 48)):
+        assert info[label]["spp"] == spp
+        times = [r[label + "_ms"] for r in frames]
+        assert min(times) > 0 and median(times) == info[label]["render_median_ms"]
+        assert isclose(sum(times), info[label]["render_ms"], abs_tol=.048)
+        assert max(times) == info[label]["render_max_ms"]
+        assert len({r[label + "_sha256"] for r in frames}) == len(frames)
+    assert median(r["rmse"] for r in frames) == info["median_rmse"]
+    assert median(r["within_two"] for r in frames) == info["median_within_two"]
+    assert frames[0]["delta_rmse"] is None
+    assert all(0 <= r["delta_rmse"] <= 510 for r in frames[1:])
+    assert median(r["delta_rmse"] for r in frames[1:]) == info["median_delta_rmse"]
+    assert max(r["rmse"] for r in frames) == info["worst_rmse"] == frames[info["worst_frame"]]["rmse"]
+    return {"frames_per_budget": len(frames), "median_rmse": info["median_rmse"]}
+
+
 def motion():
     info = records("filaments.json")
     low, high = info["isolated"]
@@ -262,4 +335,5 @@ if __name__ == "__main__":
         raise SystemExit("run without Python -O: this check uses assertions")
     print(json.dumps(dict(cpu=processors(), neutral=neutral(), software=software(),
                           hardware=hardware(), hardware_replay=replay_proofs(),
-                          filaments=motion(), filters=filters()), indent=2, allow_nan=False))
+                          repeated=repeated_hardware(),
+                          filaments=motion(), filters=filters(), take=take_quality()), indent=2, allow_nan=False))

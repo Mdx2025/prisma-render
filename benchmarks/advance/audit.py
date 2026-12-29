@@ -294,7 +294,7 @@ def take_quality():
     info = records("take-1080.json")
     frames = info["frames"]
     assert len(frames) == 48 and info["width"] == 1080 and info["fps"] == 24
-    assert [r["frame"] for r in frames] == list(range(48))
+    assert all(type(r["frame"]) is int and r["frame"] == i for i, r in enumerate(frames))
     assert info["case"] == "field" and info["workers"] == 16
     assert info["temporal"] and info["slices"] == 2 and info["shutter"] == .42
     assert all(0 <= r["rmse"] <= r["max_error"] <= 255 and 0 <= r["within_two"] <= 1 for r in frames)
@@ -310,7 +310,9 @@ def take_quality():
     assert frames[0]["delta_rmse"] is None
     assert all(0 <= r["delta_rmse"] <= 510 for r in frames[1:])
     assert median(r["delta_rmse"] for r in frames[1:]) == info["median_delta_rmse"]
-    assert max(r["rmse"] for r in frames) == info["worst_rmse"] == frames[info["worst_frame"]]["rmse"]
+    worst = info["worst_frame"]
+    assert type(worst) is int and 0 <= worst < len(frames)
+    assert max(r["rmse"] for r in frames) == info["worst_rmse"] == frames[worst]["rmse"]
     return {"frames_per_budget": len(frames), "median_rmse": info["median_rmse"]}
 
 

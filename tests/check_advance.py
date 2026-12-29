@@ -158,6 +158,25 @@ def check_sources(worker, folder):
     for change in (dict(slices=1), dict(shutter=.75), dict(temporal=True)):
         assert identity(maps) != identity(maps, **change)
 
+    # Explicitly selected denoisers are inputs to the pixels, but not
+    # to a recipe that leaves neural filtering off. No dlopen in this test.
+    ordinary = identity(maps)
+    library = folder / "libOpenImageDenoise.so.2"
+    plugin = folder / "libOpenImageDenoise_device_cpu.so.2.5.1"
+    library.write_bytes(b"lib A")
+    plugin.write_bytes(b"device A")
+    neural = dict(shot, photo=dict(shot["photo"], oidn=True))
+    def filtered_key():
+        return frame_key(session.model, neural, worker_path)
+    with patch.dict(os.environ, PRISMA_OIDN=str(library)):
+        first_filter = filtered_key()
+        plugin.write_bytes(b"device B")
+        second_filter = filtered_key()
+        library.write_bytes(b"lib B")
+        assert len({first_filter, second_filter, filtered_key()}) == 3
+        assert ordinary == identity(maps)
+        assert key == routing.fingerprint(session, shot, hardware)
+
     opts = dict(
         shot,
         start=0,

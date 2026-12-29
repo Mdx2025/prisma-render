@@ -13,6 +13,13 @@ from quality import ROOT, compare
 CASES = ("Field", "Lens", "Wish", "Tide", "Bloom")
 
 
+def build_identity():
+    return {
+        "shader_sha256": sha256((ROOT / "examples/compute/photo.wgsl").read_bytes()).hexdigest(),
+        "worker_sha256": sha256((ROOT / "build/studio").read_bytes()).hexdigest(),
+    }
+
+
 def verify(info, name, picture):
     meta = info["result"]
     if (
@@ -36,7 +43,10 @@ def verify(info, name, picture):
 
 def shoot(folder, inputs):
     folder.mkdir(exist_ok=False, parents=True)
+    identity = build_identity()
     for name in CASES:
+        if build_identity() != identity:
+            raise ValueError("worker or shader changed before capture")
         picture = folder / (name + ".png")
         start = perf_counter()
         job = subprocess.run(
@@ -48,7 +58,9 @@ def shoot(folder, inputs):
         elapsed = 1000 * (perf_counter() - start)
         if job.returncode:
             raise RuntimeError(job.stdout or "render did not complete")
-        doc = dict(process_ms=round(elapsed, 3), status=job.returncode,
+        if build_identity() != identity:
+            raise ValueError("worker or shader changed during capture")
+        doc = dict(build=identity, process_ms=round(elapsed, 3), status=job.returncode,
                    result=json.loads(job.stdout), sha256=sha256(picture.read_bytes()).hexdigest())
         verify(doc, name, picture)
         (folder / (name + ".json")).write_text(json.dumps(doc, allow_nan=False, indent=2) + "\n")
@@ -58,10 +70,22 @@ def shoot(folder, inputs):
 def report(folder, reference):
     rows = []
     adapter = None
+    identity = None
     for name in CASES:
         cpu, gpu = reference / (name + "-fixed.png"), folder / (name + ".png")
         doc = json.loads((folder / (name + ".json")).read_bytes())
         verify(doc, name, gpu)
+        build = doc.get("build")
+        # Legacy batches store session-level provenance in the study,
+        # not inside their original receipts. Never mix batch formats.
+        if rows and build != identity:
+            raise ValueError("mixed worker or shader receipts")
+        if build is not None:
+            if (set(build) != {"worker_sha256", "shader_sha256"}
+                    or any(not isinstance(s, str) or len(s) != 64
+                           or any(c not in "0123456789abcdef" for c in s) for s in build.values())):
+                raise ValueError("invalid capture identity")
+            identity = build
         observed = doc["result"]["adapter"]
         if adapter is not None and adapter != observed:
             raise ValueError("adapter changed")

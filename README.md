@@ -298,7 +298,8 @@ and [three-view fitting](docs/agent-creation.md#select-a-shape).
 These are explicit controls. A recipe with no device selection still runs
 on CPU. In a [paired test on one Xeon and NVIDIA T4](benchmarks/advance/README.md#nvidia-t4-on-vulkan),
 the 512² field rendered in 20.16 s on two virtual CPU cores and 2.32 s on
-WebGPU. The CPU won the small bubble and six-frame clock tests. Images
+WebGPU. This used a portable x86-64 CPU build (`ARCH=`, SSE2), not
+`-march=native`. The CPU won the small bubble and six-frame clock tests. Images
 passed the stated RGB tolerances, not a bit-exact equivalence test.
 
 ## Research scenes

@@ -1,6 +1,7 @@
 """Recompute summaries from the recorded evidence; never infer hardware timings."""
 
 import json
+from hashlib import sha256
 from math import isclose, isfinite
 from pathlib import Path
 from statistics import median
@@ -170,7 +171,15 @@ def hardware():
 def replay_proofs():
     t4 = records("t4.json")
     routing = records("routing-t4.json")
-    assert routing["shader_sha256"] == t4["shader_sha256"]
+    full = records("full-t4.json")
+    shader = DATA.parents[2] / "examples/compute/photo.wgsl"
+    assert sha256(shader.read_bytes()).hexdigest() == routing["shader_sha256"] == t4["shader_sha256"]
+    probe = records("translation.json")
+    assert probe["original_sha256"] == t4["shader_sha256"] and probe["executed"] is False
+    assert set(probe["output"]) == {"wgsl", "metal", "hlsl", "spv"}
+    assert all(x["size"] > 0 and len(x["sha256"]) == 64 for x in probe["output"].values())
+    assert full["session"]["shader_sha256"] == t4["shader_sha256"]
+    assert full["session"]["worker_sha256"] == t4["runs"][0]["worker_sha256"]
     observed = t4["runs"][0]["profile"]["adapter"]
     for row in routing["large"]:
         width = row["width"]
@@ -200,7 +209,7 @@ def replay_proofs():
         assert f["sha256"] == f["sha256_by_lane"][tag] == f["sha256_by_lane"]["hybrid"]
         assert 0 <= f["rmse"] <= 1 and .995 <= f["within_two"] <= 1
     reference = {r["case"]: r["milan"] for r in records("host-variation.json")}
-    for name, group in grouped(records("full-t4.json")["shots"], ORIGINAL):
+    for name, group in grouped(full["shots"], ORIGINAL):
         row, = group
         gpu = row["result"]
         assert gpu["device"] == "gpu" and gpu["adapter"] == observed and not gpu["fallback"]
@@ -211,6 +220,25 @@ def replay_proofs():
         assert 0 <= d["rmse"] <= 1 and .995 <= d["within_two"] <= 1
         assert not d["identical"] and row["cpu_sha256"] != row["sha256"]
     return dict(originals=len(reference), partitioned_frames=8, large_images=2)
+
+
+def filters():
+    f = records("filters.json")
+    assert f["reference_seed"] == 229 and f["reference_spp"] == 256
+    assert f["width"] == 384 and f["edges"] == 68988 and f["threshold"] == 16
+    assert len(f["results"]) == 8
+    for count in (16, 48):
+        items = {r["label"]: r for r in f["results"] if r["spp"] == count}
+        assert set(items) == {"raw", "spatial", "detail", "oidn"}
+        for row in items.values():
+            assert row["seed"] != f["reference_seed"] and row["render_ms"] > 0
+            assert 0 <= row["edge_mae"] <= 255 and 0 <= row["rmse"] <= 255
+            assert 0 <= row["edge_ratio"] <= 255 / f["threshold"]
+        oidn = items["oidn"]
+        assert oidn["repeated_sha256"] == [oidn["sha256"]] * 2
+        assert oidn["rmse"] < items["detail"]["rmse"]
+        assert oidn["edge_ratio"] < items["detail"]["edge_ratio"]
+    return {"edges": f["edges"], "settings": len(f["results"])}
 
 
 def motion():
@@ -234,4 +262,4 @@ if __name__ == "__main__":
         raise SystemExit("run without Python -O: this check uses assertions")
     print(json.dumps(dict(cpu=processors(), neutral=neutral(), software=software(),
                           hardware=hardware(), hardware_replay=replay_proofs(),
-                          filaments=motion()), indent=2, allow_nan=False))
+                          filaments=motion(), filters=filters()), indent=2, allow_nan=False))

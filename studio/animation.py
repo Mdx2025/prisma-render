@@ -69,6 +69,7 @@ def frame_key(model, opts, engine):
     """Content identity for a take, including imported mesh and material dependencies."""
     import hashlib
     import json
+    import os
     from pathlib import Path
 
     assets = list(model.imported.sources) if model.imported else []
@@ -80,6 +81,21 @@ def frame_key(model, opts, engine):
     for _, values in sorted(photo.get("textures", {}).items()):
         assets.extend(values[k] for k in ("color", "roughness", "normal", "height") if k in values)
     selected = {k: v for k, v in opts.items() if k not in ("out", "resume", "shard", "shards")}
+    if photo.get("oidn"):
+        # A different filter can change every pixel despite identical
+        # sampling. Track explicitly configured libraries for CPU resume
+        # and device profiles. Do not try to reproduce the system loader.
+        configured = os.environ.get("PRISMA_OIDN")
+        selected["oidn_library"] = configured
+        if configured and Path(configured).is_file():
+            library = Path(configured).resolve()
+            assets.append(library)
+            siblings = {
+                entry.resolve() for entry in library.parent.iterdir()
+                if entry.name.startswith(("libOpenImageDenoise_core.", "libOpenImageDenoise_device_cpu."))
+                and entry.is_file()
+            }
+            assets.extend(sorted(siblings))
     if "start" in selected:
         # Take identity is about pixels, not scheduling. Calibration keys
         # are separate and must still cover the machine and core count.

@@ -105,6 +105,10 @@ missing receipt alone requires rerendering and checking the existing PNG.
 The worker count and explicit vs implicit defaults do not change a take.
 The default shutter is 0.5 frame and the default slice count is **eight**;
 one slice is a different input. Use the same executable and asset paths.
+For an `oidn` recipe, set `PRISMA_OIDN` to the same absolute library path
+on every host. The key covers that file and adjacent core and CPU filter
+libraries. System loader resolution and external dependencies are not
+verified; keep these fixed as well. Restart after a library change.
 The manifest, frames and receipts are published only after the write
 succeeds. A crash can leave a reserved `.prisma-<32 lowercase hex>.part`
 file; regular files with that name are ignored, never promoted or deleted.

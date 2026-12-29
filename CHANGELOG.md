@@ -5,7 +5,8 @@
 - Extend Studio Photoreal to imported WebGPU scenes and multi-slice animation.
   Add paged readback, hardware calibration for stills and sequences,
   explicit CPU recovery, optional temporal filtering, resumable CPU takes
-  and independent frame lanes.
+  and independent frame lanes. Include explicitly configured OIDN
+  libraries in the CPU take and calibration keys.
 - Reduce rounding differences on thin geometry in the WebGPU shader.
   Report optional per-card memory snapshots in `prisma devices` and record
   [hardware and software checks](benchmarks/advance/README.md#device-checks).

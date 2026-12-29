@@ -18,8 +18,11 @@ from model import read
 
 
 def decode(path, width):
+    return decode_png(path.read_bytes(), width)
+
+
+def decode_png(data, width):
     """Read the RGB8, filter 0 PNGs produced by Studio, checking every CRC."""
-    data = path.read_bytes()
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("invalid PNG")
     at, parts = 8, []

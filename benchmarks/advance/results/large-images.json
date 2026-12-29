@@ -28,9 +28,9 @@
     "readback_bytes": 3221225472,
     "rgb_sha256": [
       "751f4981b1edf0bd3505bceb4ea254532ee0dc0c4d56a413879219288025ab9e",
-      "4cc93f7afbd728d89386da1f2cb5daf3eda03521c1e4ebe5a9922f58b36740df"
+      "eb071722a8397eb686e3bb1830c20cfd407a098c26591322c9d253816a41398d"
     ],
-    "outside_two": 3,
+    "outside_two": 9,
     "channels": 201326592
   }
 ]

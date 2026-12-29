@@ -294,6 +294,34 @@ deforming field sees almost no advantage, as there is no reliable rigid
 correspondence. For the five-second flight, the camera tracks the tuft
 of seed 50 and shifts its focal plane as the seed leaves the flower.
 
+### Fine-strand filters
+
+```sh
+# To include OIDN, point PRISMA_OIDN at an installed OIDN 2.x library.
+python3 benchmarks/advance/filters.py build/denoised --oidn
+```
+
+[One 384² crop](results/filters.json) of the 15,048-strand flight, four
+CPU threads on EPYC Milan. A separate, unfiltered 256-spp render (seed
+229) fixes the edge mask. We selected 68,988 horizontal/vertical adjacent
+pixel pairs differing by at least 16 display-luma levels. The edge columns
+are the mean absolute error of the gradient magnitude, and the ratio of
+summed magnitudes to the reference. Noise can inflate the latter. The
+reference is noisy too: neither statistic identifies all true edges.
+
+| 48 spp, seed 0 | RGB8 RMSE | Edge MAE | Edge ratio |
+| --- | ---: | ---: | ---: |
+| Unfiltered | 22.37 | 25.43 | 1.15 |
+| Spatial | 17.66 | 24.16 | 0.52 |
+| Detail | 15.47 | 19.23 | 0.78 |
+| OIDN 2.5.1 CPU | 11.66 | 20.75 | 0.45 |
+
+OIDN lowered global error, but the detail filter better preserved these
+contrasts at 48 spp. At 16 spp OIDN had lower error on both measures.
+OIDN gave identical hashes at 4, 1 and 4 workers for both budgets.
+It is an optional library, not a change to Studio's default output.
+Without `--oidn` the command compares just the three built-in options.
+
 ## Authoring and memory
 
 ```sh
@@ -371,7 +399,9 @@ NVIDIA T4 (15 GiB), Ubuntu 24.04.5, Vulkan 580.82.07, Node.js 22.23.5
 and Dawn via `webgpu` 0.6.2. The [records](results/t4.json) include the
 build, worker and shader hashes, warm medians' inputs, calibration cost
 and both fresh-process replays. This compares the devices **on this
-machine**, not a T4 against four or sixteen AMD cores.
+machine**, not a T4 against four or sixteen AMD cores. The worker was
+built with GCC 13.3 and `ARCH=` (portable x86-64, SSE2), **not** the
+default `-march=native`. Both devices used that same worker.
 
 ```sh
 # Use new output folders. No --allow-software in this test.
@@ -425,6 +455,9 @@ python3 benchmarks/advance/full_gpu.py build/physical --reference build/budgets
 [One T4 render per original](results/full-t4.json), 1080 × 1080, 192 fixed
 samples per pixel. The CPU **images** here come from the AMD Milan run.
 They are suitable for checking output, **not** a same-host speed ratio.
+The worker and shader hashes attached to this first album come from the
+calibration session, not individual image receipts. New `--shoot` runs
+record both on each image and reject build changes during capture.
 
 | Original | T4 seconds | RGB RMSE | Peak channel error |
 | --- | ---: | ---: | ---: |
@@ -534,6 +567,22 @@ by as much as 37 levels in the shutter tests.
 | [96² shutter](results/shutter-single.jsonl) | 24 | 0.297 | 99.913% | 0.301 |
 | [96² shutter with history](results/shutter-temporal.jsonl) | 24 | 0.297 | 99.942% | 0.322 |
 
+### Optional static translation check
+
+```sh
+mkdir -p build/naga
+printf '%s\n' '{}' > build/naga/package.json
+pnpm --dir build/naga add --save-exact --ignore-scripts naga-wasi-cli@0.1.0
+python3 benchmarks/advance/translate.py build/naga/node_modules/.bin/naga build/shaders
+```
+
+[Translation record](results/translation.json). On Linux, Naga generated
+MSL 2.4, HLSL and SPIR-V with compute entry points. The probe makes float
+literals explicit in a separate WGSL copy for Naga's type inference. It
+records both source hashes. It does not change the measured runtime
+source, run the generated code or validate a native API, device or driver.
+Neither the optional translator nor its output is needed by Prisma.
+
 ### Full-size paging check
 
 ```sh
@@ -546,7 +595,7 @@ python3 tests/check_large_photo.py --width 8192 --guided --allow-software
 [The two final runs](results/large-images.json) exercised a box with a
 single sample, a single bounce and guides. At 4096 square, 6 of 50,331,648
 RGB8 channels differed by more than two from CPU. At 8192 square, it was
-3 of 201,326,592. With 32 MiB pages the former took 25 pages, the latter
+9 of 201,326,592. With 32 MiB pages the former took 25 pages, the latter
 100 pages in four software-only bands. These are counts of **channels**
 after CPU development, not pixels, and not a test of heavy production
 scenes or memory use on a specific graphics card.

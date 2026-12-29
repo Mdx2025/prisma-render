@@ -67,7 +67,7 @@ def definitions(sessions=False):
         tool(
             "prisma_reframe",
             "Edit a native scene and fit the camera to both front and side. Returns editable JSON and verified first-hit diagnostics.",
-            {**{k: options[k] for k in ("scene", "subject", "set", "time", "width")},
+            {**{k: options[k] for k in ("scene", "subject", "set", "time", "width", "height")},
              "ground": dict(type="boolean", default=False),
              "occupancy": dict(type="number", minimum=0.1, maximum=0.95, default=0.82)},
         ),
@@ -158,7 +158,7 @@ def call(session, params, documents=None):
     photo = name == "prisma_render"
     repair = name == "prisma_reframe"
     require(repair or name in ("prisma_preview", "prisma_render"), "unknown tool")
-    optional = "ground occupancy" if repair else ("device spp height" if photo else "device height")
+    optional = "ground occupancy height" if repair else ("device spp height" if photo else "device height")
     fields(args, "", "scene subject set width time " + optional)
     width = count(args.get("width", 256), 32, 512)
     height = count(args.get("height", width), 32, 512)
@@ -177,9 +177,10 @@ def call(session, params, documents=None):
         ground = args.get("ground", False)
         require(type(ground) is bool, "ground must be boolean")
         occupancy = number(args.get("occupancy", 0.82), 0.1, 0.95)
-        corrected = frame(session, ground, both_views=True, occupancy=occupancy)
-        front = review(session, width=width)
-        _, side = coverage(session, width, side=True)
+        gate = (width, height) if width != height else None
+        corrected = frame(session, ground, both_views=True, occupancy=occupancy, gate=gate)
+        front = review(session, width=width, height=args.get("height"))
+        _, side = coverage(session, width, side=True, height=args.get("height"))
         for view in (front, side):
             require(view["visible_pixels"] and not view["border_pixels"],
                     "subject not framed at verification resolution")

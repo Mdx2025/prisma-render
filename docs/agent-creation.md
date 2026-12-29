@@ -259,7 +259,7 @@ subset over stdio (2025-06-18). Initialize the client, then call:
 | --- | --- | --- |
 | `prisma_study` | `{"subject":"sneaker"}` | Editable JSON |
 | `prisma_fit` | Base64 PNG in `png`, optional `mode`, `height`, `threshold` and `side_png` / `top_png` for hull or carton; `elevation` and `depth_ratio` on applicable templates | Editable JSON and silhouette diagnostics |
-| `prisma_reframe` | `scene` or `subject`; optional `set`, `time`, `width`, `ground` and `occupancy` | Edited native model, camera and first-hit review |
+| `prisma_reframe` | `scene` or `subject`; optional `set`, `time`, `width`, `height`, `ground` and `occupancy` | Edited native model, camera and first-hit review |
 | `prisma_preview` | `scene` or `subject`; optional edit map `set`, `time`, `width`, `height`, `device` | First-hit review and a Fast PNG |
 | `prisma_render` | Same, plus optional `spp` (1–64) | Review and a Photoreal PNG with fitted tabletop lights |
 
@@ -310,6 +310,12 @@ not just the selected shape. A good silhouette cannot recover hidden
 cavities, a scale without a reference length, or a complete material model.
 This is fitting to segmented views, not arbitrary-camera photogrammetry.
 `prisma_reframe` edits a native scene and chooses a camera before checking it.
+For a rectangle, give it the same width and height as the preview (for
+example, 320 × 180). The camera has a vertical field of view. Occupancy
+is the larger of fraction of width and fraction of height, over both
+views. The session operation `reframe` accepts the same gate and can be
+undone. Dimensions are not stored in the scene; specify them again when
+rendering.
 
 ## Turn references into an editable kit
 

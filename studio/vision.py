@@ -534,7 +534,7 @@ def fit(session, reference, height=150, mode="lathe", depth=None, side=None, top
     return scene, stats, report
 
 
-def frame(session, ground=False, *, both_views=False, occupancy=0.82):
+def frame(session, ground=False, *, both_views=False, occupancy=0.82, gate=None):
     """Fit the bounds and then refine occupancy by actual first-hit rays."""
     from cli import edit
 
@@ -558,22 +558,30 @@ def frame(session, ground=False, *, both_views=False, occupancy=0.82):
     cam = current["camera"]
     direction = [a - b for a, b in zip(cam["eye"], cam["target"])]
     radius = math.dist(lo, hi) / 2
-    d = 1.08 * radius / math.sin(math.radians(cam["fov"]) * 0.5)
+    # FOV is vertical. Use the smaller half-angle for a portrait gate,
+    # then refine with the actual front AND side rays. Preserve the
+    # original square search when callers omit the output dimensions.
+    w, h = gate if gate is not None else (128, 128)
+    angle = math.radians(cam["fov"]) * 0.5
+    if w < h:
+        angle = math.atan(math.tan(angle) * w / h)
+    d = 1.08 * radius / math.sin(angle)
     best = None
-    for _ in range(5):
+    for _ in range(5 if w == h else 10):
         eye = [a + v * d / math.hypot(*direction) for a, v in zip(target, direction)]
         data = edit(current, {"camera": dict(cam, eye=eye, target=target)})
         session.update(data, session.time)
-        mask, r = coverage(session, 128)
-        box = bounds(mask, 128, 128)
+        mask, r = coverage(session, w, height=h)
+        box = bounds(mask, w, h)
         boxes = [box]
         if both_views:
-            side, other = coverage(session, 128, side=True)
-            boxes.append(bounds(side, 128, 128))
-        if not all(boxes) or r["border_pixels"] or (both_views and other["border_pixels"]):
-            d *= 1.2
+            side, other = coverage(session, w, side=True, height=h)
+            boxes.append(bounds(side, w, h))
+        clipped = r["border_pixels"] or (both_views and other["border_pixels"])
+        if not all(boxes) or clipped:
+            d *= 1.2 if clipped or w == h else .7
             continue
-        size = max(max(b[2] - b[0], b[3] - b[1]) + 1 for b in boxes) / 128
+        size = max(max((b[2] - b[0] + 1) / w, (b[3] - b[1] + 1) / h) for b in boxes)
         error = abs(size - occupancy)
         if best is None or error < best[0]:
             best = error, data

@@ -120,7 +120,7 @@ class Documents:
             self.records[key] = Document(scene)
             return dict(id=key, revision=0, **details)
 
-        options = {"edit": "set adjust copy finish", "get": "paths", "reframe": "occupancy",
+        options = {"edit": "set adjust copy finish", "get": "paths", "reframe": "occupancy width height",
                    "preview": "width height device", "render": "width height spp device",
                    "snapshot": "", "close": "", "undo": "", "redo": ""}
         if local:  # CLI only. The MCP transport must never accept client paths.
@@ -169,7 +169,10 @@ class Documents:
             scene = actions[key_name](doc.scene, args[key_name])
         elif op == "reframe":
             self.load(session, doc.scene)
-            scene = frame(session, both_views=True, occupancy=number(args.get("occupancy", .82), .1, .95))
+            width = count(args.get("width", 256), 32, 512)
+            height = count(args.get("height", width), 32, 512)
+            scene = frame(session, both_views=True, occupancy=number(args.get("occupancy", .82), .1, .95),
+                          gate=(width, height) if width != height else None)
         else:
             stack = doc.undo if op == "undo" else doc.redo
             require(stack, "nothing to " + op)

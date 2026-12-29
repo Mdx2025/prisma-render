@@ -40,7 +40,7 @@ def client(p):
         assert bool(result.get("isError")) == bad, result
         content = result["content"]
         assert all(v["type"] == "text" for v in content) or op in ("preview", "render")
-        if op in ("edit", "undo", "redo") and not bad:
+        if op in ("edit", "reframe", "undo", "redo") and not bad:
             assert size <= 2048
         if op in ("preview", "render") and not bad:
             assert content[-1]["type"] == "image" and content[-1]["data"].startswith("iVBOR")
@@ -137,6 +137,12 @@ def main():
         assert tool("render", b, width=36, height=64, spp=2) == b
         for h in (0, True, 31, 513):
             tool("preview", b, width=48, height=h, bad=True)
+            tool("reframe", b, width=48, height=h, bad=True)
+        portrait = tool("reframe", b, width=64, height=144, occupancy=.66)
+        photo = tool("snapshot", portrait)["scene"]
+        assert photo["parts"] == bottle["parts"] and photo["camera"] != bottle["camera"]
+        assert tool("preview", portrait, width=64, height=144) == portrait
+        b = tool("undo", portrait)
         assert tool("snapshot", b)["scene"] == bottle
         for command in ("save", "export", "preview"):
             tool(command, b, out="not-a-file.png", bad=True)

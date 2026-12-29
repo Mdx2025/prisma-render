@@ -115,7 +115,12 @@ struct Haze {
   V color{1};
   float g = 0;
   Box box;
-  explicit operator bool() const { return density > 0; }
+  struct Puff {
+    V center;
+    float radius, extinction;
+  };
+  std::vector<Puff> puffs;
+  explicit operator bool() const { return density > 0 || !puffs.empty(); }
   // Entry and exit of the ray, or an empty span.
   bool span(const Ray &ray, float t, float &from, float &to) const {
     from = 0;
@@ -133,9 +138,39 @@ struct Haze {
     }
     return to > from;
   }
+  // Integrate each compact parabolic density kernel over its clipped chord.
+  // The same optical depth drives both shadow extinction and event sampling.
+  float optical(const Ray &ray, float a, float b) const {
+    float sum = density * (b - a);
+    for (auto puff : puffs) {
+      V q = puff.center - ray.o;
+      float t = dot(q, ray.d);
+      V offset = q - ray.d * t;
+      float r2 = puff.radius * puff.radius, chord = r2 - dot(offset, offset);
+      if (chord <= 0)
+        continue;
+      float s = sqrtf(chord), lo = max(-s, a - t), hi = min(s, b - t);
+      if (lo < hi)
+        sum += puff.extinction * (hi - lo) * max(0.f, chord - (lo * lo + lo * hi + hi * hi) / 3) / r2;
+    }
+    return sum;
+  }
+  float event(const Ray &ray, float a, float b, float depth) const {
+    if (puffs.empty())
+      return a + depth / density;
+    float lo = a;
+    for (int i = 0; i < 20; ++i) {
+      float m = (lo + b) * .5f;
+      if (optical(ray, a, m) < depth)
+        lo = m;
+      else
+        b = m;
+    }
+    return (lo + b) * .5f;
+  }
   float transmit(const Ray &ray, float t) const {
     float a, b;
-    return span(ray, t, a, b) ? expf(-density * (b - a)) : 1;
+    return span(ray, t, a, b) ? expf(-optical(ray, a, b)) : 1;
   }
   // Henyey-Greenstein. The cosine is between travel directions.
   float phase(float c) const {

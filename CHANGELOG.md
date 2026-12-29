@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Extend Studio Photoreal to imported WebGPU scenes and multi-slice animation.
+  Add paged readback, hardware calibration for stills and sequences,
+  explicit CPU recovery, optional temporal filtering, resumable CPU takes
+  and independent frame lanes. Include explicitly configured OIDN
+  libraries in the CPU take and calibration keys.
+- Reduce rounding differences on thin geometry in the WebGPU shader.
+  Report optional per-card memory snapshots in `prisma devices` and record
+  [hardware and software checks](benchmarks/advance/README.md#device-checks).
+  A physical T4 passed the image limits on all five original 1080² frames;
+  use the same CPU build if you need byte identity.
+- Add opt-in dielectric transport, local haze, microdisplacement, refracted
+  light proposals and edge-aware adaptive sampling. Keep CPU as the default.
+- Add three-view fitting, opt-in studio contours and the `product` kit command,
+  interrupted-write recovery, editable dynamics, pressure and viscosity
+  controls, involute gears, LOD helpers, compressed
+  recipes and GLBs, and optional file-backed scene storage. Dense spheres
+  and tori now use their own rings above the editable profile limit.
+  [Reproduce the studies](benchmarks/advance/README.md).
+
 - 2026-12-28 · Convert quantized and unlit glTF files to GLB again. Unknown required
   extensions and missing texture coordinates now give a warning instead of an error.
 - 2026-12-22 · `"smooth": true` now draws a curve through the points of a `lathe`

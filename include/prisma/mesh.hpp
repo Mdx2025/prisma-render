@@ -3,9 +3,19 @@
 #include "wide.hpp"
 #include <future>
 #include <limits>
+#if defined(PRISMA_STUDIO_PAGED)
+#include <memory_resource>
+#endif
 #include <stdexcept>
 
 namespace prisma {
+namespace detail {
+#if defined(PRISMA_STUDIO_PAGED)
+template<class T> using MeshStorage = std::pmr::vector<T>;
+#else
+template<class T> using MeshStorage = std::vector<T>;
+#endif
+} // namespace detail
 enum Kind { Gel, Crystal, Air, Solid, Accent };
 struct Vertex {
   V p, n, local, attr;
@@ -60,7 +70,7 @@ class Mesh {
     Link child[2];
   };
   Node root;
-  std::vector<Branch> branches;
+  detail::MeshStorage<Branch> branches;
   static Link link(const Node &n) { return {n.count ? ~n.first : n.first, n.mask}; }
 
   static void setChildren(Branch &branch, const Node &a, const Node &b) {
@@ -99,8 +109,8 @@ class Mesh {
   // Twelve-bucket surface-area split; each parent stores both child bounds.
   // Large halves build at the same time in their own list and are appended in
   // the serial order, so the tree does not depend on the number of cores.
-  Node split(std::vector<Primitive> &data, int from, int to, int depth,
-             std::vector<Branch> &branches) {
+  Node split(detail::MeshStorage<Primitive> &data, int from, int to, int depth,
+             detail::MeshStorage<Branch> &branches) {
     Box bounds, centers;
     uint32_t mask = 0;
     for (int i = from; i < to; i++) {
@@ -163,8 +173,11 @@ class Mesh {
     branches.emplace_back();
     Node a, b;
     if (depth < 6 && min(mid - from, to - mid) > 32768) {
-      std::vector<Branch> right;
-      auto job = std::async(std::launch::async,
+      detail::MeshStorage<Branch> right;
+      // Under memory pressure thread stacks can exhaust the remaining
+      // private heap even with the large geometry mapped to scratch. Let
+      // get() run the right branch inline if another thread cannot start.
+      auto job = std::async(std::launch::async | std::launch::deferred,
                             [&] { b = split(data, mid, to, depth + 1, right); });
       a = split(data, from, mid, depth + 1, branches);
       job.get();
@@ -191,7 +204,7 @@ class Mesh {
     uint32_t mask;
     int end = 0;
   };
-  std::vector<Tri> tri;
+  detail::MeshStorage<Tri> tri;
   void updateTriangle(int i) {
     const auto &f = faces[i];
     V a = points[f.a].p;
@@ -315,9 +328,9 @@ class Mesh {
   }
 
 public:
-  std::vector<Vertex> points;
-  std::vector<Face> faces;
-  std::vector<V> tint; // optional linear colour per point
+  detail::MeshStorage<Vertex> points;
+  detail::MeshStorage<Face> faces;
+  detail::MeshStorage<V> tint; // optional linear colour per point
   int put(Vertex v) {
     points.push_back(v);
     return int(points.size() - 1);
@@ -353,7 +366,7 @@ public:
   void build() {
     if (faces.empty())
       throw std::runtime_error("empty shot");
-    std::vector<Primitive> data;
+    detail::MeshStorage<Primitive> data;
     data.reserve(faces.size());
     for (auto f : faces) {
       Box b;

@@ -75,6 +75,8 @@ class FakeSession(cli.Session):
         if kind == 'photo-develop':
             assert len(payload) == 16 and command.split()[1:4] == ['1', '2', '0']
             return b'gpu'
+        if kind == 'photo-budget':
+            return ['16']
         if kind == 'photo-pixels':
             width = int(command.split()[1])
             return b'cpu' * (width * width)
@@ -105,6 +107,10 @@ def test_action():
         def run(name, **opts):
             return s.action({'render': dict(out=str(root / (name + '.ppm')), **opts)})
 
+        with patch.object(cli.photo, 'daylight', return_value={}), patch.object(s.model, 'imported', True):
+            raises('explicit Fast', lambda: run('imported', device='gpu', width=1,
+                                                progressive=str(root / 'checkpoints')))
+        assert not s.commands
         assert run('default', photo={}, width=1)['device'] == 'cpu'
         assert s.commands == ['photo-pixels']
         s.commands.clear()
@@ -121,10 +127,23 @@ def test_action():
             assert frame['device'] == frame['requested_device'] == 'gpu'
             assert frame['adapter'] == 'mock' and frame['png'].startswith(b'\x89PNG')
             assert 'path' not in frame and frame['total_ms'] is not None
+            with patch.object(cli.routing, 'calibrated_choice', return_value=device.Choice('gpu')):
+                for adapter in ('mock', 'other'):
+                    s.commands.clear()
+                    report = run(adapter, device='auto', photo={}, width=1, spp=2,
+                                 auto_profile=dict(backend='metal', adapter=adapter))
+                    if adapter == 'mock':
+                        assert report['device'] == 'gpu'
+                        assert s.commands == ['photo-gpu', 'photo-develop']
+                    else:
+                        assert report['device'] == 'cpu'
+                        assert 'adapter changed' in report['device_fallback']
+                        assert s.commands == ['photo-gpu', 'photo-pixels']
         s.commands.clear()
         report = run('noise', device='auto', photo={'noise': .01}, width=1)
-        assert report['device'] == 'cpu' and 'noise' in report['device_fallback']
-        assert s.commands == ['photo-pixels']
+        assert report['device'] == 'cpu' and 'threshold' in report['device_fallback']
+        assert report['samples_taken'] == 16 and report['mean_spp'] == 16
+        assert s.commands == ['photo-pixels', 'photo-budget']
         s.commands.clear()
         with patch.object(cli.subprocess, 'run', side_effect=subprocess.TimeoutExpired('node', 3)):
             report = run('timeout', device='auto', photo={}, width=512)
@@ -150,6 +169,27 @@ def test_action():
             assert (root / 'software.ppm').read_bytes().endswith(b'gpu')
 
 
+def test_memory_sources():
+    with TemporaryDirectory() as parent, patch.object(device.shutil, 'which', return_value=None):
+        root = Path(parent)
+        for card, used in [('card1', '1024'), ('card2', '-3'), ('card2-HDMI-A-1', '8')]:
+            path = root / card / 'device'
+            path.mkdir(parents=True)
+            (path / 'mem_info_vram_total').write_text('4096')
+            (path / 'mem_info_vram_used').write_text(used)
+        drm = dict(source='drm', device='card1', total_bytes=4096, free_bytes=3072)
+        assert device.video_memory(root) == [drm]
+        with patch.object(device.shutil, 'which', return_value='nvidia-smi'):
+            report = SimpleNamespace(stdout=b'0, 16384, 8192\n1, [N/A], 9\n2, 5, 9\n')
+            with patch.object(device.subprocess, 'run', return_value=report):
+                assert device.video_memory(root) == [
+                    dict(source='nvidia-smi', device='0', total_bytes=16 << 30, free_bytes=8 << 30),
+                    drm,
+                ]
+            with patch.object(device.subprocess, 'run', side_effect=subprocess.TimeoutExpired('cmd', 3)):
+                assert device.video_memory(root) == [drm]
+
+
 def test_mixed_benchmark():
     class Mixed:
         def action(self, cmd):
@@ -166,5 +206,6 @@ if __name__ == '__main__':
     test_policy()
     test_probe()
     test_action()
+    test_memory_sources()
     test_mixed_benchmark()
     print('PASS: device selection, CLI fallback and software timing suppression')

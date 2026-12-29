@@ -1,0 +1,24 @@
+{
+  "Perfume": {
+    "image_sha256": "b7d7ca671366cdebedaf2e9053eaee7a97d60d1264979ef35960490f21d73fde",
+    "threshold": 32,
+    "width": 540,
+    "reference": "studio_contour",
+    "corner_iou": 0.3730257750117426,
+    "contour_iou": 0.9572113697508481,
+    "fit": "lathe",
+    "fit_iou": 0.9619522435056416,
+    "oblique_iou": 0.8910984848484849
+  },
+  "Vase": {
+    "image_sha256": "2b81a080241fd1aed17027a08014aed233b32a872d7fc4e0bcd6b971ff7fac85",
+    "threshold": 32,
+    "width": 512,
+    "reference": "studio_contour",
+    "corner_iou": 0.7911287395655104,
+    "contour_iou": 0.9901155672350465,
+    "fit": "loft",
+    "fit_iou": 0.9828018631314941,
+    "oblique_iou": 0.886500345133616
+  }
+}

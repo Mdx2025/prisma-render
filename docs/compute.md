@@ -78,7 +78,7 @@ and saves intermediate P6 PPMs after 1, 4, 16 and 64 samples when below the
 requested total. A 16-spp job writes 1- and 4-spp previews, not 21 samples.
 No recomputation is needed. The final PNG or PPM is a separate file.
 The intermediate readbacks and file I/O invalidate compute-only timing.
-Studio shares the CPU geometry worker across live requests, not the Node
+Fast Studio rendering shares the CPU geometry worker across live requests, not the Node
 process or GPU pipeline. Compare identical sample counts and **depth 1**:
 WebGPU supports a maximum width of 2048, one reflected split, no CPU
 worker override and no linear EXR output.
@@ -145,7 +145,7 @@ There is no native Apple GPU timing in the archive.
 
 ## Studio Photoreal on WebGPU
 
-Use the optional Dawn runtime for Studio `render` on Metal (macOS), Vulkan
+Use the optional Dawn runtime for Studio renders and animations on Metal (macOS), Vulkan
 (Linux), or D3D12 (Windows where supported by the binding). For example:
 
 ```sh
@@ -155,40 +155,128 @@ Use the optional Dawn runtime for Studio `render` on Metal (macOS), Vulkan
 
 Run `./prisma devices` to check the worker build and adapter discovery.
 Discovery is not a scene compatibility test. The CLI accepts `--device` for
-`preview`, `render` and `benchmark`. JSONL `preview` and `render` accept
+`preview`, `render`, `animate` and `benchmark`. JSONL `preview` and `render` accept
 the same `device` key. Compare `requested_device` with `device`.
 [Measure paired frames](../benchmarks/device/README.md) before choosing a device for speed.
- `cpu` is the default
-and does not probe for an adapter. `auto` tries WebGPU only for supported
+
+`cpu` is the default
+and does not probe for an adapter. Without a profile, `auto` tries WebGPU only for supported
 scenes, on a non-software adapter, and at or above 4,194,304 pixel-samples
 (`width * width * spp`). This cutoff is a policy, not a measured speed claim.
 If the probe fails or times out, or GPU rendering fails or exceeds its
-300-second process timeout, `auto` renders the frame on CPU. Read `device`
+timeout (300 seconds by default; set `PRISMA_WEBGPU_TIMEOUT_SECONDS` for Photoreal), `auto` renders the frame on CPU. Read `device`
 for the actual choice and `device_fallback` for the reason when `auto` uses
 CPU. Explicit `gpu` errors rather than silently changing renderer; add
 `--allow-software` to that mode for validation only. Software timings are
 suppressed. Existing Fast `--webgpu` remains available; with Fast `render`,
 `auto` requires `--depth 1` instead of reducing the CPU default depth.
 
-The `photo-gpu` worker exports the private displaced BVH, softboxes, lens,
-procedural and image texture parameters, map texels, and the CPU LayerEnergy
-and Sobol tables. Dawn batches up to four samples per dispatch over bounded
-pixel tiles and reads back float32 RGB sums and squared-luminance sums.
-The worker averages RGB without exposure for EXR; for PNG or PPM it uses
-exactly the same denoiser and film as the CPU path. At equal distances
-the shader keeps the lowest triangle index and the CPU the first one its
-binary tree reaches. Those ties and floating-point shader arithmetic can
-cause pixel differences. The GPU limit is 2048 pixels per side and 256 spp.
+The `photo-gpu` worker sends the displaced acceleration structure, lens,
+materials, textures, lamps and sampling tables. A flat scene sends one BVH.
+An instanced scene sends each unique shape once, a top-level hierarchy and
+affine placements. The shader intersects unnormalized local rays so their
+distance stays comparable across instances. The packet must still fit in a
+single scene storage binding. Animation keeps a Dawn device and pipeline
+alive. The 192-byte header is uploaded each time. A byte comparison keeps
+unchanged buffer ranges on the device even for moving instances. The
+`scene_upload_bytes` counter measures the last packet, not the full frame
+or the CPU-to-Node stream. Changing packet size requires a full upload. CPU work still
+includes solving, scene preparation, optional displacement, developing
+the image and writing it. This is WebGPU, not a custom CUDA or Metal kernel.
 
-HDR panoramas travel with their CDF rounded up to the 24-bit grid of the
-random numbers, so both devices pick the same texel. Denoising, exposure,
-tone curve and glare run in the worker after the readback, shared with the CPU.
-CPU worker overrides and options that change the integrator (`blue_noise`,
-`seed`, `noise`, `oidn`, `detail`, `energy`, `metal_edge`, `glass_rough`,
-`dispersion`), imported Photoreal models, `sky` and `haze` are CPU-only: `auto` reports a CPU selection reason and forced
-`gpu` rejects them.
-Progressive checkpoint output remains Fast-only. Height maps are supported
-through CPU mesh displacement, not a second application in the shader.
+| Studio path | Limits and differences |
+| --- | --- |
+| Fast | WebGPU up to 2048 square and 256 spp, depth 1, RGB only. |
+| Photoreal | Up to 8192 square, 1–256 spp, subject to RAM, adapter limits and the timeout. CPU reference, not guaranteed bit-identical across devices. |
+| Sampling | Up to four samples per GPU dispatch. Seeded blue noise, energy compensation, conductor edges, rough glass, dispersion, thin film, random walks, nested media, sky, haze and punctual lights. HDR CDF rounded onto the shared random grid. |
+| Imports | Surface colour, vertex tints, packed metal/roughness, UV transforms, normals and MASK/BLEND, emissive maps and sampling of luminous triangles. Check import notes for unsupported source data. |
+| Error budget | `noise` with an optional `edge_samples` minimum at contrasting edges. Per-pixel prefixes, at most one shutter slice. CPU or GPU; adaptive decisions use host memory. |
+| CPU-only controls | CPU worker overrides and resumable animation receipts. Progressive checkpoint output remains Fast-only. |
+| Image development | Linear EXR does not use display effects. RGB uses the same CPU denoiser, exposure, tone, glare and optional OIDN library. Pixel-level ray ties and transcendental arithmetic can still differ. |
+
+The default accumulation page uses at most 64 MiB of storage on the device.
+Set `PRISMA_WEBGPU_PAGE_KIB` (1–65536) for diagnostics. This bounds the **device
+accumulator**, not total RAM. Float sums take 16 bytes/pixel, 48 with guides.
+Multiple shutter pages also need host memory. Transfers above 64 MiB are
+staged via a temporary file on the Python side, so allow enough scratch
+space. On the software validation adapter, a single non-adaptive shutter
+with more than 768 MiB of readback runs in separate bands. Each gets a
+fresh device and the original full-frame pixel indices. This works around
+long software-driver queues; it does not mix CPU and GPU pixels. The
+watchdog applies to each band. One incomplete band rejects the whole
+frame. Physical adapters keep their persistent device. Large jobs check
+estimated host headroom where available before
+starting. A [T4 transfer test](../benchmarks/advance/README.md#transfer-and-interleaving)
+covers 4096 and 8192 square at one sample, not a guarantee for heavy jobs. Adapter
+binding and buffer limits are not a reading of free VRAM. The Studio command
+`devices` reports host headroom separately. Its `video_memory` list contains
+optional per-card snapshots from `nvidia-smi` and Linux DRM VRAM counters,
+in bytes. An empty list means no reading, not zero bytes free. The numbers
+can change immediately. The two sources may see the same card and their
+ordinals need not match the adapter selected by Dawn. Do not add them
+together or use them as reservations. These diagnostics run only on
+`devices`, never in the CPU path or the auto policy.
+
+The shader, runtime, model, worker
+and referenced assets are included in the measurement key. For storage and
+timing details see the [workload controls](../benchmarks/advance/README.md).
+
+### Choose by measurement
+
+For a native or imported Photoreal still, create a local profile on the target hardware:
+
+```sh
+./prisma calibrate scene.json --photo photo.json --width 512 --spp 32 --runs 3 --out profile.json
+./prisma render scene.json --photo photo.json --width 512 --spp 32 --device auto --auto-profile profile.json --out measured.png
+```
+
+See the [paired Xeon and T4 measurements](../benchmarks/advance/README.md#nvidia-t4-on-vulkan)
+for examples of both decisions, including the cost of calibration.
+
+This is opt-in. A warm-up pair precedes 3–21 alternating pairs. Reject
+software adapters, changed inputs or unstable output. Pick hardware only
+when the median render time saves at least 10%, RGB8 RMSE is at most 1
+and at least 99.5% of channels differ by at most two. The gate compares
+render times, not cold CLI startup. Results expire after 24 hours. Recalibrate
+after changing the driver, power mode or thermal conditions; these cannot
+all be detected. Profiles are local measurements, not proofs. Only
+`preview` and `render` with `auto`, Photoreal inputs, no worker override
+or vapor and a display output accept a profile. Without a matching profile,
+a supplied stale or incompatible one routes to CPU.
+
+### Shutter integration
+
+```sh
+./prisma animate scene.json --photo photo.json --device auto --width 512 --spp 32 --start 0 --end 2 --fps 24 --slices 4 --out take
+```
+
+`animate` chooses once per sequence. Without a profile it uses the usual
+work-size threshold, not a measured speed estimate. To compare the devices
+for this exact animation on a machine with a physical GPU:
+
+```sh
+./prisma calibrate-take scene.json --photo photo.json --width 512 --spp 32 --start 0 --end 2 --fps 24 --slices 4 --runs 3 --out route.json
+./prisma animate scene.json --photo photo.json --width 512 --spp 32 --start 0 --end 2 --fps 24 --slices 4 --device auto --auto-profile route.json --out measured-take
+```
+
+Use the same inputs for both commands, including camera, timing, shutter
+and optional vapor. A pilot samples the first, middle and last frame (or
+all available distinct positions for short takes). With `--temporal`, use
+that flag twice; the pilot takes the **first six consecutive** frames at
+most so that history is valid. It does not predict later changes in cost.
+Each measured pair times the rendering of these poses as one take per
+device with one stream per GPU take, including stream startup, excluding
+scene edits and image encoding. The worst frame error, not a pooled
+average, must meet the still thresholds above. A pilot produces only a
+profile, not a frame folder. It requires hardware, temporary disk space
+for RGB pairs and repeated full-quality renders. No worker overrides,
+resuming or frame sharding with a take profile.
+
+A failed automatic shutter
+discards its partial sums, rerenders the **whole** frame on CPU and stays
+on CPU for the rest of the take. Explicit GPU fails instead. The final
+record can report `mixed` when a switch happened. Repeated static frames
+may reuse the completed PNG. Never report software timings as acceleration.
 
 `make check-device` tests selection and CPU recovery without a GPU.
 After building `build/studio`, run `tests/check_photo_gpu.py` with Python

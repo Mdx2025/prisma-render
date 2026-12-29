@@ -1,0 +1,25 @@
+{
+  "tool": "naga-wasi-cli",
+  "version": "0.1.0",
+  "executed": false,
+  "metal_version": "2.4",
+  "original_sha256": "5ac85752fe9b5e1a37370c66d6292dd6cb75d07101aca435723f1ca2df5e4b9a",
+  "output": {
+    "wgsl": {
+      "size": 53390,
+      "sha256": "de1e1d48c27b938ad31b6bff853f71524a38597b4eba12d5be6a7b5649fdc152"
+    },
+    "metal": {
+      "size": 147079,
+      "sha256": "0019060e728507284b5f778ed919108e9752f8f72c5fbb897874336ebaf73a38"
+    },
+    "hlsl": {
+      "size": 133215,
+      "sha256": "472c185c2301f78e62217fe2d28fa9dd917e4f5bb4e45f867e28b901c4eef4d1"
+    },
+    "spv": {
+      "size": 133148,
+      "sha256": "cd7c30a5ce884ae8e224dcccdb7d6ad63c3b80cb96f2a7170f9c8171601068e7"
+    }
+  }
+}

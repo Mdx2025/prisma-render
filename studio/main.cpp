@@ -1,5 +1,8 @@
 // Persistent geometry and rendering worker. The public entry point is ./prisma.
+#define PRISMA_STUDIO_PAGED
+#include "scratch.hpp"
 #include "film.hpp"
+#include "temporal.hpp"
 #include "photo_gpu.hpp"
 #include "../examples/compute/stream.hpp"
 #include "bake.hpp"
@@ -65,8 +68,9 @@ static void sendLinear(const Frame &frame) {
 }
 
 static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic,
-                   std::optional<Film> *shutter = nullptr, int index = 0, int count = 1) {
-  int w = r.count(4096), spp = r.count(256), workers = r.count(128), depth = r.count(2);
+                   std::optional<Film> *shutter = nullptr, int index = 0, int count = 1, uint64_t *spent = nullptr,
+                   TakeHistory *history = nullptr) {
+  int w = r.count(photographic ? 8192 : 4096), spp = r.count(256), workers = r.count(128), depth = r.count(2);
   V eye = r.vec(), target = r.vec(), bg = r.vec();
   float fov = r.number(), light = r.number();
   auto vapor = vaporSettings(r);
@@ -85,13 +89,19 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
     auto &film = shutter ? *shutter : single;
     if (!film)
       film.emplace();
-    auto result = film->add(index, count, w, spp, workers, linear, *set, lens, guide, vapor);
+    std::vector<float> uncertainty;
+    auto result = film->add(index, count, w, spp, workers, linear, *set, lens, guide, vapor,
+                            history ? &uncertainty : nullptr);
     if (!result) {
       std::cout << "ok slice\n";
       return;
     }
     frame = std::move(*result);
+    if (spent)
+      *spent = frame.samples;
     film.reset();
+    if (history && !linear)
+      history->accumulate(frame, w, workers, *set, guide, std::move(uncertainty));
   } else {
     Lighting studio(scene, bg, light);
     frame = integrate(w, spp, workers, [&](int x, int y, const Samples &s) {
@@ -101,7 +111,7 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
   if (linear)
     return sendLinear(frame);
   if (set)
-    return send(set->look.develop(std::move(frame.linear), w));
+    return send(set->look.develop(std::move(frame.linear), w, workers));
   std::vector<char> data;
   data.reserve(w * w * 3);
   for (auto v : frame.linear)
@@ -144,23 +154,27 @@ static void gpu(const Scene &scene, Reader &r) {
 }
 
 // Denoise and develop float32 sample sums returned by Dawn like a CPU frame.
-static void photoDevelop(const Scene &scene, Reader &r) {
-  int w = r.count(2048), spp = r.count(256), linear = r.count(1);
+static void photoDevelop(const Scene &scene, Reader &r, bool guides, bool adaptive, TakeHistory *history) {
+  int w = r.count(8192), spp = r.count(256), linear = r.count(1);
   if (w < 1 || spp < 1)
     throw std::invalid_argument("invalid Photoreal develop parameters");
   // Take the fixed-length body first: a live session must stay in step.
-  std::vector<std::array<float, 4>> values(size_t(w) * w);
-  if (!std::cin.read(reinterpret_cast<char *>(values.data()), values.size() * 16))
-    throw std::runtime_error("short Photoreal input");
+  Film film;
+  film.ingest(std::cin, w, spp, linear, guides, adaptive);
   V eye = r.vec() * .01f, target = r.vec() * .01f;
   (void)r.vec();
   float fov = r.number();
   (void)r.number();
   (void)vaporSettings(r);
   PhotoSet set(scene, r);
-  auto frame =
-      Film().adopt(values, w, spp, linear, defaultWorkers(), set, pinhole(set, eye, target, fov));
-  linear ? sendLinear(frame) : send(set.look.develop(std::move(frame.linear), w));
+  const auto guide = pinhole(set, eye, target, fov);
+  if (adaptive != (set.noise > 0) || set.edgeSamples > spp)
+    throw std::invalid_argument("mismatched adaptive sample budget");
+  std::vector<float> uncertainty;
+  auto frame = film.finish(defaultWorkers(), set, guide, history ? &uncertainty : nullptr);
+  if (history && !linear)
+    history->accumulate(frame, w, defaultWorkers(), set, guide, std::move(uncertainty));
+  linear ? sendLinear(frame) : send(set.look.develop(std::move(frame.linear), w, defaultWorkers()));
 }
 
 static void photoGpu(const Scene &scene, Reader &r) {
@@ -170,6 +184,8 @@ static void photoGpu(const Scene &scene, Reader &r) {
   (void)r.number(); // Fast light angle.
   auto vapor = vaporSettings(r);
   PhotoSet set(scene, r);
+  if (set.neural)
+    Oidn::shared();
   PhotoPacket packet(set, eye, target, fov, vapor);
   auto n = packet.words.size() * sizeof(uint32_t);
   std::cout << "data " << n << '\n';
@@ -179,16 +195,19 @@ static void photoGpu(const Scene &scene, Reader &r) {
 int main() {
   std::ios::sync_with_stdio(false);
   std::cout << std::setprecision(9);
+  Scratch scratch;
   Scene scene;
+  uint64_t spent = 0;
   std::optional<Film> shutter;
+  std::unique_ptr<TakeHistory> history;
   std::string line;
   while (std::getline(std::cin, line)) {
     try {
       auto start = Clock::now();
       Reader r(line);
       auto command = r.read<std::string>();
-      if (command == "update") {
-        auto mode = scene.update(r);
+      if (command == "update" || command == "instances") {
+        auto mode = scene.update(r, command == "instances");
         double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
         auto b = scene.world.bounds();
         std::cout << "ok " << mode << " " << ms << " " << scene.world.triangles() << " "
@@ -196,12 +215,24 @@ int main() {
         for (V v : {b.lo, b.hi})
           for (int j = 0; j < 3; j++)
             std::cout << " " << v[j] * 100;
-        std::cout << " " << scene.skipped << " " << (scene.world.instanced() ? "instanced" : "flat")
-                  << '\n';
+        std::cout << " " << scene.skipped << " " << (scene.world.instanced() ? "instanced" : "flat");
+        if (scratch.enabled())
+          std::cout << " " << scratch.liveBytes() << " " << scratch.peakBytes();
+        std::cout << '\n';
+      } else if (command == "scratch") {
+        r.end();
+        std::cout << "ok " << scratch.liveBytes() << " " << scratch.peakBytes() << '\n';
       } else if (command == "primitive") {
         auto local = makeShape(r);
         r.end();
         geometryBytes(local);
+      } else if (command == "photo-history") {
+        bool enable = r.count(1);
+        r.end();
+        auto accepted = history ? history->accepted : 0;
+        auto moving = history ? history->moving : 0;
+        history = enable ? std::make_unique<TakeHistory>() : nullptr;
+        std::cout << "ok " << accepted << ' ' << moving << '\n';
       } else if (command == "photo-cancel") {
         r.end();
         shutter.reset();
@@ -210,18 +241,23 @@ int main() {
         throw std::invalid_argument("no scene");
       } else if (command == "photo-slice" || command == "photo-slice-linear") {
         int index = r.count(255), count = r.count(256);
-        pixels(scene, r, command == "photo-slice-linear", true, &shutter, index, count);
+        pixels(scene, r, command == "photo-slice-linear", true, &shutter, index, count, nullptr, history.get());
       } else if (command == "gpu")
         gpu(scene, r);
       else if (command == "photo-gpu")
         photoGpu(scene, r);
-      else if (command == "photo-develop")
-        photoDevelop(scene, r);
+      else if (command == "photo-develop" || command == "photo-guides" ||
+               command == "photo-adapt" || command == "photo-adapt-guides")
+        photoDevelop(scene, r, command.ends_with("-guides"), command.starts_with("photo-adapt"),
+                     history.get());
       else if (command == "pixels" || command == "linear")
         pixels(scene, r, command == "linear", false);
       else if (command == "photo-linear" || command == "photo-pixels")
-        pixels(scene, r, command == "photo-linear", true);
-      else if (command == "coverage") {
+        pixels(scene, r, command == "photo-linear", true, nullptr, 0, 1, &spent);
+      else if (command == "photo-budget") {
+        r.end();
+        std::cout << "ok " << spent << '\n';
+      } else if (command == "coverage") {
         int w = r.count(1024);
         V eye = r.vec(), target = r.vec();
         Lens lens(eye * .01f, target * .01f, r.number());

@@ -1,9 +1,12 @@
 #pragma once
 #include "atmosphere.hpp"
+#include "caustics.hpp"
 #include "light.hpp"
 #include "look.hpp"
 #include "textures.hpp"
 #include <optional>
+#include <unordered_map>
+#include <prisma/openpbr.hpp>
 
 namespace workbench {
 struct PhotoSet {
@@ -12,13 +15,49 @@ struct PhotoSet {
   Mesh relief; // displaced copy of the flat mesh
   std::map<std::pair<const Mesh *, int>, Mesh> reliefs; // or of each shape and material
   World raised;
-  photo::Panorama env;
+  // Keep at most one small decoded map per worker thread. Re-read and compare
+  // the bytes, not just path/mtime: replacing a map must affect the next shot.
+  using Environment = std::shared_ptr<const photo::Panorama>;
+  static Environment panorama(const std::string &path, float rotation) {
+    struct Cache {
+      std::string bytes;
+      float angle = 0;
+      Environment map;
+    };
+    static thread_local Cache last;
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    const auto length = input.tellg();
+    if (length < 0)
+      throw std::runtime_error("could not read panorama");
+    input.seekg(0);
+    if (length > 32 * 1024 * 1024)
+      return std::make_shared<photo::Panorama>(input, rotation);
+    std::string bytes(size_t(length), '\0');
+    if (!input.read(bytes.data(), length))
+      throw std::runtime_error("incomplete panorama file");
+    if (!last.map || last.angle != rotation || bytes != last.bytes) {
+      std::istringstream stream(bytes);
+      auto map = std::make_shared<photo::Panorama>(stream, rotation);
+      last = {std::move(bytes), rotation, std::move(map)};
+    }
+    return last.map;
+  }
+  Environment env;
   float gain, radius, rough, focal, stop, focus, exposure;
   V floor, front;
   float start, curve;
   bool marble, denoise, energy, physical;
   float metalEdge, glassRough, dispersion;
-  int bounces;
+  int bounces, edgeSamples = 0, microLevels = 0;
+  // A thin dielectric sheet has no interior. A scattering solid does.
+  struct Optics {
+    float nm, gradient, distance, forward;
+    V absorption;
+  };
+  std::vector<Optics> optics;
+  bool nested = false, media = false;
+  std::optional<std::array<photo::Wavelength, 12>> bands;
+  float sampleClamp = 10;
   bool blue = false, neural = false, detail = false;
   float noise = 0; // stop sampling a pixel below this visible error; 0 = never
   Look look;
@@ -31,6 +70,7 @@ struct PhotoSet {
   std::vector<Texture> textures;
   std::vector<Softbox> boxes;
   std::optional<Sky> sun;
+  FloorGuide guide;
   Haze haze;
   Glowing glowing;
   bool extras = false; // any light beyond the boxes and the panorama
@@ -41,10 +81,8 @@ struct PhotoSet {
     auto path = assetPath(r);
     float rotation = rad(r.number());
     gain = r.number();
-    if (!path.empty()) {
-      std::ifstream in(path, std::ios::binary);
-      env = photo::Panorama(in, rotation);
-    }
+    if (!path.empty())
+      env = panorama(path, rotation);
     floor = r.vec();
     radius = .01f * r.number();
     rough = r.number();
@@ -73,6 +111,10 @@ struct PhotoSet {
     neural = r.option("oidn", 0, 0, 1) > 0;
     detail = r.option("detail", 0, 0, 1) > 0;
     noise = r.option("noise", 0, 0, 1);
+    const float edges = r.option("edge_samples", 0, 1, 256);
+    if (edges && (edges != floorf(edges) || !noise))
+      throw std::invalid_argument("edge_samples requires adaptive sampling and an integer");
+    edgeSamples = int(edges);
     look = {int(r.option("tonemap", 0, 0, 3)), exposure, r.option("glare", 0, 0, .5f)};
     float flag = r.option("energy", 0, 0, 1);
     if (flag != 0 && flag != 1)
@@ -81,6 +123,37 @@ struct PhotoSet {
     metalEdge = r.option("metal_edge", 0, 0, 1);
     glassRough = r.option("glass_rough", 0, 0, 1);
     dispersion = r.option("dispersion", 0, 0, 1);
+    sampleClamp = r.option("clamp", 10, .01f, 100000);
+    media = nested = r.option("nested", 0, 0, 1) > 0;
+    if (float abbe = r.option("abbe", 0, 5, 200)) {
+      if (dispersion)
+        throw std::invalid_argument("choose abbe or dispersion");
+      bands = photo::spectrum(abbe);
+      media = true;
+    }
+    // No per-material work on ordinary shots, including large imports.
+    if (std::any_of(r.options.begin(), r.options.end(), [](const auto &option) {
+          return option.first.starts_with("film") || option.first.starts_with("scatter");
+        })) {
+      media = true;
+      for (size_t i = 0; i < s.palette.size(); ++i) {
+        const auto k = std::to_string(i);
+        const float nm = r.option("film" + k, 0, .1f, 10000);
+        const float d = r.option("scatter" + k, 0, .001f, 100000);
+        if ((nm && d) || ((nm || d) && s.palette[i].ior <= 1))
+          throw std::invalid_argument("film or scattering needs a dielectric with ior > 1");
+        // Studio's internal path lengths are decimetres. For a supplied
+        // reference thickness the transmitted RGB there equals the tint.
+        const float mm = d ? r.option("attenuation" + k, 0, .001f, 100000) : 0;
+        V tint = s.palette[i].color, absorption = (V(1) - tint) * 2.f;
+        if (mm) {
+          auto loss = [=](float x) { return -logf(std::clamp(x, 1.e-6f, 1.f)) * (100 / mm); };
+          absorption = {loss(tint.x), loss(tint.y), loss(tint.z)};
+        }
+        optics.push_back({nm, nm ? r.option("gradient" + k, 0, -1000, 1000) : 0,
+                          d * .01f, d ? r.option("forward" + k, 0, -.95f, .95f) : 0, absorption});
+      }
+    }
     if (r.option("sky", 0, 0, 1) > 0) {
       const float azimuth = r.option("sky_azimuth", 135, -360, 360),
                   elevation = r.option("sky_elevation", 35, -90, 90),
@@ -88,7 +161,7 @@ struct PhotoSet {
                   size = r.option("sky_size", .53f, .05f, 60),
                   dust = r.option("sky_haze", 1, 0, 20), light = r.option("sky_gain", 1, 0, 100);
       sun.emplace(azimuth, elevation, strength, size, dust);
-      env = sun->panorama(light, floor);
+      env = std::make_shared<photo::Panorama>(sun->panorama(light, floor));
     }
     haze.density = r.option("haze", 0, 0, 1000) * .1f; // per metre to per dm
     haze.g = r.option("haze_forward", 0, -.95f, .95f);
@@ -97,17 +170,91 @@ struct PhotoSet {
     haze.box = world->bounds();
     const V room = (haze.box.hi - haze.box.lo) * .25f + V(.5f);
     haze.box = {haze.box.lo - room, haze.box.hi + room};
+    const float puffs = r.option("puffs", 0, 0, 12);
+    if (puffs != int(puffs))
+      throw std::invalid_argument("expected integer puff count");
+    for (int i = 0; i < int(puffs); ++i) {
+      const std::string key = "puff" + std::to_string(i) + "_";
+      auto coord = [&](const char *k) { return .01f * r.option(key + k, 0, -100000, 100000); };
+      V p{coord("x"), coord("y"), coord("z")};
+      float radius = .01f * r.option(key + "r", 0, .1f, 100000);
+      float extinction = .1f * r.option(key + "d", 0, .0001f, 1000);
+      if (!(radius > 0 && extinction > 0))
+        throw std::invalid_argument("missing haze radius or density");
+      haze.puffs.push_back({p, radius, extinction});
+      haze.box.lo = vmin(haze.box.lo, p - V(radius));
+      haze.box.hi = vmax(haze.box.hi, p + V(radius));
+    }
     if (!scene.skins.empty())
       glowing.collect(scene);
     if (sun && !(photo::luma(sun->irradiance) > 0))
       sun->solid = 0; // below the horizon
     extras = (sun && sun->solid > 0) || !glowing.panels.empty() || !scene.lamps.empty();
-    if (!env.mean && boxes.empty() && !extras)
+    if ((!env || !env->mean) && boxes.empty() && !extras)
       boxes.emplace_back(V(-4, 6, 3), V(0, 1, 0), V(6, 5.7f, 5.4f), 5, 5, 1, 1, 0);
     physical = energy || metalEdge > 0 || glassRough > 0 || dispersion > 0;
+    float levels = r.option("micro", 0, 0, 4);
+    if (levels != floorf(levels))
+      throw std::invalid_argument("expected integer micro_levels");
+    microLevels = int(levels);
+    float photons = r.option("caustics", 0, 0, 2097152);
+    if (photons != floorf(photons))
+      throw std::invalid_argument("caustics expects an integer ray count");
     r.endOptions();
     if (std::any_of(textures.begin(), textures.end(), [](auto &t) { return t.height; }))
       displace();
+    else if (microLevels)
+      throw std::invalid_argument("micro_levels requires a height map");
+    if (photons) {
+      media = true;
+      guide.train(*this, int(photons));
+    }
+  }
+  // Tessellate only displaced faces. Share midpoints along existing edges;
+  // do not weld across normal/UV seams or interpolate an object index.
+  size_t addedFaces = 0;
+  void refine(Mesh &mesh, bool local) {
+    if (!microLevels)
+      return;
+    auto selected = [&](const Face &f) {
+      return local || textures[scene.objects[int(mesh.points[f.a].attr.x)].ink].height;
+    };
+    const size_t count = std::count_if(mesh.faces.begin(), mesh.faces.end(), selected);
+    if (!count)
+      return;
+    const size_t growth = count * ((size_t(1) << (2 * microLevels)) - 1);
+    if (growth > 4000000 - addedFaces)
+      throw std::invalid_argument("microdisplacement exceeds four million extra triangles");
+    addedFaces += growth;
+    for (int step = 0; step < microLevels; ++step) {
+      std::unordered_map<uint64_t, int> shared;
+      auto mid = [&](int a, int b) {
+        if (b < a)
+          std::swap(a, b);
+        uint64_t id = (uint64_t(a) << 32) | uint32_t(b);
+        auto [it, fresh] = shared.try_emplace(id);
+        if (fresh) {
+          const auto &u = mesh.points[a], &v = mesh.points[b];
+          Vertex p((u.p + v.p) * .5f, {}, (u.local + v.local) * .5f, (u.attr + v.attr) * .5f);
+          p.attr.x = u.attr.x;
+          it->second = mesh.put(p);
+          if (!mesh.tint.empty())
+            mesh.tint.push_back((mesh.tint[a] + mesh.tint[b]) * .5f);
+        }
+        return it->second;
+      };
+      const size_t before = mesh.faces.size();
+      for (size_t i = 0; i < before; ++i) {
+        Face f = mesh.faces[i];
+        if (!selected(f))
+          continue;
+        int ab = mid(f.a, f.b), bc = mid(f.b, f.c), ca = mid(f.c, f.a);
+        mesh.faces[i] = {f.a, ab, ca, f.kind};
+        mesh.faces.push_back({ab, f.b, bc, f.kind});
+        mesh.faces.push_back({ca, bc, f.c, f.kind});
+        mesh.faces.push_back({ab, bc, ca, f.kind});
+      }
+    }
   }
   // Displace a private copy along a fixed local axis. Split normals at a
   // shared position must give the same offset, including at primitive seams.
@@ -116,6 +263,8 @@ struct PhotoSet {
       return displaceShapes();
     relief.points = scene.mesh.points;
     relief.faces = scene.mesh.faces;
+    relief.tint = scene.mesh.tint;
+    refine(relief, false);
     for (auto &v : relief.points) {
       const auto &o = scene.objects[int(v.attr.x)];
       const auto &map = textures[o.ink];
@@ -154,6 +303,7 @@ struct PhotoSet {
           copy.points = shape->points;
           copy.faces = shape->faces;
           copy.tint = shape->tint;
+          refine(copy, true);
           for (auto &v : copy.points) {
             v.local = v.p;
             v.p += map.offset(v.local);
@@ -236,9 +386,9 @@ struct PhotoSet {
   }
   V sky(V d, float &pdf) const {
     pdf = 0;
-    if (!env.mean)
+    if (!env || !env->mean)
       return V(.16f * gain);
-    return env.lookup(d, pdf) * gain;
+    return env->lookup(d, pdf) * gain;
   }
   // Finite one-sided luminous panels. Return their directional density at
   // the previous vertex for the complementary BSDF-sampled MIS term.
@@ -262,12 +412,18 @@ struct PhotoSet {
     return id;
   }
   // Where light samples land: a surface or a point in the haze.
-  template <bool Physical> struct OnSurface {
+  template <bool Physical, bool Guided> struct OnSurface {
     V g;
     const photo::BSDF &bsdf;
+    GuideCone proposal;
     // Reject before tracing the shadow ray and the full scattering evaluation.
     bool faces(V d) const { return dot(d, g) > 0 && dot(d, bsdf.n) > 0 && bsdf.wo.z > 0; }
-    photo::Scatter operator()(V d) const { return bsdf.template eval<Physical>(d); }
+    photo::Scatter operator()(V d) const {
+      auto f = bsdf.template eval<Physical>(d);
+      if constexpr (Guided)
+        f.pdf = proposal.density(d, f.pdf);
+      return f;
+    }
   };
   struct InHaze {
     const Haze &haze;
@@ -317,9 +473,9 @@ struct PhotoSet {
       if (c > 1e-6f)
         sample(d, t, &b.rgb, sq(t) / (b.width * b.height * c * boxes.size()));
     }
-    if (env.mean && gain > 0) {
+    if (env && env->mean && gain > 0) {
       float pdf = 0;
-      V d = s.source.blue ? env.sample(at(7), at(9), pdf) : env.sample(at(7), at(8), at(9), pdf);
+      V d = s.source.blue ? env->sample(at(7), at(9), pdf) : env->sample(at(7), at(8), at(9), pdf);
       sample(d, 1e14f, nullptr, pdf);
     }
     if (!extras)
@@ -390,16 +546,21 @@ struct PhotoSet {
   V trace(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen = nullptr) const {
     // Branch once per camera ray; the legacy instantiation has no per-hit
     // material option tests or extra path dimensions.
+    if (media)
+      return tracePath<true, true>(ray, sample, vapor, seen);
     return physical ? tracePath<true>(ray, sample, vapor, seen)
                     : tracePath<false>(ray, sample, vapor, seen);
   }
-  template <bool Physical>
+  template <bool Physical, bool Media = false>
   V tracePath(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen) const {
     Ray primary = ray;
     V result, weight(1);
     float prev = 0, first = 1e15f;
     Medium medium;
-    int channel = -1;
+    int channel = -1, wavelength = -1;
+    // At most one new layer per bounce (the worker caps the path at 32).
+    std::array<int, 32> layers;
+    int level = 0;
     for (int depth = 0; depth <= bounces; ++depth) {
       photo::PathSamples s{sample, depth};
       V groundNormal;
@@ -409,9 +570,31 @@ struct PhotoSet {
       int light = emitter(ray, t, pdf);
       if (depth == 0)
         first = t;
+      if constexpr (Media) {
+        if (level && !optics.empty()) {
+          const auto &volume = optics[layers[level - 1]];
+          if (volume.distance > 0) {
+            // Analogue random walk. Absorption still follows Beer-Lambert;
+            // scattering is sampled separately and never applied twice.
+            const float travel = -log1pf(-s.extra(4)) * volume.distance;
+            if (travel < t) {
+              if (depth == bounces)
+                break;
+              Haze phase;
+              phase.g = volume.forward;
+              weight = weight * medium.transmit(travel);
+              ray = {ray.at(travel), phase.scatter(ray.d, s.extra(5), s.extra(6))};
+              prev = 0;
+              continue;
+            }
+          }
+        }
+        if (light >= 0 && level)
+          weight = weight * medium.transmit(t);
+      }
       if (float from, to; haze && medium.ior == 1 && haze.span(ray, t, from, to)) {
-        const float share = 1 - expf(-haze.density * (to - from));
-        const V p = ray.at(from - log1pf(-s.extra(0) * share) / haze.density);
+        const float share = 1 - expf(-haze.optical(ray, from, to));
+        const V p = ray.at(haze.event(ray, from, to, -log1pf(-s.extra(0) * share)));
         result += weight * haze.color * share *
                   direct(p, InHaze{haze, ray.d}, s, [&](int i) { return s.extra(i + 10); });
         if (depth == bounces)
@@ -470,6 +653,51 @@ struct PhotoSet {
           if (dot(n, ray.d) >= 0)
             n = g;
           Medium next = front ? Medium{m.ior, (V(1) - m.color) * 2.f} : Medium{};
+          if constexpr (Media) {
+            if (front && !optics.empty())
+              next.absorption = optics[obj.ink].absorption;
+            if (!optics.empty() && optics[obj.ink].nm > 0) {
+              const auto &film = optics[obj.ink];
+              const float nm = std::clamp(film.nm + v.local.y * film.gradient, 0.f, 10000.f);
+              const V R = openpbr::eval_thin_film(sat(-dot(ray.d, n)), medium.ior, m.ior,
+                                                  medium.ior, nm, false, {});
+              const float probability = (R.x + R.y + R.z) / 3;
+              if (s.at(12) < probability) {
+                V d = reflect(ray.d, n);
+                ray = {p + g * away, dot(d, g) > 0 ? d : reflect(ray.d, g)};
+                weight = weight * (R / probability);
+              } else {
+                ray = {p - g * away, ray.d};
+                weight = weight * ((V(1) - R) / (1 - probability));
+              }
+              prev = 0;
+              continue;
+            }
+            if (!front && nested && level >= 2) {
+              // Recover the original IOR, not the already dispersed one.
+              const Ink &outer = scene.palette[layers[level - 2]];
+              next = {outer.ior, optics.empty() ? (V(1) - outer.color) * 2.f
+                                                : optics[layers[level - 2]].absorption};
+            }
+            if (bands) {
+              if (wavelength < 0) {
+                wavelength = std::min(11, int(12 * s.at(6)));
+                weight = weight * (*bands)[wavelength].response;
+              }
+              next.ior = (*bands)[wavelength].index(next.ior);
+            }
+          }
+          auto enter = [&](float ior) {
+            if constexpr (Media) {
+              if (front) {
+                if (!nested)
+                  level = 0;
+                layers[level++] = obj.ink;
+              } else if (level)
+                --level;
+            }
+            medium = {ior, next.absorption};
+          };
           if constexpr (Physical) {
             if (glassRough > 0 || dispersion > 0) {
               // Glass never uses next-event estimation. Only refracted paths
@@ -482,7 +710,7 @@ struct PhotoSet {
                 break;
               weight = weight * event.weight;
               if (event.transmitted) {
-                medium = {event.nextIor, next.absorption};
+                enter(event.nextIor);
                 channel = event.channel;
               }
               ray = {p + g * (event.transmitted ? -away : away), event.direction};
@@ -500,7 +728,7 @@ struct PhotoSet {
             ray = {p + g * away, dot(d, g) > 0 ? d : reflect(ray.d, g)};
           } else {
             ray = {p - g * away, split.transmitted};
-            medium = next;
+            enter(next.ior);
           }
           prev = 0;
           continue;
@@ -533,12 +761,21 @@ struct PhotoSet {
         seen = nullptr;
       }
       V origin = p + g * away;
-      result += weight * direct(origin, OnSurface<Physical>{g, bsdf}, s,
+      GuideCone cone;
+      if constexpr (Media)
+        if (h.id < 0 && abs(p.y) < .001f && !guide.cells.empty())
+          cone = guide.lookup(p);
+      OnSurface<Physical, Media> surface{g, bsdf, cone};
+      result += weight * direct(origin, surface, s,
                                 [&](int i) { return i < 14 ? s.at(i) : s.extra(i); });
       V d = bsdf.sample(s.at(10), s.at(11), s.at(12));
+      // Reserve 24..29 for direct lighting in haze, in this same bounce.
+      if constexpr (Media)
+        if (cone.spread > 0 && s.extra(32) < .5f)
+          d = cone.sample(s.at(10), s.at(11));
       if (dot(g, d) <= 0)
         break;
-      auto f = bsdf.eval<Physical>(d);
+      auto f = surface(d);
       if (f.pdf <= 1e-12f)
         break;
       prev = f.pdf;

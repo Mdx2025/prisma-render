@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 from author import studies, study
 from model import count, fields, LIMIT, number, parse, require
-from vision import Reference, review
+from vision import Reference, coverage, fit, frame, review
 
 VERSION = "2025-06-18"
 
@@ -51,11 +51,20 @@ def definitions():
             dict(
                 png=dict(type="string"),
                 side_png=dict(type="string", description="Optional right view for hull."),
-                mode=dict(type="string", enum=["lathe", "loft", "hull", "inflate"]),
+                top_png=dict(type="string", description="Overhead view (+X right, -Z up), with side_png."),
+                mode=dict(type="string", enum=["lathe", "loft", "hull", "inflate", "auto"]),
                 height=dict(type="number", minimum=1, maximum=2000),
                 threshold=dict(type="integer", minimum=1, maximum=255),
+                studio_contour=dict(type="boolean", description="Single solid subject on a smooth background."),
             ),
             ["png"],
+        ),
+        tool(
+            "prisma_reframe",
+            "Edit a native scene and fit the camera to both front and side. Returns editable JSON and verified first-hit diagnostics.",
+            {**{k: options[k] for k in ("scene", "subject", "set", "time", "width")},
+             "ground": dict(type="boolean", default=False),
+             "occupancy": dict(type="number", minimum=0.1, maximum=0.95, default=0.82)},
         ),
         tool(
             "prisma_preview",
@@ -82,7 +91,7 @@ def call(session, params):
         require(isinstance(args["subject"], str), "invalid subject")
         return [text(study(args["subject"]))]
     if name == "prisma_fit":
-        fields(args, "png", "mode side_png height threshold")
+        fields(args, "png", "mode side_png top_png height threshold studio_contour")
         threshold = count(args.get("threshold", 32), 1, 255)
 
         def reference(key):
@@ -90,17 +99,20 @@ def call(session, params):
             require(isinstance(encoded, str), "expected a base64 PNG")
             raw = b64decode(encoded, validate=True)
             require(raw.startswith(b"\x89PNG\r\n\x1a\n"), "expected PNG bytes")
-            return Reference(raw, threshold)
+            return Reference(raw, threshold, studio_contour=args.get("studio_contour", False))
 
         front = reference("png")
         side = reference("side_png") if "side_png" in args else None
-        scene = front.model(args.get("height", 150), args.get("mode", "lathe"), side=side)
-        session.update(scene)
-        return [text(scene), text(review(session, front, side=side))]
+        top = reference("top_png") if "top_png" in args else None
+        scene, _, diagnostics = fit(session, front, args.get("height", 150),
+                                    args.get("mode", "lathe"), side=side, top=top)
+        return [text(scene), text(diagnostics)]
 
     photo = name == "prisma_render"
-    require(name in ("prisma_preview", "prisma_render"), "unknown tool")
-    fields(args, "", "scene subject set width time device" + (" spp" if photo else ""))
+    repair = name == "prisma_reframe"
+    require(repair or name in ("prisma_preview", "prisma_render"), "unknown tool")
+    optional = "ground occupancy" if repair else ("device spp" if photo else "device")
+    fields(args, "", "scene subject set width time " + optional)
     width = count(args.get("width", 256), 32, 512)
     spp = count(args.get("spp", 12 if photo else 2), 1, 64)
     t = number(args.get("time", 0), 0, 3600)
@@ -112,13 +124,25 @@ def call(session, params):
 
         scene = edit(scene, args["set"])
     require(
-        isinstance(scene.get("parts"), dict)
+        "import" not in scene
+        and isinstance(scene.get("parts"), dict)
         and all(
             isinstance(p, dict) and p.get("shape") != "boolean" for p in scene["parts"].values()
         ),
         "MCP uses native shapes only",
     )
     status = session.update(scene, t)
+    if repair:
+        ground = args.get("ground", False)
+        require(type(ground) is bool, "ground must be boolean")
+        occupancy = number(args.get("occupancy", 0.82), 0.1, 0.95)
+        corrected = frame(session, ground, both_views=True, occupancy=occupancy)
+        front = review(session, width=width)
+        _, side = coverage(session, width, side=True)
+        for view in (front, side):
+            require(view["visible_pixels"] and not view["border_pixels"],
+                    "subject not framed at verification resolution")
+        return [text(corrected), text(dict(front=front, side=side))]
     with TemporaryDirectory() as d:
         path = Path(d) / "preview.png"
         mode = args.get("device", "cpu")
@@ -129,7 +153,7 @@ def call(session, params):
             from create import lighting, ROOT
 
             box = status["bounds_mm"]
-            span = max(b - a for a, b in zip(box, box[3:]))
+            span = min(1200, max(2, max(b - a for a, b in zip(box, box[3:]))))
             if "subject" in args:
                 from examples.create.studies import studio_lights
 

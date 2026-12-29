@@ -1,0 +1,36 @@
+[
+  {
+    "width": 4096,
+    "spp": 1,
+    "guided": true,
+    "bands": 1,
+    "adapter": "SwiftShader driver 5.0.0",
+    "fallback": true,
+    "pages": 25,
+    "page_bytes": 33554400,
+    "readback_bytes": 805306368,
+    "rgb_sha256": [
+      "c727ec065fbb9120ca6eaa3219a1fd6faebb9379cb864f60b0ca61ad8dc0d96b",
+      "ffb10c4f8aa54237aead14db23dd912f481e935bc4dcd289c3f4bbc6176f1509"
+    ],
+    "outside_two": 6,
+    "channels": 50331648
+  },
+  {
+    "width": 8192,
+    "spp": 1,
+    "guided": true,
+    "bands": 4,
+    "adapter": "SwiftShader driver 5.0.0",
+    "fallback": true,
+    "pages": 100,
+    "page_bytes": 33554400,
+    "readback_bytes": 3221225472,
+    "rgb_sha256": [
+      "751f4981b1edf0bd3505bceb4ea254532ee0dc0c4d56a413879219288025ab9e",
+      "eb071722a8397eb686e3bb1830c20cfd407a098c26591322c9d253816a41398d"
+    ],
+    "outside_two": 9,
+    "channels": 201326592
+  }
+]

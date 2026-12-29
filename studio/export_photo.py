@@ -36,6 +36,8 @@ def main():
     ) as worker:
         session = Session(worker)
         status = session.update(scene, args.time)
+        if settings.get("micro_levels"):
+            raise ValueError("microdisplacement is a render setting; keep the scene and photo kit")
         bake = Bake(session, settings, args.tile)
         body = export.glb(session.model, lambda i: session.request(f"mesh {i}"), bake)
         status.update(save(args.out, body), images=len(bake.images), lighting="external")

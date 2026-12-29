@@ -1,0 +1,59 @@
+[
+  {
+    "style": "vase",
+    "held_out_iou": 0.9902932052436706,
+    "fit": {
+      "mode": "smooth-loft",
+      "resolution": null,
+      "silhouette_iou": 0.972761642893968,
+      "side_silhouette_iou": 0.9786235017916718,
+      "top_silhouette_iou": 0.9816121445370964,
+      "triangles": 15356
+    },
+    "frames": 0,
+    "camera": [
+      {
+        "empty": 0,
+        "clipped": 0
+      }
+    ]
+  },
+  {
+    "style": "flask",
+    "held_out_iou": 0.9891677391677391,
+    "fit": {
+      "mode": "paired-loft",
+      "resolution": null,
+      "silhouette_iou": 0.9802325581395349,
+      "side_silhouette_iou": 0.9883268482490273,
+      "top_silhouette_iou": 0.9691209671546136,
+      "triangles": 15356
+    },
+    "frames": 0,
+    "camera": [
+      {
+        "empty": 0,
+        "clipped": 0
+      }
+    ]
+  },
+  {
+    "style": "carton",
+    "held_out_iou": 0.9757929274516952,
+    "fit": {
+      "mode": "hull",
+      "resolution": 64,
+      "silhouette_iou": 0.9758906633906634,
+      "side_silhouette_iou": 0.9977924944812362,
+      "top_silhouette_iou": 0.9778508624739916,
+      "triangles": 15544
+    },
+    "frames": 0,
+    "camera": [
+      {
+        "empty": 0,
+        "clipped": 0
+      }
+    ]
+  }
+]

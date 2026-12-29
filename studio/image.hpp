@@ -1,5 +1,9 @@
 #pragma once
 #include <prisma/math.hpp>
+#include <memory>
+#ifdef PRISMA_STUDIO_PAGED
+#include "scratch.hpp"
+#endif
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -60,8 +64,22 @@ inline std::vector<unsigned char> readBytes(const std::string &path, uint64_t of
 // 4K maps needs 64 MB each here, a quarter of the float form.
 struct Image {
   int w = 0, h = 0;
-  std::vector<unsigned char> texels; // RGBA
-  Image(const std::string &path, uint64_t offset, uint64_t size) {
+#if defined(PRISMA_STUDIO_PAGED)
+  std::pmr::vector<unsigned char> texels;
+#else
+  std::vector<unsigned char> texels;
+#endif
+  // A file-backed 32 x 32 RGBA tile fits one 4 KiB page. Neighbouring
+  // taps therefore touch one page in the common case, not 32 scanlines.
+  // Packet encoders see only the unpadded raster via pixel(), never tiles.
+  size_t tileColumns = 0;
+  const unsigned char *pixel(int x, int y) const {
+    if (!tileColumns)
+      return texels.data() + 4 * (size_t(y) * w + x);
+    const size_t tile = (y >> 5) * tileColumns + (x >> 5);
+    return texels.data() + 4096 * tile + 128 * (y & 31) + 4 * (x & 31);
+  }
+  Image(const std::string &path, uint64_t offset, uint64_t size, bool imported = false) {
     auto data = readBytes(path, offset, size);
     if (data.size() > 0x7fffffff)
       throw std::runtime_error("image file over 2 GB");
@@ -69,8 +87,31 @@ struct Image {
     auto *p = stbi_load_from_memory(data.data(), int(data.size()), &w, &h, &channels, 4);
     if (!p)
       throw std::runtime_error(std::string("cannot decode image: ") + stbi_failure_reason());
+    std::unique_ptr<unsigned char, decltype(&stbi_image_free)> guard(p, stbi_image_free);
+#if defined(PRISMA_STUDIO_PAGED) && defined(__linux__)
+    if (imported && w >= 32 && h >= 32 && size_t(w) * h >= 65536 &&
+        dynamic_cast<Scratch *>(texels.get_allocator().resource())) {
+      tileColumns = (w + 31) / 32;
+      texels.resize(tileColumns * ((h + 31) / 32) * 4096);
+      for (int top = 0; top < h; top += 32)
+        for (int left = 0; left < w; left += 32) {
+          const size_t tile = (top / 32) * tileColumns + left / 32;
+          for (int y = top; y < std::min(top + 32, h); ++y)
+            std::copy_n(p + 4 * (size_t(y) * w + left), 4 * std::min(w - left, 32),
+                        texels.data() + 4096 * tile + 128 * (y - top));
+        }
+      guard.reset();
+      // Commit before discarding the staging mapping's resident pages.
+      // A failed write is a render error, not an untextured substitute.
+      if (msync(texels.data(), texels.size(), MS_SYNC))
+        throw std::system_error(errno, std::generic_category(), "cannot write texture tiles");
+      madvise(texels.data(), texels.size(), MADV_DONTNEED);
+      return;
+    }
+#else
+    (void)imported;
+#endif
     texels.assign(p, p + size_t(w) * h * 4);
-    stbi_image_free(p);
   }
   static float linear(unsigned char byte) {
     static const auto table = [] {
@@ -111,8 +152,8 @@ struct Sampler {
     float sum[4] = {};
     for (int k = 0; k < 4; ++k) {
       const float weight = (k & 1 ? fx : 1 - fx) * (k & 2 ? fy : 1 - fy);
-      const auto *p = &image->texels[4 * (size_t(fold(j + (k >> 1), image->h, wrap[1])) * image->w +
-                                          fold(i + (k & 1), image->w, wrap[0]))];
+      const auto *p = image->pixel(fold(i + (k & 1), image->w, wrap[0]),
+                                   fold(j + (k >> 1), image->h, wrap[1]));
       for (int c = 0; c < 3; ++c)
         sum[c] += weight * (color ? Image::linear(p[c]) : p[c] / 255.f);
       sum[3] += weight * (p[3] / 255.f);

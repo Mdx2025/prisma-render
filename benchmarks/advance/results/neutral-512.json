@@ -1,0 +1,310 @@
+{
+  "blender": "5.2.3 LTS",
+  "options": {
+    "width": 512,
+    "spp": 32,
+    "bounces": 4,
+    "repeat": 5,
+    "reference": 128,
+    "threads": 4
+  },
+  "reference_seed": 229,
+  "results": [
+    {
+      "case": "clock",
+      "camera": {
+        "eye": [
+          76,
+          214,
+          114
+        ],
+        "target": [
+          0,
+          27,
+          0
+        ],
+        "fov": 31
+      },
+      "pose": 0,
+      "triangles": 34052,
+      "sha256": "db324b4475cc0f3f067527ca2814438df275d8fd0bc80b2c005f3227f9653b0b",
+      "prisma_ms": [
+        1754.912,
+        1790.927,
+        1761.473,
+        1756.78,
+        1735.274
+      ],
+      "cycles_ms": [
+        3207.488,
+        3474.507,
+        3486.029,
+        3010.945,
+        3188.514
+      ],
+      "prisma_self_rmse": 0.001733,
+      "cycles_self_rmse": 0.001784,
+      "cross_reference_rmse": 0.000971,
+      "mask_iou": 0.99996
+    },
+    {
+      "case": "field",
+      "camera": {
+        "eye": [
+          17,
+          114,
+          163
+        ],
+        "target": [
+          0,
+          17,
+          2
+        ],
+        "fov": 27
+      },
+      "pose": 1.25,
+      "triangles": 308898,
+      "sha256": "869494ed1b3754879d4de0bb3139903144126b795d5d5e1f2246412694fdd955",
+      "prisma_ms": [
+        1417.843,
+        1404.23,
+        1423.098,
+        1410.478,
+        1427.257
+      ],
+      "cycles_ms": [
+        2148.117,
+        2004.026,
+        2184.18,
+        2141.998,
+        2163.855
+      ],
+      "prisma_self_rmse": 0.001814,
+      "cycles_self_rmse": 0.002067,
+      "cross_reference_rmse": 0.001144,
+      "mask_iou": 0.99996
+    },
+    {
+      "case": "bubble",
+      "camera": {
+        "eye": [
+          0,
+          74,
+          236
+        ],
+        "target": [
+          0,
+          72,
+          0
+        ],
+        "fov": 34
+      },
+      "pose": 0,
+      "triangles": 32040,
+      "sha256": "b4c187bc2c35e6365312bb77bed04be4ab18c3dbe7d6831627be3177726f35d4",
+      "prisma_ms": [
+        726.215,
+        733.282,
+        737.566,
+        737.925,
+        745.692
+      ],
+      "cycles_ms": [
+        1123.434,
+        1142.462,
+        1117.424,
+        1124.194,
+        1161.255
+      ],
+      "prisma_self_rmse": 0.001311,
+      "cycles_self_rmse": 0.001214,
+      "cross_reference_rmse": 0.000728,
+      "mask_iou": 0.99983
+    },
+    {
+      "case": "chocolate",
+      "camera": {
+        "eye": [
+          104,
+          67,
+          170
+        ],
+        "target": [
+          0,
+          28,
+          0
+        ],
+        "fov": 32
+      },
+      "pose": 0.16,
+      "triangles": 148612,
+      "sha256": "40af726f39c479582e9f27a6a2c8fc76d9ea0d3a832056112b159b7cb625de6b",
+      "prisma_ms": [
+        707.953,
+        692.103,
+        685.381,
+        698.05,
+        705.044
+      ],
+      "cycles_ms": [
+        1061.458,
+        1133.012,
+        1121.066,
+        1106.249,
+        1099.574
+      ],
+      "prisma_self_rmse": 0.001486,
+      "cycles_self_rmse": 0.001335,
+      "cross_reference_rmse": 0.000773,
+      "mask_iou": 0.99973
+    },
+    {
+      "case": "dew",
+      "camera": {
+        "eye": [
+          32,
+          53,
+          121
+        ],
+        "target": [
+          0,
+          38,
+          16
+        ],
+        "fov": 39
+      },
+      "pose": 0,
+      "triangles": 350760,
+      "sha256": "f42358a2a9243ceab1b6ef8db232dfe1aa02d9a2b5c657bf034ed15c9dc6ead8",
+      "prisma_ms": [
+        1027.93,
+        1033.442,
+        1026.209,
+        1055.782,
+        1060.807
+      ],
+      "cycles_ms": [
+        1778.471,
+        1724.231,
+        1685.157,
+        1678.576,
+        1707.072
+      ],
+      "prisma_self_rmse": 0.00178,
+      "cycles_self_rmse": 0.001527,
+      "cross_reference_rmse": 0.000923,
+      "mask_iou": 0.99964
+    },
+    {
+      "case": "forest",
+      "camera": {
+        "eye": [
+          140,
+          191,
+          455
+        ],
+        "target": [
+          0,
+          116,
+          -260
+        ],
+        "fov": 41
+      },
+      "pose": 0,
+      "triangles": 4990944,
+      "sha256": "90dd8ac46611fce81c5d096b2292dabb89147ef9a551e5eeb8c100ce9794385d",
+      "prisma_ms": [
+        3466.671,
+        3478.734,
+        3432.909,
+        3489.455,
+        3615.054
+      ],
+      "cycles_ms": [
+        3024.262,
+        3101.92,
+        2868.359,
+        2910.072,
+        3029.876
+      ],
+      "prisma_self_rmse": 0.002478,
+      "cycles_self_rmse": 0.002343,
+      "cross_reference_rmse": 0.001364,
+      "mask_iou": 0.99968
+    },
+    {
+      "case": "wish",
+      "camera": {
+        "eye": [
+          6,
+          172,
+          208
+        ],
+        "target": [
+          4,
+          146,
+          0
+        ],
+        "fov": 33
+      },
+      "pose": 0.62,
+      "triangles": 242684,
+      "sha256": "e01b026ac63b3246c581d1a0fcf0ade2e99cd223bf48e51d9013aae9708f4a94",
+      "prisma_ms": [
+        1769.7,
+        1742.714,
+        1748.757,
+        1795.958,
+        1762.247
+      ],
+      "cycles_ms": [
+        2913.586,
+        3083.176,
+        2913.454,
+        2864.217,
+        2940.696
+      ],
+      "prisma_self_rmse": 0.003442,
+      "cycles_self_rmse": 0.003422,
+      "cross_reference_rmse": 0.001864,
+      "mask_iou": 0.99128
+    },
+    {
+      "case": "portrait",
+      "camera": {
+        "eye": [
+          627,
+          -587,
+          2910
+        ],
+        "target": [
+          627,
+          -587,
+          205
+        ],
+        "fov": 29
+      },
+      "pose": 0,
+      "triangles": 959374,
+      "sha256": "331a2bd2cd066b8bec32b4155e759213a68eba963f44fcdf0fd385e6a7f4eb7a",
+      "prisma_ms": [
+        1045.97,
+        1028.311,
+        1050.066,
+        1067.866,
+        1055.371
+      ],
+      "cycles_ms": [
+        1476.631,
+        1499.873,
+        1451.416,
+        1430.317,
+        1582.747
+      ],
+      "prisma_self_rmse": 0.001667,
+      "cycles_self_rmse": 0.001692,
+      "cross_reference_rmse": 0.000973,
+      "mask_iou": 0.9996
+    }
+  ]
+}

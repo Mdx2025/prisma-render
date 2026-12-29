@@ -58,12 +58,22 @@ def rpc(d):
             "prisma_preview",
             "prisma_render",
             "prisma_fit",
+            "prisma_reframe",
         }
         doc = json.loads(
             send("tools/call", dict(name="prisma_study", arguments=dict(subject="berry")))[
                 "result"
             ]["content"][0]["text"]
         )
+        repaired = send("tools/call", dict(name="prisma_reframe", arguments=dict(
+            scene=doc, width=96, occupancy=0.7, set={"camera.fov": 8}
+        )))["result"]["content"]
+        updated, views = (json.loads(v["text"]) for v in repaired)
+        assert updated["parts"] == doc["parts"] and updated["camera"]["fov"] == 8
+        for key in ("front", "side"):
+            assert views[key]["visible_pixels"] and not views[key]["border_pixels"]
+        for bad in (dict(ground=1), dict(occupancy=1), dict(scene=dict(doc, **{"import": "x.obj"}))):
+            assert send("tools/call", dict(name="prisma_reframe", arguments={"scene": doc, **bad}))["result"]["isError"]
         for scene in ({}, dict(doc, extra="not allowed")):
             assert send("tools/call", dict(name="prisma_preview", arguments=dict(scene=scene)))[
                 "result"
@@ -120,11 +130,39 @@ def rpc(d):
         bad = send("tools/call", dict(name="prisma_fit", arguments={"png": "!bad"}))
         assert bad["result"]["isError"]
         payload = b64encode((d / "profile.png").read_bytes()).decode("ascii")
+        request = dict(png=payload, mode="loft", studio_contour=True)
+        result = send("tools/call", dict(name="prisma_fit", arguments=request))["result"]
+        assert json.loads(result["content"][1]["text"])["reference_mask"] == "alpha"
+        # Fitting allows objects taller than the lighting helper's maximum
+        # span. Do not reject a room-sized model merely for that reason.
+        fitted = send("tools/call", dict(name="prisma_fit",
+                      arguments=dict(request, height=1500)))["result"]
+        model = json.loads(fitted["content"][0]["text"])
+        trial = send("tools/call", dict(name="prisma_render",
+                     arguments=dict(scene=model, width=40, spp=2)))["result"]
+        assert not trial.get("isError"), trial
+        request["studio_contour"] = 1
+        assert send("tools/call", dict(name="prisma_fit", arguments=request))["result"]["isError"]
         result = send(
             "tools/call", dict(name="prisma_fit", arguments={"png": payload, "mode": "loft"})
         )["result"]
         assert not result.get("isError"), result
         assert json.loads(result["content"][1]["text"])["silhouette_iou"] > 0.89
+        result = send("tools/call", dict(name="prisma_fit", arguments={
+            "png": payload, "mode": "auto", "side_png": payload, "top_png": payload
+        }))["result"]
+        assert not result.get("isError"), result
+        report = json.loads(result["content"][1]["text"])
+        modes = [t["mode"] for t in report["trials"]]
+        assert modes == ["hull"] * 3 + ["paired-loft", "smooth-loft"]
+        def rank(trial):
+            scores = [value for k, value in trial.items() if k.endswith("silhouette_iou")]
+            assert len(scores) == 3
+            return min(scores), sum(scores), -trial["triangles"]
+        assert report["selected"] == max(
+            (t for t in report["trials"] if "error" not in t), key=rank
+        )
+        assert report["top_silhouette_iou"] > .5
         p.stdin.close()
         assert p.wait(timeout=5) == 0
 
@@ -191,6 +229,31 @@ def reference(d):
     fit = run("fit", png, "--mode", "loft", "--out", d / "asymmetric.json")
     assert fit["reference_mask"] == "alpha" and fit["silhouette_iou"] > 0.89
     print("loft with alpha", round(fit["silhouette_iou"], 4))
+
+    # One bottle, gradient backdrop, an internal highlight and a lost row.
+    # The product workflow only gets the colour image, not a cutout.
+    color = bytearray(b"P6\n144 120\n255\n")
+    for y in range(120):
+        for x in range(144):
+            bg = 75 + y + x // 5
+            inside = 10 <= y < 110 and abs(x - 67) <= (13 if y < 35 else 30)
+            if inside and y != 73:
+                color += bytes([246 if x == 69 else 25, 61, 120])
+            else:
+                color += bytes([bg] * 3)
+    studio = d / "lightbox.ppm"
+    studio.write_bytes(color)
+    kit = d / "lightbox"
+    run("product", studio, "--studio-contour", "--revolve", "--width", 48, "--spp", 2,
+        "--min-iou", .88, "--out", kit)
+    report = read(kit / "report.json")["fit"]
+    assert report["reference_mask"] == "studio_contour" and report["selected"]["mode"] == "lathe"
+    assert read(kit / "scene.json")["parts"]["subject"]["shape"] == "lathe"
+    run("product", studio, "--revolve", "--side", studio, "--out", d / "impossible", ok=False)
+    assert not (d / "impossible").exists()
+    run("fit", studio, "--studio-contour", "--threshold", 255, "--out", d / "empty.json", ok=False)
+    assert not (d / "empty.json").exists()
+    print("PASS studio contour with a gradient, specular line, lost row and symmetry prior")
     png.write_bytes(image[:-2])
     run("fit", png, "--out", d / "fail.json", ok=False)
     png.write_bytes(image)
@@ -216,6 +279,41 @@ def two_views(d):
     one, two = d / "one.json", d / "two.json"
     run("fit", front, "--mode", "hull", "--height", 100, "--out", one)
     holdout = run("review", one, "--side", side)
+    auto = run("fit", front, "--mode", "auto", "--out", d / "winner.json")
+    assert len(auto["trials"]) == 6
+    assert auto["silhouette_iou"] == max(t.get("silhouette_iou", 0) for t in auto["trials"])
+    # Test an asymmetric cutout: mirrored overhead or swapped axes must lose IoU.
+    full = mask("full", lambda x, y: 10 <= x < 110)
+    top = mask("overhead", lambda x, y: 10 <= x < 110 and (x < 50 or y > 61))
+    three = d / "three.json"
+    evidence = run("fit", full, "--side", full, "--top", top, "--mode", "auto", "--out", three)
+    assert evidence["top_silhouette_iou"] > .89, evidence
+    trials = {t["mode"]: t for t in evidence["trials"]}
+    assert trials["paired-loft"]["top_silhouette_iou"] < evidence["top_silhouette_iou"]
+    assert trials["smooth-loft"]["side_silhouette_iou"] > .9
+    slant = mask("slant", lambda x, y: 15 + y//3 <= x < 45 + y//3)
+    fitted = run("fit", full, "--side", slant, "--mode", "auto", "--out", d / "slant.json")
+    pair = next(t for t in fitted["trials"] if t["mode"] == "paired-loft")
+    assert pair["side_silhouette_iou"] > .88, pair
+    assert run("review", three, "--top", top)["top_silhouette_iou"] == evidence["top_silhouette_iou"]
+    kit = d / "product"
+    result = run("product", full, "--side", full, "--top", top, "--frames", 5, "--fps", 24,
+                 "--width", 52, "--spp", 2, "--out", kit, "--min-iou", .82)
+    report = read(kit / "report.json")
+    assert result["frames"] == 5 and report["animation"]["result"]["frames"] == 5
+    assert report["fit"]["top_silhouette_iou"] == evidence["top_silhouette_iou"]
+    assert not any(report["framing"][-1].values())
+    assert len(list((kit / "frames").glob("*.png"))) == 5
+    assert not any("hdri" in field for field in read(kit / "photo.json"))
+    assert all(sha256((kit / name).read_bytes()).hexdigest() == h
+               for name, h in report["sha256"].items())
+    recovered = d / "recovered-product.json"
+    run("import", kit / "model.glb", "--out", recovered)
+    assert read(recovered) == read(kit / "scene.json")
+    run("product", full, "--out", kit, ok=False)
+    assert read(kit / "report.json") == report
+    run("product", front, "--side", side, "--out", d / "unmet", "--min-iou", 1, ok=False)
+    assert not (d / "unmet").exists()
     inflated = d / "inflated.json"
     result = run("fit", front, "--mode", "inflate", "--height", 100, "--out", inflated)
     assert result["silhouette_iou"] > 0.9

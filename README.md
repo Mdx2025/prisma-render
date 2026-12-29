@@ -36,7 +36,9 @@ installing Blender, running a browser or opening a 3D editor.
 - **Preview before the final render.** Use **Fast** to check framing and placement.
   Switch to **[Photoreal](docs/photoreal.md)** for soft shadows, reflections
   and depth of field on the same geometry.
-
+- **Use a GPU when it helps.** CPU is the default. Run `./prisma devices` to
+  check for [optional WebGPU](docs/compute.md#studio-photoreal-on-webgpu).
+  [Measure both devices](docs/compute.md#choose-by-measurement) before choosing a profile.
 - **Bring a scene from Blender.** Export a GLB and run
   `./prisma render room.glb --out out/room.png`. Textures, instances, lights
   and camera come along. Add a [sun, sky and haze](docs/import.md).
@@ -65,7 +67,10 @@ run commands, and describe what you want:
 
 [Create a product from scratch](docs/create-a-product.md) takes the agent from
 the request to a first model, four check views, lighting and the final files.
-It works as a manual for people too.
+It works as a manual for people too. Starting with one to three clean
+silhouettes? [Build an editable kit](docs/agent-creation.md#turn-references-into-an-editable-kit)
+with `./prisma product front.png --out out/kit`: it includes a GLB, a
+native scene, lighting, a camera move, a still and a fit report.
 
 For an editable starting point, run this from the repository root:
 
@@ -103,8 +108,12 @@ pnpm --dir examples/compute install --frozen-lockfile --ignore-scripts
 
 Choose **GPU** to require hardware, or **Auto** to allow CPU fallback.
 In the editor, use the selector beside **Render Photoreal**. Check the
-actual device in the result. Auto uses a workload threshold, not a speed
-guarantee. [Supported settings](docs/compute.md#studio-photoreal-on-webgpu)
+actual device in the result. Without a profile, Auto uses a workload
+threshold, not a speed guarantee. To compare CPU and GPU on the target
+machine, use [`calibrate` for stills](docs/compute.md#choose-by-measurement)
+or [`calibrate-take` for animation](docs/compute.md#shutter-integration).
+
+[Supported settings](docs/compute.md#studio-photoreal-on-webgpu)
 · [Benchmark your machine](benchmarks/device/README.md)
 
 ## Render Espresso V2
@@ -219,6 +228,12 @@ of coffee and the bubbles are modeled surfaces.
 
 ## CPU benchmarks
 
+**[Eight matched scenes](benchmarks/advance/README.md#matched-cpu-rendering-not-a-comparison-of-final-artwork).**
+On a four-thread CPU at 512 × 512 and 32 spp, Prisma had a lower median
+time through EXR writing in seven of eight neutral-material controls.
+Cycles finished first in the forest. They share geometry, camera and light,
+not a shading implementation. Check both image errors and timings.
+
 **Espresso V2 vs. Blender Cycles · 1024 × 1024.** Both engines used the
 Italian Morning model and camera with two area lights instead of the gallery
 lighting. Times cover rendering through EXR output, not setup or modeling.
@@ -270,7 +285,24 @@ OBJ files matched byte for byte. [Tests and troubleshooting](docs/testing.md)
   to run `make demo` or open the [interactive viewer](docs/viewer.md).
 - **[Experimental WebGPU](docs/compute.md)** supports Knot, Atelier and Studio.
   [Compare the browser output with CPU references](docs/compute.md#render-in-a-browser).
-  Studio supports Fast and compatible Photoreal stills through the Node.js binding.
+  Studio supports Fast stills plus Photoreal stills and animations, including
+  supported imported models, through the Node.js binding.
+
+## Put the renderer to work
+
+[Reproduce the studies](benchmarks/advance/README.md): animate a field of
+metallic peaks, follow wind-blown seeds or time a five-million-triangle
+forest. Try [light transport](docs/photoreal.md#opt-in-transport),
+[resumable or temporal rendering](docs/animation.md#repeatable-takes)
+and [three-view fitting](docs/agent-creation.md#select-a-shape).
+These are explicit controls. A recipe with no device selection still runs
+on CPU. In a [paired test on one Xeon and NVIDIA T4](benchmarks/advance/README.md#nvidia-t4-on-vulkan),
+the 512² field rendered in 20.16 s on two virtual CPU cores and 2.32 s on
+WebGPU. This used a portable x86-64 CPU build (`ARCH=`, SSE2), not
+`-march=native`. In a [separate session with an AVX2 CPU build](benchmarks/advance/README.md#repeat-on-a-second-t4-allocation),
+the same field took 20.80 s on CPU and 2.39 s on the T4.
+The CPU won the small bubble and six-frame clock tests. Images
+passed the stated RGB tolerances, not a bit-exact equivalence test.
 
 ## Research scenes
 

@@ -311,8 +311,20 @@ def main():
         check(code == 200 and all(rgb(x, y)[k] == max(rgb(x, y)) > min(rgb(x, y)) + 40
                                   for x, y, k in ((16, 16, 0), (48, 16, 1), (16, 48, 2))),
               "Photoreal shows the texture", ph.get("settings"))
-        code, bad = api.post("/api/render/photoreal", dict(width=64, spp=4, camera=front, device="gpu"))
-        check(code == 400 and "imported models" in bad["error"], "no silent CPU for forced GPU")
+        probe = json.loads(subprocess.check_output([sys.executable, ROOT / "studio/cli.py", "devices"]))
+        code, gpu = api.post("/api/render/photoreal", dict(width=64, spp=4, camera=front, device="gpu"))
+        if probe["gpu_available"]:
+            check(code == 200 and gpu["device"] == gpu["requested_device"] == "gpu"
+                  and gpu["backend"] == "photoreal-gpu" and not gpu.get("device_fallback"),
+                  "imported board on hardware", gpu.get("error"))
+            board = pixels(base64.b64decode(gpu["png_base64"]))
+            check(all(board(x, y)[k] == max(board(x, y)) > min(board(x, y)) + 40
+                      for x, y, k in ((16, 16, 0), (48, 16, 1), (16, 48, 2))),
+                  "GPU Photoreal shows the texture")
+        else:
+            check(code == 400 and "photoreal failed:" in gpu["error"]
+                  and "imported models" not in gpu["error"] and "png_base64" not in gpu,
+                  "no silent CPU for forced GPU", gpu.get("error"))
         api.post("/api/edit", {"target": "part", "name": "board", "transform": {"pos": [500, 0, 0]}})
         _, moved = api.get("/api/state")
         api.post("/api/undo")

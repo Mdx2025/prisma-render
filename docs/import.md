@@ -99,7 +99,42 @@ images, points and lines, and animation. One damaged mesh or image does not
 stop the rest. `./prisma export` writes Studio parts only, so it does not copy
 an imported model into a new file.
 
-Imported scenes render on the CPU. `--device auto` picks it for them.
+Imported models default to CPU. For Photoreal you can also request
+[`--device gpu` or `--device auto`](compute.md#studio-photoreal-on-webgpu).
+The file reader and preparation still run on CPU. The flattened or instanced
+scene packet must fit the adapter's storage binding; a GPU is not an
+alternative to RAM for loading a large GLB. Inspect `notes` and `device`.
+When calculating a measurement key or resuming a take, Studio also hashes
+external buffers, textures and OBJ material files actually read.
 
 `make check-scenes` verifies colours, transforms, instances, damaged files,
 sun direction, light conservation in haze and its extinction.
+
+## Large inputs
+
+```sh
+gzip -n -c room.glb > room.glb.gz
+./prisma render room.glb.gz --width 512 --spp 16 --out out/compressed.png
+```
+
+A gzip wrapper is lossless. It does **not** enable Draco or meshopt. The
+reader expands a GLB to a private temporary file in bounded chunks, checks
+its declared length and gzip trailer and resolves external files beside the
+original. Reserve disk for the uncompressed GLB. Studio recipes also accept
+`.json.gz`. Use `"instancing":"always"` in a recipe to exercise shared
+geometry even for smaller scenes.
+
+On Linux set `PRISMA_SCRATCH_DIR` to an existing writable local directory
+to let the OS page large mesh, BVH and texel buffers through private,
+preallocated, unlinked files. Buffers below 256 KiB remain on the heap.
+Each imported RGBA8 image with at least 65,536 texels and both sides at
+least 32 texels is stored as 32×32 pages (4 KiB, zero padded at the edges).
+After decoding, the worker flushes the tiles and drops their resident
+mapping pages. CPU lookup faults them back on demand. GPU upload repacks
+the exact unpadded raster. Disk-backed paging is not a RAM quota, mip
+selection or sparse residency on the GPU. File cache, acceleration builds, Python, film and GPU packets
+still need RAM. Disk failure is an error; leave space for both the build
+and its final buffers. Benchmark a representative take before enabling it.
+See the [limited-heap experiment](../benchmarks/advance/README.md#file-backed-geometry-under-a-private-allocation-limit).
+While building a large acceleration tree the right branch may run inline
+when the system cannot allocate another thread stack.

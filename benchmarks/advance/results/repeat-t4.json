@@ -1,0 +1,436 @@
+{
+  "platform": "Second Google Colab standard session (free); Intel(R) Xeon(R) CPU @ 2.00GHz, 2 vCPU; NVIDIA Tesla T4 15 GiB; Vulkan",
+  "build": "x86-64-v3 (AVX2) GCC 13.3.0 C++20 -march=x86-64-v3 -O3 -ffp-contract=off -fno-math-errno -Wall -Wextra -Wpedantic -s -static-libstdc++ -static-libgcc",
+  "worker_revision": "b5dbd88d2a2039dafa0128b57a477279be6c18db",
+  "webgpu": "0.6.2",
+  "numerical": {
+    "shader_sha256": "5ac85752fe9b5e1a37370c66d6292dd6cb75d07101aca435723f1ca2df5e4b9a",
+    "test_sha256": "30d880c667bded06105f61656491166105908096779e7ac738f094d2401073c1",
+    "adapter": {
+      "backend": "vulkan",
+      "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+      "fallback": false,
+      "storage_limit_bytes": 2147483644,
+      "buffer_limit_bytes": 1099511627776
+    },
+    "version": "v22.23.5",
+    "hardware": "Tesla T4, 580.82.07, 15360 MiB",
+    "output": "PASS 390 WebGPU trajectory boundary inputs"
+  },
+  "runs": [
+    {
+      "case": "field",
+      "pose": 1.25,
+      "temporal": false,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 308898,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "3cbb9e64a6ee604656169b850e550162d2b77192922cfedc614697cbc34c9a86",
+      "inputs": [
+        "904294f6a2cbe54120afcf750bf55cf25d928a8c144d16e8402ccdf44916203c",
+        "686bfccb7863970c092c6bf15cb672c54faabc67eb7d27ef55f5e145b9277f34"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 512,
+        "spp": 32,
+        "sha256": {
+          "cpu": "e3f3f113211576cf8ce3ea9bbe5dc842ffb9aceb77d6d41a9e6102eedce43be2",
+          "gpu": "1745245e4aafd77ec5e44104ec91a70face06f9369abdb321692926d612a7b07"
+        },
+        "cpu_ms": [
+          20290.203,
+          20804.299,
+          21549.346
+        ],
+        "gpu_ms": [
+          2328.359,
+          2416.239,
+          2392.999
+        ],
+        "rmse": 0.004784159653873394,
+        "within_two": 1,
+        "recommendation": "gpu",
+        "reason": ""
+      },
+      "calibration_ms": 108533.804,
+      "replay": {
+        "gpu": {
+          "requested": "auto",
+          "render_ms": 2745.963,
+          "process_ms": 3195.888,
+          "sha256": [
+            "1cf97997ff2396a9ba1f480fe13254a22f909139913bfca3a2074dc18da1fd90"
+          ]
+        },
+        "cpu": {
+          "requested": "cpu",
+          "render_ms": 21842.559,
+          "process_ms": 22310.08,
+          "sha256": [
+            "6f30007259f135249b2c79eee5e1adf03c852b4f63e9c2506d0771a68ab15ae2"
+          ]
+        }
+      },
+      "median_ratio": 8.693818509744467,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 0.004784159653873394,
+          "max_error": 1,
+          "within_two": 1,
+          "contrast_ratio": 0.99999949786738
+        }
+      ]
+    },
+    {
+      "case": "wish",
+      "pose": 0.62,
+      "temporal": false,
+      "host": "Linux-6.6.159+-x86_64-with-glibc2.39",
+      "logical_cpus": 2,
+      "triangles": 242684,
+      "video_memory": [
+        {
+          "source": "nvidia-smi",
+          "device": "0",
+          "total_bytes": 16106127360,
+          "free_bytes": 15637413888
+        }
+      ],
+      "worker_sha256": "3cbb9e64a6ee604656169b850e550162d2b77192922cfedc614697cbc34c9a86",
+      "inputs": [
+        "5a087e0cb6b8543e29ea31d77a81f046c60e5172d23f25bfcd9b486afdfafa03",
+        "5446d1fc6883135829eb5b18d8c03c5b31c47c9cd008423fbabfa27ffaf29e49"
+      ],
+      "profile": {
+        "version": 1,
+        "software": false,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "width": 256,
+        "spp": 24,
+        "sha256": {
+          "cpu": "d682f2cf457cece24e01f1b1895e585e6d15adba0ae05f0846b53fd266e152dc",
+          "gpu": "e8081be533bcc92078f2ad2c3d37a32ef51d2e48fcffada082e2e4050aa59352"
+        },
+        "cpu_ms": [
+          5727.337,
+          6735.106,
+          5162.323
+        ],
+        "gpu_ms": [
+          2414.67,
+          2114.998,
+          2345.35
+        ],
+        "rmse": 0.5593399008424834,
+        "within_two": 0.9983367919921875,
+        "recommendation": "gpu",
+        "reason": ""
+      },
+      "calibration_ms": 34888.428,
+      "replay": {
+        "gpu": {
+          "requested": "auto",
+          "render_ms": 3288.573,
+          "process_ms": 4593.229,
+          "sha256": [
+            "90b9b3306d8633524917ec185a45818fa732178e9f29f67133b11ee3d473ffb4"
+          ]
+        },
+        "cpu": {
+          "requested": "cpu",
+          "render_ms": 5694.573,
+          "process_ms": 6975.135,
+          "sha256": [
+            "b5d3fe80b02cf7f6ef6b48ef1378a30500e58826bd57574b873e7bc6ce9d7b5a"
+          ]
+        }
+      },
+      "median_ratio": 2.4419967169079246,
+      "differences": [
+        {
+          "identical": false,
+          "rmse": 0.5593399008424834,
+          "max_error": 98,
+          "within_two": 0.9983367919921875,
+          "contrast_ratio": 0.9998572828882362
+        }
+      ]
+    }
+  ],
+  "album": {
+    "Bloom": {
+      "build": {
+        "shader_sha256": "5ac85752fe9b5e1a37370c66d6292dd6cb75d07101aca435723f1ca2df5e4b9a",
+        "worker_sha256": "3cbb9e64a6ee604656169b850e550162d2b77192922cfedc614697cbc34c9a86"
+      },
+      "process_ms": 88996.245,
+      "status": 0,
+      "result": {
+        "ok": true,
+        "parts": 1412,
+        "materials": 13,
+        "plate_bores": 0,
+        "triangles": 286312,
+        "shapes": 1412,
+        "layout": "flat",
+        "bounds_mm": [
+          -325,
+          -175,
+          -76.5,
+          325,
+          375,
+          47.5813
+        ],
+        "bvh": "build",
+        "native_ms": 300.218908,
+        "update_ms": 728.336,
+        "path": "build/originals-v3/Bloom.png",
+        "bytes": 698475,
+        "requested_device": "gpu",
+        "width": 1080,
+        "spp": 192,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "fallback": false,
+        "storage_limit_bytes": 2147483644,
+        "buffer_limit_bytes": 1099511627776,
+        "pages": 1,
+        "page_bytes": 55987200,
+        "scene_bytes": 56904312,
+        "reused_scene": false,
+        "scene_upload_bytes": 56904312,
+        "readback_bytes": 55987200,
+        "compute_readback_ms": 83421.54,
+        "integrator": "photoreal",
+        "bounces": 9,
+        "denoise": true,
+        "device": "gpu",
+        "render_ms": 88064.959,
+        "total_ms": 88119.297
+      },
+      "sha256": "1af5fa61d710dc365f70ea0716e5199ee1f39c4d38c10b3f8ef76a5da5c5d8d2"
+    },
+    "Field": {
+      "build": {
+        "shader_sha256": "5ac85752fe9b5e1a37370c66d6292dd6cb75d07101aca435723f1ca2df5e4b9a",
+        "worker_sha256": "3cbb9e64a6ee604656169b850e550162d2b77192922cfedc614697cbc34c9a86"
+      },
+      "process_ms": 27709.063,
+      "status": 0,
+      "result": {
+        "ok": true,
+        "parts": 1,
+        "materials": 1,
+        "plate_bores": 0,
+        "triangles": 583200,
+        "shapes": 1,
+        "layout": "flat",
+        "bounds_mm": [
+          -783.19995,
+          1,
+          -783.19995,
+          783.19995,
+          34.241,
+          783.19995
+        ],
+        "bvh": "build",
+        "native_ms": 770.472766,
+        "update_ms": 2993.129,
+        "path": "build/originals-v3/Field.png",
+        "bytes": 1102719,
+        "requested_device": "gpu",
+        "width": 1080,
+        "spp": 192,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "fallback": false,
+        "storage_limit_bytes": 2147483644,
+        "buffer_limit_bytes": 1099511627776,
+        "pages": 1,
+        "page_bytes": 55987200,
+        "scene_bytes": 105916296,
+        "reused_scene": false,
+        "scene_upload_bytes": 105916296,
+        "readback_bytes": 55987200,
+        "compute_readback_ms": 19816.258,
+        "integrator": "photoreal",
+        "bounces": 9,
+        "denoise": true,
+        "device": "gpu",
+        "render_ms": 24469.84,
+        "total_ms": 24562.106
+      },
+      "sha256": "75e04809243bce1c7dfbda7ed240408daa9e9b5147406030c2d1939f3b35f494"
+    },
+    "Lens": {
+      "build": {
+        "shader_sha256": "5ac85752fe9b5e1a37370c66d6292dd6cb75d07101aca435723f1ca2df5e4b9a",
+        "worker_sha256": "3cbb9e64a6ee604656169b850e550162d2b77192922cfedc614697cbc34c9a86"
+      },
+      "process_ms": 23998.074,
+      "status": 0,
+      "result": {
+        "ok": true,
+        "parts": 26,
+        "materials": 4,
+        "plate_bores": 0,
+        "triangles": 37532,
+        "shapes": 4,
+        "layout": "flat",
+        "bounds_mm": [
+          -300,
+          -10,
+          -166.5,
+          300,
+          390,
+          51
+        ],
+        "bvh": "build",
+        "native_ms": 47.033918,
+        "update_ms": 50.533,
+        "path": "build/originals-v3/Lens.png",
+        "bytes": 832520,
+        "requested_device": "gpu",
+        "width": 1080,
+        "spp": 192,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "fallback": false,
+        "storage_limit_bytes": 2147483644,
+        "buffer_limit_bytes": 1099511627776,
+        "pages": 1,
+        "page_bytes": 55987200,
+        "scene_bytes": 16621768,
+        "reused_scene": false,
+        "scene_upload_bytes": 16621768,
+        "readback_bytes": 55987200,
+        "compute_readback_ms": 20052.011,
+        "integrator": "photoreal",
+        "bounces": 14,
+        "denoise": true,
+        "device": "gpu",
+        "render_ms": 23729.579,
+        "total_ms": 23784.186
+      },
+      "sha256": "eb1ec95837fda3b3b01f7c670ea674637b4d4481b599d8abd40e4710f0a32f76"
+    },
+    "Tide": {
+      "build": {
+        "shader_sha256": "5ac85752fe9b5e1a37370c66d6292dd6cb75d07101aca435723f1ca2df5e4b9a",
+        "worker_sha256": "3cbb9e64a6ee604656169b850e550162d2b77192922cfedc614697cbc34c9a86"
+      },
+      "process_ms": 95198.493,
+      "status": 0,
+      "result": {
+        "ok": true,
+        "parts": 64,
+        "materials": 64,
+        "plate_bores": 0,
+        "triangles": 14080,
+        "shapes": 1,
+        "layout": "flat",
+        "bounds_mm": [
+          -56.2529,
+          0.415,
+          -56.25629,
+          56.2529,
+          104.905,
+          56.25629
+        ],
+        "bvh": "build",
+        "native_ms": 14.271595,
+        "update_ms": 20.361,
+        "path": "build/originals-v3/Tide.png",
+        "bytes": 945682,
+        "requested_device": "gpu",
+        "width": 1080,
+        "spp": 192,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "fallback": false,
+        "storage_limit_bytes": 2147483644,
+        "buffer_limit_bytes": 1099511627776,
+        "pages": 1,
+        "page_bytes": 55987200,
+        "scene_bytes": 12819352,
+        "reused_scene": false,
+        "scene_upload_bytes": 12819352,
+        "readback_bytes": 55987200,
+        "compute_readback_ms": 90960.891,
+        "integrator": "photoreal",
+        "bounces": 9,
+        "denoise": true,
+        "device": "gpu",
+        "render_ms": 95009.176,
+        "total_ms": 95058.426
+      },
+      "sha256": "048a6b96a3b1b95b591792c6aaff306d57aaaf0732c4cb30ea2b8cd853cfb928"
+    },
+    "Wish": {
+      "build": {
+        "shader_sha256": "5ac85752fe9b5e1a37370c66d6292dd6cb75d07101aca435723f1ca2df5e4b9a",
+        "worker_sha256": "3cbb9e64a6ee604656169b850e550162d2b77192922cfedc614697cbc34c9a86"
+      },
+      "process_ms": 90641.841,
+      "status": 0,
+      "result": {
+        "ok": true,
+        "parts": 9242,
+        "materials": 3,
+        "plate_bores": 0,
+        "triangles": 408988,
+        "shapes": 9242,
+        "layout": "flat",
+        "bounds_mm": [
+          -66.80071,
+          65.65588,
+          -48.11552,
+          63.8945,
+          237.72548,
+          48.54428
+        ],
+        "bvh": "build",
+        "native_ms": 727.649643,
+        "update_ms": 1628.754,
+        "path": "build/originals-v3/Wish.png",
+        "bytes": 940759,
+        "requested_device": "gpu",
+        "width": 1080,
+        "spp": 192,
+        "backend": "vulkan",
+        "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+        "fallback": false,
+        "storage_limit_bytes": 2147483644,
+        "buffer_limit_bytes": 1099511627776,
+        "pages": 1,
+        "page_bytes": 55987200,
+        "scene_bytes": 74269944,
+        "reused_scene": false,
+        "scene_upload_bytes": 74269944,
+        "readback_bytes": 55987200,
+        "compute_readback_ms": 84246.17,
+        "integrator": "photoreal",
+        "bounces": 9,
+        "denoise": true,
+        "device": "gpu",
+        "render_ms": 88704.394,
+        "total_ms": 88750.714
+      },
+      "sha256": "158600629b749e97fd9666bfb9f0cce6a9334ab002400913897bf4a4505dbed6"
+    }
+  }
+}

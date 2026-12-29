@@ -293,8 +293,11 @@ class Scene:
 
     def save(self, path):
         payload = json.dumps(self.data, allow_nan=False, separators=(",", ":")).encode()
-        if len(payload) > 1024 * 1024:
-            raise ValueError("scene exceeds 1 MiB")
+        if len(payload) > 1 << 30:
+            raise ValueError("scene exceeds 1 GiB")
+        if str(path).endswith(".json.gz"):
+            import gzip
+            payload = gzip.compress(payload, compresslevel=6, mtime=0)
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         with Path(path).open("xb") as f:
             f.write(payload)

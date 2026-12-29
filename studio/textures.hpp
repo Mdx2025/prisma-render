@@ -16,7 +16,7 @@ struct Map {
     h = image.h;
   }
   V texel(int i) const {
-    const auto *p = &image.texels[size_t(i) * 4];
+    const auto *p = &image.texels[size_t(i) * 4]; // local maps are row-major
     return color ? V{Image::linear(p[0]), Image::linear(p[1]), Image::linear(p[2])}
                  : V{p[0] / 255.f, p[1] / 255.f, p[2] / 255.f};
   }

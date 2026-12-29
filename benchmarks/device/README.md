@@ -4,6 +4,13 @@ Compare identical framing and sampling across CPU and WebGPU. There are two
 different questions: does the image agree, and is the final file ready sooner?
 A software adapter can answer only the first.
 
+For a hardware-only Photoreal run above Fast's limit, build Studio and
+install the [optional WebGPU runtime](../../docs/compute.md), then use e.g.
+`python3 benchmarks/device/compare.py build/large-pairs --photoreal-only --width 4096 --spp 16 --runs 3`.
+Photoreal permits 8192 square subject to memory, adapter and time limits.
+The device accumulator is paged; image comparisons use a 256-bin histogram.
+Neither removes the memory cost of the two final images or scene data.
+
 ## Plan and reproduction
 
 1. From the repository root build the worker and check the optional adapter.

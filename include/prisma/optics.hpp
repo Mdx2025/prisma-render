@@ -19,6 +19,16 @@ public:
     up = unit(cross(right, forward));
     halfSpan = distance * tanf(rad(fovDegrees) * .5f);
   }
+  // Inverse pinhole mapping: film coordinates and signed optical depth.
+  V project(V p) const {
+    const V relative = p - eye;
+    const float distance = length(forward);
+    const float z = dot(relative, forward) / distance;
+    if (!(z > eps))
+      return {};
+    const float scale = .5f * distance / (halfSpan * z);
+    return {.5f + scale * dot(relative, right), .5f - scale * dot(relative, up), z};
+  }
   Ray ray(float u, float v, const Samples &s) const {
     V offset;
     if (radius > 0) {

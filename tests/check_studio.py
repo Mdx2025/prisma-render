@@ -526,6 +526,7 @@ def views(root):
 def main():
     devices = run("devices")
     assert devices["worker_built"] and devices["default"] == "cpu"
+    assert isinstance(devices["video_memory"], list)
     assert devices["gpu_available"] == (not devices["software"] and not devices["reason"])
     with TemporaryDirectory() as tmp:
         root = Path(tmp)

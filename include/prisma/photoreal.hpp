@@ -18,7 +18,7 @@ struct PathSamples {
       throw std::out_of_range("outside Photoreal sample table");
     // Independently permute the rows at later bounces. These triangular
     // operations preserve power-of-two stratification within each pixel.
-    if (depth) {
+    if (depth && !s.blue) {
       const uint32_t key = hash32(pixel + uint32_t(depth));
       row ^= (row >> 1) & key;
       row ^= (row >> 2) & (key >> 8);
@@ -206,14 +206,16 @@ struct LayerEnergy {
     }
   }
   static float at(V e, float f0) { return f0 * e.x + (1 - f0) * e.y; }
+  static constexpr int size = 64;
+  using WhiteTable = std::array<std::array<float, size + 1>, size + 1>;
+  static const WhiteTable &white();
   static float directional(float mu, float alpha);
 };
-inline float LayerEnergy::directional(float mu, float alpha) {
+inline const LayerEnergy::WhiteTable &LayerEnergy::white() {
   // Separate, lazy white-conductor table. Refine the quadrature and warp the
   // cosine axis towards grazing for smooth GGX, where E varies rapidly.
-  constexpr int size = 64;
   struct White {
-    float table[size + 1][size + 1];
+    WhiteTable table;
     White() {
       for (int y = 0; y <= size; ++y) {
         float rough = y / float(size), a = max(.001f, sq(rough));
@@ -228,10 +230,14 @@ inline float LayerEnergy::directional(float mu, float alpha) {
     }
   };
   static const White lut;
+  return lut.table;
+}
+inline float LayerEnergy::directional(float mu, float alpha) {
+  const auto &table = white();
   mu = sat(mu);
   float u = size * mu / (mu + alpha * (1 - mu)), v = size * sqrtf(alpha);
   int x = min(int(u), size - 1), y = min(int(v), size - 1);
-  auto row = [&](int k) { return mix(lut.table[k][x], lut.table[k][x + 1], u - x); };
+  auto row = [&](int k) { return mix(table[k][x], table[k][x + 1], u - x); };
   return std::clamp(mix(row(y), row(y + 1), v - y), .001f, 1.f);
 }
 inline void BSDF::physical(V base, float metal, bool energy, float metalEdge) {
@@ -257,6 +263,38 @@ inline V BSDF::diffuse(V wi) const {
   float r = LayerEnergy::at(mix(lut.average[y], lut.average[y + 1], v - y), skin);
   return albedo * ((1 - rho(wi.z)) * (1 - rho(wo.z))) / (1 - r);
 }
+// Relative two-term Cauchy dispersion fitted to the d-line IOR and Vd.
+// n(F) - n(C) = (n(d)-1)/Vd. Use a single wavelength along the whole path.
+inline double cauchyShift(double nm, double abbe) {
+  if (!(nm >= 380 && nm <= 780 && abbe >= 5 && abbe <= 200))
+    throw std::invalid_argument("invalid wavelength or Abbe number");
+  auto squareInv = [](double x) { return 1 / (x * x); };
+  return (squareInv(nm) - squareInv(587.6)) /
+         ((squareInv(486.1) - squareInv(656.3)) * abbe);
+}
+
+struct Wavelength {
+  V response;
+  float shift;
+  float index(float d) const { return d + (d - 1) * shift; }
+};
+// Twelve equal-width sensor bands, 410..685 nm. The smooth positive RGB filters
+// integrate to white for equal energy. This is not an SPD for the light sources.
+inline std::array<Wavelength, 12> spectrum(float abbe) {
+  std::array<Wavelength, 12> table;
+  V sum;
+  for (size_t i = 0; i < table.size(); ++i) {
+    const float nm = 410 + 25 * i;
+    V response{expf(-sq((nm - 610) / 60)), expf(-sq((nm - 545) / 51)),
+               expf(-sq((nm - 455) / 42))};
+    table[i] = {response, float(cauchyShift(nm, abbe))};
+    sum += response;
+  }
+  for (auto &w : table)
+    w.response = w.response * V(12 / sum.x, 12 / sum.y, 12 / sum.z);
+  return table;
+}
+
 // A three-band Cauchy-like approximation, with green at the scene IOR.
 inline float channelIor(float base, float dispersion, int channel) {
   return channel < 0 ? base : base + (base - 1) * (.06f * dispersion * (channel - 1));

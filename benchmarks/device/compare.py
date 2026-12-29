@@ -17,11 +17,17 @@ from device import probe_adapter
 
 
 def compare(a, b):
-    diffs = [abs(x - y) for x, y in zip(a, b)]
+    if len(a) != len(b) or not a:
+        raise ValueError("expected two equal-size RGB images")
+    # An 8K frame has over 200 million channels. Do not store a Python
+    # object reference for every difference.
+    histogram = [0] * 256
+    for x, y in zip(a, b):
+        histogram[abs(x - y)] += 1
     return dict(
-        rmse=round(math.sqrt(sum(d * d for d in diffs) / len(diffs)), 5),
-        max_channel=max(diffs),
-        channels_within_2_pct=round(100 * sum(d <= 2 for d in diffs) / len(diffs), 4),
+        rmse=round(math.sqrt(sum(i*i*n for i,n in enumerate(histogram)) / len(a)), 5),
+        max_channel=max(i for i,n in enumerate(histogram) if n),
+        channels_within_2_pct=round(100 * sum(histogram[:3]) / len(a), 4),
         identical=a == b,
     )
 
@@ -76,9 +82,11 @@ def main():
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--validate-software", action="store_true")
+    parser.add_argument("--photoreal-only", action="store_true", help="skip Fast; permit up to 8192 px")
     args = parser.parse_args()
-    if not (2 <= args.runs <= 100 and 1 <= args.width <= 2048 and 1 <= args.spp <= 256):
-        parser.error("use 2–100 pairs, 1–2048 px and 1–256 spp")
+    limit = 8192 if args.photoreal_only else 2048
+    if not (2 <= args.runs <= 100 and 1 <= args.width <= limit and 1 <= args.spp <= 256):
+        parser.error(f"use 2–100 pairs, 1–{limit} px and 1–256 spp")
     adapter = probe_adapter()
     if adapter.reason:
         parser.error(adapter.reason)
@@ -105,6 +113,8 @@ def main():
         for name, scene, photo in studies:
             session.update(read(scene))
             for kind, settings in (("fast", dict(depth=1)), ("photo", dict(photo=photo))):
+                if args.photoreal_only and kind == "fast":
+                    continue
                 result = measure(session, args, args.out, f"{name}-{kind}", settings, adapter.software)
                 report["results"].append(result)
                 print(json.dumps(result), flush=True)

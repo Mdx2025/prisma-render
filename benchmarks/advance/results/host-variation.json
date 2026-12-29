@@ -1,0 +1,52 @@
+[
+  {
+    "case": "Bloom",
+    "epyc": "70ebd1d17365aaa86551685c1c55e7576efaa0751c8cb26f907ac66b18d7de4e",
+    "milan": "54472b14f3aff0e7345e44d03a921558d7fa6d54e46f35bb8815d048c816c13f",
+    "identical": false,
+    "rmse": 0.0013094570021973102,
+    "max_error": 1,
+    "within_two": 1.0,
+    "contrast_ratio": 1.0000011073765862
+  },
+  {
+    "case": "Field",
+    "epyc": "1cce0986275524afc853f6ba4f203a03864d72e2de22140d277192b2234fb91f",
+    "milan": "72a55600bceb168f40ac8360f799d82f99b5df3e4c3fd60c95889ab9399a518b",
+    "identical": false,
+    "rmse": 0.0026189140043946205,
+    "max_error": 1,
+    "within_two": 1.0,
+    "contrast_ratio": 0.9999991873048346
+  },
+  {
+    "case": "Lens",
+    "epyc": "c913163f9c5666537d9497101c43f5689a2af55f8073ddad2b10714c064732ea",
+    "milan": "2f59aaf9946c3944acf6cbd24de723e174ad887131c04745c6649bac9d17d413",
+    "identical": false,
+    "rmse": 0.003423005094570808,
+    "max_error": 1,
+    "within_two": 1.0,
+    "contrast_ratio": 1.0000000641188713
+  },
+  {
+    "case": "Tide",
+    "epyc": "599d51a5dc1bff88cbc1bcacedaaa77f9e96f83d9073efd3203c403520cb6582",
+    "milan": "7ff8008e7cb427efa6df615309d334f72c0bed7997728c707a5fd45d8671406e",
+    "identical": false,
+    "rmse": 0.0016037507477489605,
+    "max_error": 1,
+    "within_two": 1.0,
+    "contrast_ratio": 0.9999997137912137
+  },
+  {
+    "case": "Wish",
+    "epyc": "d42b6284abe03d06872216f43b059e2bc60c555e2974dcc3e78b5f4bee9373ff",
+    "milan": "91f48f95d9a0697a9a6f6006de1e00963dfbd7c3cf75e478390387272df99800",
+    "identical": false,
+    "rmse": 0.0011953652303109312,
+    "max_error": 1,
+    "within_two": 1.0,
+    "contrast_ratio": 0.9999995140368882
+  }
+]

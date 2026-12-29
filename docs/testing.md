@@ -7,6 +7,39 @@ core test does not confirm that a browser can load the viewer.
 
 [Lab 01: optics, particles and simulation checks](../benchmarks/lab01/README.md)
 
+## Cross-device transport and replay
+
+After building Studio, run `make check-advance` for the CPU controls: media,
+three-channel film interference, floor sampling, interrupted takes, resume validation, calibration policy,
+asset changes, instances, memory backing, geometry and dynamics. See
+[the paired protocol](../benchmarks/advance/README.md) and
+[WebGPU setup](compute.md#studio-photoreal-on-webgpu) before running:
+
+```sh
+python3 tests/check_advance.py --gpu
+python3 tests/check_large_photo.py --width 4096 --guided
+python3 benchmarks/advance/devices.py build/webgpu-art --studies --require-agreement
+python3 benchmarks/advance/shutter.py build/webgpu-take --temporal
+```
+
+Append `--allow-software` only to check correctness on a software adapter.
+The large control is optional, slow and memory-intensive. It checks a
+one-sample page-transfer path, not the performance of a production frame.
+Use `PRISMA_WEBGPU_TIMEOUT_SECONDS` for long shader runs.
+The shader test also loads 390 inputs around binary32 rounding boundaries.
+Run `python3 benchmarks/advance/audit.py` to recalculate the recorded results.
+[Physical device checks](../benchmarks/advance/README.md#nvidia-t4-on-vulkan)
+use a strict hardware probe, alternating devices and an independent replay.
+They do not accept software timing as a hardware measurement.
+
+To check the recorded timings, hashes, sample counts and agreement
+classifications without rendering new images, run
+`python3 benchmarks/advance/audit.py`. It checks internal consistency;
+it cannot verify the host or substitute for a new run. On Linux, use
+`python3 benchmarks/advance/paging.py --out build/paging` to compare
+private storage with file-backed mesh buffers. This deliberately restricts
+only the child process's data segment. It is not a cap on total resident memory.
+
 ## Native creation and references
 
 Run `make check-create` after changing Studio authoring or dynamics. It covers

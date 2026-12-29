@@ -20,6 +20,10 @@ def workload(obj, time):
         return 4 * obj.get("resolution", 80) ** 3
     if kind == "cloth":
         return (1 + tick(obj, time)) * obj.get("columns", 24) * obj.get("rows", 16) * 30
+    if kind == "membrane":
+        return (1 + tick(obj, time)) * 8 * 4**obj.get("resolution", 3) * 32
+    if kind == "ferrofluid":
+        return 2 * (1 + tick(obj, time)) * obj.get("resolution", 96) ** 2
     if kind == "liquid":
         return (1 + tick(obj, time)) * obj.get("lattice", 5) ** 3 * 180 + obj.get(
             "resolution", 48
@@ -33,10 +37,15 @@ def record(obj, time):
         fields(
             obj,
             "shape material size front",
-            COMMON + (" side resolution" if kind == "hull" else " resolution"),
+            COMMON + (" side top resolution" if kind == "hull" else " resolution"),
         )
         args = [kind, count(obj.get("resolution", 80), 8, 512), *vector(obj["size"], 3, 0.1)]
-        for view in ("front", "side"):
+        views = ["front", "side"]
+        if "top" in obj:
+            require("side" in obj, "top mask needs a side mask")
+            args[0] = "hull3"
+            views.append("top")
+        for view in views:
             if view not in obj:
                 args.append(0)
                 continue
@@ -70,16 +79,30 @@ def record(obj, time):
             require(type(carve) is bool, "expected boolean carve")
             args.extend([*vector(b["center"]), *vector(b["radii"], 3, 0.01), int(carve)])
         return tokens(args)
-    if kind == "cloth":
+    if kind == "ferrofluid":
+        fields(obj, "shape material width", COMMON + " start duration resolution wavelength field damping center radius refine")
+        width = number(obj["width"], 1, 10000)
+        n = count(obj.get("resolution", 96), 16, 512)
+        return tokens([kind, n, tick(obj, time), width,
+                       number(obj.get("wavelength", width / 8), 4 * width / (n - 1), width),
+                       number(obj.get("field", 1.4), 0, 2), number(obj.get("damping", .15), .01, 1),
+                       *vector(obj.get("center", [0, 0, 0]), 3, -50000, 50000),
+                       number(obj.get("radius", width / 3), .1, 2 * width),
+                       count(obj.get("refine", 1), 1, 4)])
+    if kind == "membrane":
+        fields(obj, "shape material radius floor", COMMON + FORCES +
+               " resolution pressure stiffness inflate_seconds velocity")
+        size = count(obj.get("resolution", 3), 0, 5)
+    elif kind == "cloth":
         fields(
-            obj, "shape material floor width drop", COMMON + FORCES + " columns rows pattern flare"
+            obj, "shape material floor width drop", COMMON + FORCES + " columns rows pattern flare wind drag thickness"
         )
         size = count(obj.get("columns", 24), 6, 512)
     else:
         fields(
             obj,
             "shape material floor width pitch",
-            COMMON + FORCES + " lattice velocity resolution",
+            COMMON + FORCES + " lattice velocity resolution viscosity surface_radius thermal",
         )
         size = count(obj.get("resolution", 48), 8, 512)
     ticks = tick(obj, time)
@@ -96,6 +119,12 @@ def record(obj, time):
     for ball in balls:
         require(isinstance(ball, list) and len(ball) == 4, "expected obstacle [x,y,z,radius]")
         args.extend([*vector(ball[:3]), number(ball[3], 0.01)])
+    if kind == "membrane":
+        return tokens(args + [number(obj["radius"], 1, 10000),
+                              number(obj.get("pressure", 1), .5, 1.5),
+                              number(obj.get("stiffness", .4), .01, 1),
+                              number(obj.get("inflate_seconds", 0), 0, 600),
+                              *vector(obj.get("velocity", [0, 0, 0]), 3, -100000, 100000)])
     width = number(obj["width"], 1)
     if kind == "cloth":
         patterns = ("sheet", "flag", "skirt")
@@ -119,4 +148,20 @@ def record(obj, time):
                 *vector(obj.get("velocity", [0, 0, 0])),
             ]
         )
+    if kind == "cloth" and ("wind" in obj or "drag" in obj or "thickness" in obj):
+        args.extend([*vector(obj.get("wind", [0, 0, 0]), 3, -100000, 100000),
+                     number(obj.get("drag", .05), 0, 1)])
+        if "thickness" in obj:
+            args.append(number(obj["thickness"], .001, 1000))
+    if kind == "liquid" and obj.keys() & {"viscosity", "surface_radius", "thermal"}:
+        args.append(number(obj.get("viscosity", 0), 0, 1))
+        if "surface_radius" in obj or "thermal" in obj:
+            args.append(number(obj.get("surface_radius", 1.26), 1, 2.5))
+        if "thermal" in obj:
+            h = obj["thermal"]
+            fields(h, "initial_c melt_c latent_k air_c plate_c", "transfer diffusion")
+            args.extend((number(h["initial_c"], -500, 500), number(h["melt_c"], -500, 500),
+                         number(h["latent_k"], .001, 1000), number(h["air_c"], -500, 500),
+                         number(h["plate_c"], -500, 500), number(h.get("transfer", 1), 0, 100),
+                         number(h.get("diffusion", 10), 0, 100)))
     return tokens(args)

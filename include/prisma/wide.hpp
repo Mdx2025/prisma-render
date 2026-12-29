@@ -1,5 +1,8 @@
 #pragma once
 #include "math.hpp"
+#if defined(PRISMA_STUDIO_PAGED)
+#include <memory_resource>
+#endif
 #if defined(__AVX2__)
 #include <immintrin.h>
 #elif defined(__SSE2__)
@@ -127,8 +130,13 @@ struct alignas(32) Pack {
 };
 
 struct Tree {
+#if defined(PRISMA_STUDIO_PAGED)
+  std::pmr::vector<Node> nodes;
+  std::pmr::vector<Pack> packs;
+#else
   std::vector<Node> nodes;
   std::vector<Pack> packs;
+#endif
   // Closest hit, or any hit before `best`. Returns true when rounding could make
   // the binary tree answer otherwise: another surface or the end of the ray is
   // about as far as the hit, or the hit grazes the edge of its triangle.
@@ -137,7 +145,6 @@ struct Tree {
              int &id) const {
     const F ox = ray.o.x, oy = ray.o.y, oz = ray.o.z, ix = inv.x, iy = inv.y, iz = inv.z;
     const F dx = ray.d.x, dy = ray.d.y, dz = ray.d.z, zero = 0.f, one = 1.f;
-    const bool nx = inv.x < 0, ny = inv.y < 0, nz = inv.z < 0;
     // Relative error of the distance, plus that of coordinates near the origin.
     const float slack = 1e-6f * (abs(ray.o.x) + abs(ray.o.y) + abs(ray.o.z)) + 1e-4f;
     auto beyond = [&](float t) { return t * 1.0001f + slack; };
@@ -156,12 +163,14 @@ struct Tree {
       if (index >= 0) {
         const Node &n = nodes[index];
         auto plane = [](const float *p, F o, F i) { return (F(p) - o) * i; };
-        const F lo = upper(
-            upper(plane(nx ? n.hi[0] : n.lo[0], ox, ix), plane(ny ? n.hi[1] : n.lo[1], oy, iy)),
-            upper(plane(nz ? n.hi[2] : n.lo[2], oz, iz), zero));
-        const F hi = lower(
-            lower(plane(nx ? n.lo[0] : n.hi[0], ox, ix), plane(ny ? n.lo[1] : n.hi[1], oy, iy)),
-            lower(plane(nz ? n.lo[2] : n.hi[2], oz, iz), limit));
+        // Both endpoints are needed. Order the projected slab distances
+        // inside the SIMD lanes instead of choosing six addresses per node.
+        // Mesh::inverse bounds reciprocal directions even for +/-0.
+        const F ax = plane(n.lo[0], ox, ix), bx = plane(n.hi[0], ox, ix);
+        const F ay = plane(n.lo[1], oy, iy), by = plane(n.hi[1], oy, iy);
+        const F az = plane(n.lo[2], oz, iz), bz = plane(n.hi[2], oz, iz);
+        const F lo = upper(upper(lower(ax, bx), lower(ay, by)), upper(lower(az, bz), zero));
+        const F hi = lower(lower(upper(ax, bx), upper(ay, by)), lower(upper(az, bz), limit));
         unsigned hits = bits(selected(n.mask, select) & (lo <= hi));
         if (hits) {
           int j = __builtin_ctz(hits);

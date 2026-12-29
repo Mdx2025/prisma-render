@@ -9,7 +9,8 @@ from model import read, require
 
 COMMANDS = {
     "create": "start from one of eight editable studies",
-    "fit": "build an initial shape from clean front or paired silhouette images",
+    "fit": "build an initial shape from clean one to three silhouettes",
+    "product": "fit clean references and make an editable product kit with a camera move",
     "review": "inspect framing, topology and reference overlap",
     "challenge": "save CPU results, timing, hashes, comparisons and a GLB",
     "mcp": "serve local modeling and render tools over standard input/output",
@@ -27,19 +28,29 @@ def commands(jobs):
             "source",
             help=("study: " + ", ".join(studies()))
             if name == "create" and sys.argv[1:2] == ["create"]
-            else ("reference image" if name == "fit" else "Studio JSON"),
+            else ("reference image" if name in ("fit", "product") else "Studio JSON"),
         )
         p.add_argument("--out", required=name != "review")
+        if name != "create":
+            p.add_argument("--studio-contour", action="store_true",
+                           help="fill the outer edges of one solid subject on a smooth backdrop")
+        if name == "product":
+            from product import arguments
+
+            arguments(p)
+            continue
         p.add_argument("--time", type=float, default=0)
         if name == "create":
             p.add_argument("--lighting", help="save a separate, fitted Photoreal rig")
         if name == "fit":
             p.add_argument("--height", type=float, default=150)
-            p.add_argument("--mode", choices=("lathe", "loft", "hull", "inflate"), default="lathe")
+            p.add_argument("--mode", choices=("lathe", "loft", "hull", "inflate", "auto"), default="lathe")
             p.add_argument("--depth-ratio", type=float)
         if name != "create":
             p.add_argument("--threshold", type=int, default=32)
             p.add_argument("--side", help="second silhouette from 90 degrees to camera right")
+        if name in ("fit", "review"):
+            p.add_argument("--top", help="overhead mask, +X right and -Z up")
         if name in ("review", "challenge"):
             p.add_argument("--reference")
         if name == "review":
@@ -74,26 +85,41 @@ def study(name):
 
 def run(args, binary, session_type):
     from cli import output
-    from vision import Reference, frame, review
+    from vision import Reference, fit, frame, review
 
     if args.job == "mcp":
         from agent_stdio import serve
 
         return serve(binary, session_type)
+    if args.job == "product":
+        from product import assemble
+
+        with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
+            product = assemble(session_type(worker), args)
+        return output(ok=True, **product)
+    def reference(path):
+        return Reference(path, args.threshold, studio_contour=args.studio_contour)
+
     ref = None
-    side = Reference(args.side, args.threshold) if getattr(args, "side", None) else None
+    side = reference(args.side) if getattr(args, "side", None) else None
+    top = reference(args.top) if getattr(args, "top", None) else None
     if args.job == "create":
         data = study(args.source)
     elif args.job == "fit":
-        ref = Reference(args.source, args.threshold)
-        data = ref.model(args.height, args.mode, args.depth_ratio, side)
+        ref = reference(args.source)
     else:
         data = read(args.source)
         if args.reference:
-            ref = Reference(args.reference, args.threshold)
+            ref = reference(args.reference)
     with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
         session = session_type(worker)
-        result = session.update(data, args.time)
+        if args.job == "fit":
+            data, result, diagnostics = fit(
+                session, ref, args.height, args.mode, args.depth_ratio, side, top, args.time
+            )
+            result.update(diagnostics)
+        else:
+            result = session.update(data, args.time)
         if args.job == "challenge":
             from challenge import measure
 
@@ -103,17 +129,15 @@ def run(args, binary, session_type):
                 bool(args.out) == (args.frame or args.ground),
                 "use --out with --frame or --ground to write a corrected copy",
             )
-            result = review(session, ref, deep=True, side=side)
+            result = review(session, ref, deep=True, side=side, top=top)
             if args.out:
                 frame(session, ground=args.ground)
                 result = dict(
                     before=result,
-                    after=review(session, ref, deep=True, side=side),
+                    after=review(session, ref, deep=True, side=side, top=top),
                     **session.action({"save": args.out}),
                 )
         else:
-            if args.job == "fit":
-                result.update(review(session, ref, side=side))
             if args.job == "create" and args.lighting:
                 from cli import save
 

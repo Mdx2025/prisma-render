@@ -166,8 +166,8 @@ collapses adjacent vertices.
 | --- | --- | --- |
 | `box` | `size:[x,y,z]` | `corner` rounds XZ corners. A top/bottom `bevel` needs a larger corner radius. `sides` is segments per quarter (6). |
 | `cylinder` | `radius,height` | Flat ends, optional chamfer `bevel`, 48 sides. |
-| `sphere` | `radius` | 32 sides, minimum 6. |
-| `torus` | `radius,tube` | Major and minor radii, 48 sides, 12 cross-section `steps`. |
+| `sphere` | `radius` | 32 sides, 6–4096. From 1024 on, the native mesh shares rings and poles instead of storing duplicate vertices. |
+| `torus` | `radius,tube` | Major and minor radii, 48 sides, 12 cross-section `steps` (3–4096). Beyond 512 steps the smooth rings share vertices. |
 | `lathe` | `profile:[[radius,y],…]` | Start at the bottom and trace the outside upwards. A `closed` loop joins the last section to the first; otherwise end caps reach the axis. `smooth:true` runs a curve through the points: a few are enough, turns over 60° stay sharp, and `sides` defaults to 128. |
 | `sweep` | `path:[[x,y,z],…],radius` | Circular capped tube, transported frames, no reversing or repeated points. Choose bend radii to avoid self-intersection. `smooth:true` bends the tube through the points (32 sides). |
 | `extrude` | `outline:[[x,z],…],height` | Strictly convex counter-clockwise outline in the XZ coordinate plane, no repeated endpoint. |
@@ -192,8 +192,9 @@ a generated array element. For a moving array, animate its parent.
 `motion` replaces static transforms and repetition. Supply 2–128
 `{"time":seconds,"pos":[…],"rot":[…]}` keys starting at zero, at least
 1 ms apart. Translation is linear and rotation uses shortest-arc quaternion
-interpolation. Sampling past the last key holds its pose. Studio does not
-infer mechanical constraints or simulate fluids.
+interpolation. Sampling past the last key holds its pose. Keyframes do not
+infer mechanical constraints or simulate fluids. Use a separate [dynamic
+part](agent-creation.md) for a simulation.
 
 ## Materials
 
@@ -288,3 +289,12 @@ invalid references, cycles and non-finite numbers fail with an explanation.
 
 Every command that reads a scene also takes a `.glb`, `.gltf` or `.obj` file.
 See [Render a whole scene from Blender](import.md).
+
+## Larger studies
+
+- [Device selection, adapter limits and calibration](compute.md#choose-by-measurement)
+- [Photoreal media, surface detail and error budgets](photoreal.md#opt-in-transport)
+- [Take recovery, mixed devices and temporal filtering](animation.md#repeatable-takes)
+- [Fitting, motion and procedural instancing](agent-creation.md#select-a-shape)
+- [Lossless compression and optional file-backed buffers](import.md#large-inputs)
+- [Reproducible benchmark suite](../benchmarks/advance/README.md)

@@ -86,16 +86,18 @@ def render(session, args, case, opts, label, repeat=0, warmup=False):
     photo.pop("noise", None)
     photo.pop("edge_samples", None)
     if adaptive:
-        photo.update(noise=args.noise, edge_samples=min(64, args.spp))
+        photo.update(noise=args.noise, edge_samples=min(args.edge_samples, args.spp))
     samples = args.ref_spp if ref else args.spp
     n = 1 if warmup else args.frames
     folder = args.out/case/(label+"-"+str(repeat)+("-warmup" if warmup else ""))
     output = StringIO()
-    params = dict(opts, width=args.width, height=args.height, start=0,
-                  end=math.nextafter(n/24, 0), fps=24, shutter=.42, slices=2, spp=samples,
+    params = dict(opts, width=args.width, height=args.height, start=args.first/24,
+                  end=math.nextafter((args.first+n)/24, 0), fps=24, shutter=.42, slices=2, spp=samples,
                   workers=args.workers if device == "cpu" else 0, profile=True,
-                  temporal=not ref and label != "no_history", photo=photo, device=device,
+                  temporal=not ref and label != "no_history" and not args.no_history, photo=photo, device=device,
                   out=str(folder))
+    if args.resident and device == "gpu" and photo["denoise"]:
+        params["resident"] = True
     start = perf_counter()
     with redirect_stdout(output):
         status = session.animate(params)
@@ -107,6 +109,7 @@ def render(session, args, case, opts, label, repeat=0, warmup=False):
     for i, event in enumerate(events):
         require(event["frame"] == i and event["ok"] and not event["reused"]
                 and event["device"] == device and not event.get("fallback")
+                and math.isclose(event["time"], (args.first+i)/24)
                 and 0 < event["render_ms"] <= event["total_ms"], "invalid frame receipt")
         path = Path(event.pop("path"))
         require(path == folder / f"frame-{i:04d}.png" and path.stat().st_size == event["bytes"],
@@ -116,20 +119,21 @@ def render(session, args, case, opts, label, repeat=0, warmup=False):
     seconds = quantiles(e["total_ms"]/1000 for e in events)
     timing = dict(seconds=seconds, wall_s=elapsed, under_10=sum(e["total_ms"] < 10000 for e in events))
     if n == 48 and (args.width, args.height) == (1920, 1080):
-        timing.update(speed_pass=seconds["median"] <= 8 and seconds["p95"] <= 10 and elapsed < 480,
+        timing.update(call_timing=seconds["median"] <= 8 and seconds["p95"] <= 10 and elapsed < 480,
                       all_under_10=seconds["maximum"] < 10)
     print(case, folder.name, timing, flush=True)
     return dict(mode=label, repeat=repeat, device=device, spp=samples, temporal=params["temporal"],
                 seed=photo["seed"], denoise=photo["denoise"], noise=photo.get("noise", 0),
+                edge_samples=photo.get("edge_samples", 0),
                 **timing, frames=events)
 
 
-def compare(folder, actual, reference, args):
+def compare(folder, actual, reference, args, *, reference_folder=None):
     prior = None
     for i, event in enumerate(actual["frames"]):
         name = f"frame-{i:04d}.png"
         crop = folder/(actual["mode"]+"-"+str(actual["repeat"]))/name
-        gt = folder/"reference-0"/name
+        gt = (reference_folder or folder)/"reference-0"/name
         require(sha256(gt.read_bytes()).hexdigest() == reference["frames"][i]["sha256"]
                 and sha256(crop.read_bytes()).hexdigest() == event["sha256"], "frame changed")
         event["quality"], prior = residuals(crop, gt, args.width, args.height, prior)
@@ -151,7 +155,7 @@ def paired_quality(fixed, proposed):
 
 
 def run(args, case):
-    result = dict(case=case, width=args.width, height=args.height, fps=24, frame_count=args.frames,
+    result = dict(case=case, width=args.width, height=args.height, fps=24, first=args.first, frame_count=args.frames,
                   slices=2, shutter=.42, workers=args.workers, platform=platform.platform(),
                   worker_sha256=sha256((ROOT/"build/studio").read_bytes()).hexdigest(), takes=[])
     with subprocess.Popen([ROOT/"build/studio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
@@ -183,7 +187,9 @@ def run(args, case):
                 take["within_5_percent"] = paired_quality(base["quality"], take["quality"])
     if (args.width, args.height, args.frames, args.spp, args.ref_spp, args.pairs) == (1920, 1080, 48, 192, 256, 3):
         pairs = [records[("adaptive", i)] for i in range(3)]
-        result["all_pairs_pass"] = all(t["speed_pass"] and t["within_5_percent"] for t in pairs)
+        # A persistent worker times the animate call, not process launch.
+        # Passing a screen is not physical-device or quality qualification.
+        result["all_pairs_screen"] = all(t["call_timing"] and t["within_5_percent"] for t in pairs)
     (args.out/(case+".json")).write_text(json.dumps(result, indent=2, allow_nan=False)+"\n")
     return result
 
@@ -192,18 +198,27 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cases", nargs="+", choices=CASES, default=CASES)
     p.add_argument("--modes", nargs="+", choices=VARIANTS, default=VARIANTS)
+    p.add_argument("--first", type=int, default=0, help="first pose, counted from zero")
     p.add_argument("--frames", type=int, default=4, help="2..48 consecutive frames at 24 fps")
     p.add_argument("--pairs", type=int, choices=(1, 2, 3), help="replace modes with warm fixed/adaptive pairs and references")
     p.add_argument("--width", type=int, default=160)
     p.add_argument("--height", type=int, default=90)
     p.add_argument("--spp", type=int, default=192)
     p.add_argument("--ref-spp", type=int, default=256)
+    p.add_argument("--resident", action="store_true", help="GPU film (filtered candidates only)")
     p.add_argument("--noise", type=float, default=.06)
+    p.add_argument("--edge-samples", type=int, default=64)
+    p.add_argument("--no-history", action="store_true")
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--device", choices=("cpu", "gpu"), default="cpu")
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
-    require(2 <= args.frames <= 48 and 0 < args.noise <= 1, "invalid shot")
+    require(0 < args.noise <= 1 and 1 <= args.edge_samples <= 256, "invalid adaptive options")
+    if args.no_history:
+        args.modes = [mode for mode in args.modes if mode != "no_history"]
+        require(args.modes or args.pairs, "no modes selected")
+    require(not args.resident or args.device == "gpu", "resident needs --device gpu")
+    require(0 <= args.first <= 46 and 2 <= args.frames <= 48-args.first and 0 < args.noise <= 1, "invalid shot")
     require(len(set(args.cases)) == len(args.cases) and len(set(args.modes)) == len(args.modes),
             "repeated case or mode")
     args.out.mkdir(exist_ok=False, parents=True)

@@ -1,0 +1,39 @@
+{
+  "case": "field",
+  "a": "wide",
+  "b": "resfield",
+  "checks": [
+    {
+      "frame": 24,
+      "rmse": 0.02340597159215655,
+      "within_two": 0.999992444701646,
+      "peak": 17,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 25,
+      "rmse": 0.01622683534103878,
+      "within_two": 0.9999954989711934,
+      "peak": 15,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 26,
+      "rmse": 0.014338778394396833,
+      "within_two": 0.999994212962963,
+      "peak": 9,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 27,
+      "rmse": 0.01181916426964791,
+      "within_two": 0.9999964634773663,
+      "peak": 7,
+      "sample_delta": 0,
+      "passed": true
+    }
+  ]
+}

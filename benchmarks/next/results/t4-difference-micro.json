@@ -1,0 +1,39 @@
+{
+  "case": "micro",
+  "a": "fhdmicro",
+  "b": "fastmicro",
+  "checks": [
+    {
+      "frame": 24,
+      "rmse": 0.06630883907834381,
+      "within_two": 0.9999553112139917,
+      "peak": 34,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 25,
+      "rmse": 0.06496180422548663,
+      "within_two": 0.9999469521604938,
+      "peak": 36,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 26,
+      "rmse": 0.06335957261840416,
+      "within_two": 0.9999530606995884,
+      "peak": 29,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 27,
+      "rmse": 0.0644001284409424,
+      "within_two": 0.9999533822016461,
+      "peak": 44,
+      "sample_delta": 0,
+      "passed": true
+    }
+  ]
+}

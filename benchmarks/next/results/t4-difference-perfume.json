@@ -1,0 +1,39 @@
+{
+  "case": "perfume",
+  "a": "fhdglass",
+  "b": "resglass",
+  "checks": [
+    {
+      "frame": 24,
+      "rmse": 0.007846505211425136,
+      "within_two": 0.9999990354938272,
+      "peak": 10,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 25,
+      "rmse": 0.02510907276223923,
+      "within_two": 0.999999196244856,
+      "peak": 8,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 26,
+      "rmse": 0.02674587964882255,
+      "within_two": 0.9999996784979424,
+      "peak": 5,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 27,
+      "rmse": 0.026165600159125776,
+      "within_two": 1.0,
+      "peak": 1,
+      "sample_delta": 0,
+      "passed": true
+    }
+  ]
+}

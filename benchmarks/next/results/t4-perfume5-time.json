@@ -1,0 +1,30 @@
+{
+  "case": "perfume",
+  "mode": "adaptive",
+  "device": "gpu",
+  "width": 1920,
+  "height": 1080,
+  "frames": 4,
+  "first": 24,
+  "launch_to_last_png": 38.57991161,
+  "wall_s": 38.54764991800039,
+  "sampled_peaks": {
+    "samples": 38,
+    "subtree_rss_bytes": 527376384,
+    "card_used_bytes": {
+      "nvidia-smi:0": 772800512
+    }
+  },
+  "seconds": {
+    "median": 9.1698565,
+    "p95": 10.790555,
+    "maximum": 10.790555
+  },
+  "cold_s": 10.790555,
+  "at_most_10": 3,
+  "all_under_10": false,
+  "timing": null,
+  "quality_qualified": null,
+  "last_png_sha256": "ca7e1ddd01b491d437953007617bd77d8caf19164587ea20a26a1ba3b4210084",
+  "report_sha256": "fc19ca90b7d5ad2b9275a34cdbb736e04d80e3ab6486aa934ad26334a008eb9f"
+}

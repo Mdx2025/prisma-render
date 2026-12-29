@@ -212,9 +212,10 @@ class Client:
             require(res.pop("ok"), "failed to open")
             self.ref = res
 
-    def preview(self, patch, expect_error, reframe=False):
+    def preview(self, patch, expect_error, occupancy=None):
         args = dict(width=32)
-        if self.row["task"] <= 5:
+        reframe = occupancy is not None
+        if self.row["task"] <= 5 and not reframe:
             args.update(subject="perfume")
             args["set"] = {**self.changes, **patch}
         else:
@@ -224,13 +225,14 @@ class Client:
         name = "prisma_reframe" if reframe else "prisma_preview"
         if reframe:
             args.pop("set", None)
-            args.update(occupancy=.8, width=128)
+            args.update(occupancy=occupancy, width=128)
         result = self.exchange(dict(jsonrpc="2.0", id=self.row["calls"], method="tools/call",
                                     params=dict(name=name, arguments=args)))["result"]
         require(bool(result.get("isError")) == expect_error, "unexpected MCP status")
         if not expect_error:
             if reframe:
                 self.scene = json.loads(result["content"][0]["text"])
+                self.changes["camera"] = self.scene["camera"]
             else:
                 self.scene = edit(self.scene, patch) if patch else self.scene
                 self.changes.update(patch)
@@ -260,7 +262,7 @@ class Client:
 
     def snapshot(self, count):
         if self.method in ("live", "session"):
-            dest = f"save{self.row['calls']}.json"
+            dest = ("save" if count else "audit") + str(self.row["calls"]) + ".json"
             cmd = (dict(op="save", **self.ref, out=dest) if self.method == "session" else {"save": dest})
             require(self.exchange(cmd, count=count)["ok"], "failed to save")
             return read(self.folder/dest)
@@ -271,7 +273,7 @@ class Client:
             self.open(self.snapshot(True))
             return
         if self.method == "mcp":
-            self.preview(patch, expect_error, cmd["op"] == "reframe")
+            self.preview(patch, expect_error, cmd.get("occupancy"))
         elif self.method == "session":
             res = self.exchange(dict(cmd, **self.ref))
             require(res.pop("ok") != expect_error, "unexpected session status")

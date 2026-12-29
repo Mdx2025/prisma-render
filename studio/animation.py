@@ -80,7 +80,9 @@ def frame_key(model, opts, engine):
         assets.append(photo["hdri"])
     for _, values in sorted(photo.get("textures", {}).items()):
         assets.extend(values[k] for k in ("color", "roughness", "normal", "height") if k in values)
-    selected = {k: v for k, v in opts.items() if k not in ("out", "resume", "shard", "shards")}
+    selected = {k: v for k, v in opts.items() if k not in ("out", "resume", "shard", "shards", "profile")}
+    if "width" in opts:
+        selected["height"] = opts.get("height", opts["width"])
     if photo.get("oidn"):
         # A different filter can change every pixel despite identical
         # sampling. Track explicitly configured libraries for CPU resume

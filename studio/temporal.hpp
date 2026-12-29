@@ -33,22 +33,24 @@ public:
                   std::vector<float> uncertainty) {
     reconstruct::FrameBuffers now;
     now.variance = std::move(uncertainty);
-    now.width = now.height = w;
+    const int rows = int(frame.linear.size() / w);
+    now.width = w;
+    now.height = rows;
     now.beauty = std::move(frame.linear);
     const size_t n = now.beauty.size();
     now.depth.resize(n);
     now.normal.resize(n);
     now.instance_id.resize(n);
-    now.motion.assign(n, {float(2 * w), float(2 * w)});
+    now.motion.assign(n, {float(2 * w), float(2 * rows)});
     const auto &objects = set.scene.objects;
     std::vector<Placement> local;
     for (const auto &o : objects)
       local.emplace_back(o.pos, o.axes);
-    std::vector<int> motion(w);
-    prisma::detail::parallelRows(w, workers, [&](int y) {
+    std::vector<int> motion(rows);
+    prisma::detail::parallelRows(rows, workers, [&](int y) {
       for (int x = 0; x < w; ++x) {
         int i = y * w + x;
-        Ray ray = guide.ray((x + .5f) / w, (y + .5f) / w, {0, 0});
+        Ray ray = guide.ray((x + .5f) / w, (y + .5f) / rows, {0, 0});
         V g;
         const float ground = set.plane(ray, &g);
         auto h = set.scene.trace(*set.world, ray, ground, 0);
@@ -76,7 +78,7 @@ public:
         if (camera) {
           const auto q = camera->project(p);
           if (q.z > 0) {
-            const float dx = x + .5f - w * q.x, dy = y + .5f - w * q.y;
+            const float dx = x + .5f - w * q.x, dy = y + .5f - rows * q.y;
             if (std::abs(dx) + std::abs(dy) > .01f)
               ++motion[y];
             now.motion[i] = {dx, dy};

@@ -54,18 +54,18 @@ struct Look {
   // each computed at a coarser scale with a tent filter.
   void scatter(std::vector<V> &image, int w) const {
     struct Level {
-      int w;
+      int w, h;
       std::vector<V> pixels;
     };
     auto fetch = [](const Level &l, int x, int y) {
-      return l.pixels[size_t(std::clamp(y, 0, l.w - 1)) * l.w + std::clamp(x, 0, l.w - 1)];
+      return l.pixels[size_t(std::clamp(y, 0, l.h - 1)) * l.w + std::clamp(x, 0, l.w - 1)];
     };
-    std::vector<Level> levels{{w, image}};
-    while (levels.back().w > 8 && levels.size() < 8) {
+    std::vector<Level> levels{{w, int(image.size() / w), image}};
+    while (max(levels.back().w, levels.back().h) > 8 && levels.size() < 8) {
       const Level &fine = levels.back();
-      Level coarse{(fine.w + 1) / 2, {}};
+      Level coarse{(fine.w + 1) / 2, (fine.h + 1) / 2, {}};
       constexpr float k[] = {.125f, .375f, .375f, .125f};
-      for (int y = 0; y < coarse.w; ++y)
+      for (int y = 0; y < coarse.h; ++y)
         for (int x = 0; x < coarse.w; ++x) {
           V total;
           for (int v = 0; v < 4; ++v)
@@ -89,8 +89,8 @@ struct Look {
     Level halo = levels.back();
     int added = 1;
     for (int l = int(levels.size()) - 2; l >= 0; --l) {
-      Level finer{levels[l].w, {}};
-      for (int y = 0; y < finer.w; ++y)
+      Level finer{levels[l].w, levels[l].h, {}};
+      for (int y = 0; y < finer.h; ++y)
         for (int x = 0; x < finer.w; ++x)
           finer.pixels.push_back(up(halo, x, y) +
                                  (l ? levels[l].pixels[size_t(y) * finer.w + x] : V()));
@@ -101,12 +101,12 @@ struct Look {
       image[i] = mix(image[i], halo.pixels[i] / float(added), glare);
   }
   std::vector<char> develop(std::vector<V> image, int w, int workers = 1) const {
+    if (w < 1 || image.empty() || image.size() % w)
+      throw std::invalid_argument("invalid display dimensions");
     if (glare > 0)
       scatter(image, w);
-    if (w < 1 || size_t(w) * w != image.size())
-      throw std::invalid_argument("invalid display dimensions");
     std::vector<char> data(image.size() * 3);
-    detail::parallelRows(w, w < 128 ? 1 : workers, [&](int row) {
+    detail::parallelRows(int(image.size() / w), w < 128 ? 1 : workers, [&](int row) {
       for (int i = row * w; i < (row + 1) * w; ++i) {
         V v = image[i];
         if (curve == Aces) {

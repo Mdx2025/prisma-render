@@ -68,6 +68,19 @@ static void optics() {
 
 static void camera() {
   Lens lens({0, 0, 2}, {}, 90, .2f);
+  for (auto [w, h] : {std::pair{1920, 1080}, {57, 103}, {128, 128}}) {
+    auto gate = lens.framed(w, h);
+    for (float u : {0.f, .5f, 1.f})
+      for (float v : {0.f, .5f, 1.f}) {
+        Ray ray = gate.ray(u, v, {42, 7});
+        V plane = ray.at(-ray.o.z / ray.d.z);
+        assert(near(plane, {(u - .5f) * 4.f * w / h, (.5f - v) * 4, 0}));
+        assert(near(gate.project(plane), {u, v, 2}));
+        assert(near(ray.o, lens.ray(u, v, {42, 7}).o)); // aperture remains circular
+      }
+    V center = gate.project({}), right = gate.project({.25f, 0, 0}), top = gate.project({0, .25f, 0});
+    assert(abs(w * (right.x - center.x) - h * (center.y - top.y)) < .0002f);
+  }
   for (int i = 0; i < 12; ++i) {
     Ray r = lens.ray(.75f, .25f, {42, i});
     assert(near(r.at(-r.o.z / r.d.z), {1, 1, 0}));

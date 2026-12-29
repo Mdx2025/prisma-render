@@ -43,8 +43,9 @@ export async function makeKernel(device, api, subject, code) {
 
   return function prepare(bytes, frames, width, spp, settings) {
     const data = unpack(bytes, frames, subject === 'studio');
-    const pixels = width * width;
-    const params = device.createBuffer({ size: 112, usage: usage.UNIFORM | usage.COPY_DST });
+    const height = settings.height ?? width;
+    const pixels = width * height;
+    const params = device.createBuffer({ size: 128, usage: usage.UNIFORM | usage.COPY_DST });
     const sums = device.createBuffer({ size: pixels * 16, usage: usage.STORAGE });
     const output = device.createBuffer({ size: pixels * 4, usage: usage.STORAGE | usage.COPY_SRC });
     const readback = device.createBuffer({ size: pixels * 4, usage: usage.MAP_READ | usage.COPY_DST });
@@ -54,10 +55,11 @@ export async function makeKernel(device, api, subject, code) {
       layout: pipeline.getBindGroupLayout(0),
       entries: buffers.map((buffer, binding) => ({ binding, resource: { buffer } })),
     });
-    const uniforms = new Uint8Array(112);
+    const uniforms = new Uint8Array(128);
     const view = new DataView(uniforms.buffer);
     uniforms.set(data.studio);
     view.setUint32(80, width, true);
+    view.setUint32(112, height, true);
     view.setFloat32(96, settings.rough, true);
     view.setFloat32(100, settings.aperture, true);
     view.setFloat32(104, settings.density, true);
@@ -81,7 +83,7 @@ export async function makeKernel(device, api, subject, code) {
         const pass = encoder.beginComputePass();
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, group);
-        pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(width / 8));
+        pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
         pass.end();
         if (end === milestone) encoder.copyBufferToBuffer(output, 0, readback, 0, pixels * 4);
         queue.submit([encoder.finish()]);

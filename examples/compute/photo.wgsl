@@ -1,5 +1,5 @@
 // Photoreal path integrator. Packet layout: studio/photo_gpu.hpp.
-struct Batch { width: u32, first: u32, end: u32, pixelBase: u32, pixelEnd: u32, page: u32, stride: u32, bits: u32 }
+struct Batch { width: u32, first: u32, end: u32, pixelBase: u32, pixelEnd: u32, page: u32, stride: u32, bits: u32, height: u32 }
 @group(0) @binding(0) var<storage, read> scene: array<u32>;
 @group(0) @binding(1) var<uniform> batch: Batch;
 @group(0) @binding(2) var<storage, read_write> sums: array<vec4f>;
@@ -1155,7 +1155,10 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
     let s = pathSamples(pixel,step,depth);
     let ground = plane(ray);
     let h = intersect(ray,ground.t,false,s.depth);
-    let light = emitter(ray,min(h.t,ground.t));
+    var light = Emitter(min(h.t,ground.t),0,miss);
+    if (depth > 0u || (flags() & 131072u) == 0u) {
+      light = emitter(ray,light.t);
+    }
     let t = light.t;
     if (depth == 0u) { first = t; }
     if (level > 0u) {
@@ -1373,7 +1376,8 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
 fn camera(index: u32, pixel: u32, step: u32) -> Ray {
   let width = batch.width;
   let u = div32(fixedFloat(f32(index%width)+cameraSample(pixel,step,0u)),f32(width));
-  let v = div32(fixedFloat(f32(index/width)+cameraSample(pixel,step,1u)),f32(width));
+  let v = div32(fixedFloat(f32(index/width)+cameraSample(pixel,step,1u)),f32(batch.height));
+  let aspect = div32(f32(width),f32(batch.height));
   let right = loadVec(RIGHT);
   let up = loadVec(UP);
   var offset = vec3f(0);
@@ -1384,7 +1388,7 @@ fn camera(index: u32, pixel: u32, step: u32) -> Ray {
     let lens = circle(phi);
     offset = fixedV((fixedV(right*lens.x)+fixedV(up*lens.y))*r);
   }
-  let film = fixedV((fixedV(right*(2*u-1))+fixedV(up*(1-2*v)))*scalar(FORWARD+3u));
+  let film = fixedV((fixedV(right*fixedFloat((2*u-1)*aspect))+fixedV(up*(1-2*v)))*scalar(FORWARD+3u));
   return Ray(fixedV(loadVec(EYE)+offset),unit(fixedV(loadVec(FORWARD)+film)-offset));
 }
 @compute @workgroup_size(64)
@@ -1403,7 +1407,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let dst = (index-batch.page)*select(1u,3u,guided);
   var total = vec4f(0);
   var guides: Features;
-  if (batch.first != 0u) {
+  // Adaptive sampling starts a fresh exposure for each shutter interval.
+  let localStart = select(0u, batch.stride - 1u, (flags() & 65536u) != 0u);
+  if (batch.first > localStart) {
     total = sums[dst];
     if ((flags() & 65536u) != 0u && (bitcast<u32>(total.w) & 0x80000000u) != 0u) { return; }
     if (guided) { guides = Features(sums[dst+1u].xyz,sums[dst+2u].xyz); }

@@ -1,0 +1,155 @@
+"""Sensor geometry, multiple shutter samples and bounded WebGPU batches."""
+
+import argparse
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+import math
+import os
+from pathlib import Path
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from check_animation import ROOT, Session, scene
+from check_photo_gpu import SCENE
+import device
+from animation import frame_key
+from vision import pixels
+
+
+def render(s, folder, label, w, h=None, suffix="png", **opts):
+    file = folder / f"{label}.{suffix}"
+    params = dict(width=w, out=str(file), **opts)
+    if h is not None:
+        params["height"] = h
+    else:
+        h = w
+    info = s.frame(params)
+    assert (info["width"], info["height"]) == (w, h)
+    if suffix == "exr":
+        raw = file.read_bytes()
+        assert raw.count(b"box2i\0" + struct.pack("<I4i", 16, 0, 0, w-1, h-1)) == 2
+        header = raw.index(b"screenWindowWidth\0float\0") + len(b"screenWindowWidth\0float\0") + 9
+        for y in range(h):
+            off = struct.unpack_from("<Q", raw, header + 8*y)[0]
+            assert off == header + 8*h + (8 + w*12)*y
+            assert struct.unpack_from("<ii", raw, off) == (y, w*12)
+        assert off + 8 + 12*w == len(raw)
+        return raw, info
+    x, y, n, rgb, _ = pixels(file)
+    assert (x, y, n, len(rgb)) == (w, h, 3, w*h*3)
+    return rgb, info
+
+
+def rejects(fn):
+    try:
+        fn()
+    except ValueError:
+        return
+    raise AssertionError("accepted an invalid film")
+
+
+def parity(cpu, gpu):
+    assert len(cpu) == len(gpu)
+    err = [abs(x - y) for x, y in zip(cpu, gpu)]
+    rmse = math.sqrt(sum(d*d for d in err) / len(err))
+    share = sum(d <= 2 for d in err) / len(err)
+    assert rmse <= 1 and share >= .995, (rmse, share, max(err))
+    print("PASS RGB8: RMSE %.3f, within two %.5f, max %d" % (rmse, share, max(err)))
+
+
+def shutter(s, folder, name, gpu, noise, software, temporal=True, slices=2):
+    s.update(scene())
+    opts = dict(start=0, end=1, fps=3, width=56, height=31, spp=64, shutter=.6,
+                slices=slices, temporal=temporal, device="gpu" if gpu else "cpu",
+                allow_software=gpu and software, profile=True, out=str(folder / name),
+                photo=dict(denoise=True, detail=True, bounces=3, blue_noise=True, seed=73))
+    if noise:
+        opts["photo"].update(noise=.5, edge_samples=64)
+    key = frame_key(s.model, opts, ROOT / "build/studio")
+    assert key != frame_key(s.model, dict(opts, height=56), ROOT / "build/studio")
+    with redirect_stdout(StringIO()) as output:
+        status = s.animate(opts)
+    assert status["rendered"] == 3 and status["height"] == 31
+    rows = [json.loads(row) for row in output.getvalue().splitlines()]
+    assert len(rows) == 3 and all(not r["reused"] and r["device"] == opts["device"] for r in rows)
+    for row in rows:
+        if row.get("fallback"):
+            assert row["stages"] is None and "gpu_profile" not in row
+        else:
+            stages = row["stages"]
+            assert all(v >= 0 for v in stages.values()) and stages["resolve_ms"] > 0
+            assert stages["packet_ms" if gpu else "cpu_sample_ms"] > 0
+    if noise:
+        assert all(min(16*slices, 64) <= r["mean_spp"] <= 64 for r in rows)
+        if slices == 2:
+            assert all(r["mean_spp"] < 64 for r in rows)
+    if gpu:
+        assert all(r["compute_submissions"] <= r["compute_dispatches"] for r in rows)
+        assert not software or all(r["render_ms"] is None for r in rows if r["fallback"])
+    frames = [pixels(Path(r["path"])) for r in rows]
+    assert all(frame[:3] == (56, 31, 3) for frame in frames)
+    assert len({frame[-1] for frame in frames}) == 3
+    return b"".join(frame[3] for frame in frames)
+
+
+def check(s, folder, gpu, software):
+    s.update(SCENE)
+    photo = dict(denoise=True, detail=True, bounces=3, glare=.1)
+    for i, opts in enumerate([dict(depth=1, spp=9), dict(photo=photo, spp=9)]):
+        first, _ = render(s, folder, f"default{i}", 43, **opts)
+        other, _ = render(s, folder, f"explicit{i}", 43, 43, **opts)
+        assert first == other
+        base, _ = render(s, folder, f"wide{i}", 113, 51, **opts)
+        other, _ = render(s, folder, f"ppm{i}", 113, 51, "ppm", **opts)
+        assert base == other
+        render(s, folder, f"tall{i}", 23, 65, "exr", **opts)
+        render(s, folder, f"single{i}", 1, 17, **opts)
+        for h in (0, -1, 8193):
+            rejects(lambda: render(s, folder, "invalid", 36, h, **opts))
+        if gpu:
+            with patch.dict(os.environ, PRISMA_WEBGPU_PAGE_KIB="7", PRISMA_WEBGPU_BATCH="3"):
+                test, info = render(s, folder, f"gpu{i}", 113, 51, **opts, device="gpu",
+                                    allow_software=software)
+                if i:
+                    assert info["pages"] > 1 and info["compute_submissions"] < info["compute_dispatches"]
+                parity(base, test)
+    # A studio lamp facing the camera must disappear only on primary rays.
+    lamp = dict(pos=[85, 96, 175], target=SCENE["camera"]["eye"],
+                size=[600, 600], radiance=[9, 10, 9])
+    visible = dict(lights=[lamp], bounces=2)
+    hidden = dict(visible, hide_panels=True)
+    a, _ = render(s, folder, "panel", 64, 36, photo=visible, spp=4)
+    b, _ = render(s, folder, "hidden", 64, 36, photo=hidden, spp=4)
+    assert a != b and sum(a) > sum(b)
+    if gpu:
+        c, _ = render(s, folder, "hidden-gpu", 64, 36, photo=hidden, spp=4, device="gpu",
+                      allow_software=software)
+        parity(b, c)
+    assert device.select("auto", 800, 8, height=23, probe=lambda: None).device == "cpu"
+    print("PASS square compatibility, tall EXR offsets, odd sized PNG/PPM, glare and routing")
+    for noise in (False, True):
+        base = shutter(s, folder, f"cpu-{noise}", False, noise, False)
+        if gpu:
+            with patch.dict(os.environ, PRISMA_WEBGPU_PAGE_KIB="8", PRISMA_WEBGPU_BATCH="5"):
+                test = shutter(s, folder, f"gpu-{noise}", True, noise, software)
+            parity(base, test)
+    # With 16 per interval no pixel can stop early. Different grouping can
+    # only introduce rounding differences, not a change of exposure time.
+    x = shutter(s, folder, "x", False, False, False, False, 4)
+    y = shutter(s, folder, "y", False, True, False, False, 4)
+    assert max(abs(i-j) for i, j in zip(x, y)) <= 1
+    print("PASS timed shutter, equal-weight adaptive poses, history and resume identity")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--gpu", action="store_true")
+    parser.add_argument("--allow-software", action="store_true")
+    args = parser.parse_args()
+    with TemporaryDirectory() as folder, subprocess.Popen(
+        [ROOT / "build/studio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+    ) as worker:
+        check(Session(worker), Path(folder), args.gpu or args.allow_software, args.allow_software)

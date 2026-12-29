@@ -58,7 +58,7 @@ struct PhotoSet {
   bool nested = false, media = false;
   std::optional<std::array<photo::Wavelength, 12>> bands;
   float sampleClamp = 10;
-  bool blue = false, neural = false, detail = false;
+  bool blue = false, neural = false, detail = false, hidePanels = false;
   float noise = 0; // stop sampling a pixel below this visible error; 0 = never
   Look look;
   uint32_t seed = 0;
@@ -106,6 +106,7 @@ struct PhotoSet {
       textures.emplace_back(r, maps);
     r.readOptions();
     // Engine extensions. Defaults keep the reference renderer bit for bit.
+    hidePanels = r.option("hide_panels", 0, 0, 1) > 0;
     blue = r.option("sampler", 0, 0, 1) > 0;
     seed = uint32_t(r.option("seed", 0, 0, 65535));
     neural = r.option("oidn", 0, 0, 1) > 0;
@@ -567,7 +568,7 @@ struct PhotoSet {
       float ground = plane(ray, &groundNormal), pdf = 0;
       auto h = scene.trace(*world, ray, ground, alphaSeed(s, 0));
       float t = min(h.t, ground);
-      int light = emitter(ray, t, pdf);
+      int light = depth == 0 && hidePanels ? -1 : emitter(ray, t, pdf);
       if (depth == 0)
         first = t;
       if constexpr (Media) {

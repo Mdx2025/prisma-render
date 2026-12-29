@@ -240,3 +240,8 @@ build/test-transport: tests/transport.cpp $(wildcard studio/*.hpp studio/vendor/
 check-advance: build/studio build/test-transport
 	./build/test-transport
 	python3 tests/check_advance.py
+
+.PHONY: check-next
+check-next: build/studio
+	python3 tests/check_sessions.py
+	python3 tests/check_rect.py

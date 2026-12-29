@@ -11,7 +11,7 @@ struct Light {
 struct Params {
   ambient: vec3f, span: f32, background: vec4f, rotation: mat3x3f,
   width: u32, start: u32, end: u32, spp: u32,
-  rough: f32, aperture: f32, density: f32, marine: u32,
+  rough: f32, aperture: f32, density: f32, marine: u32, height: u32,
 }
 struct Hit { t: f32, u: f32, v: f32, id: u32 }
 @group(0) @binding(0) var<storage, read> nodes: array<Node>;
@@ -119,7 +119,7 @@ fn channel(value: f32) -> u32 {
 
 @compute @workgroup_size(8,8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (id.x>=params.width || id.y>=params.width) { return; }
+  if (id.x>=params.width || id.y>=params.height) { return; }
   let index = id.y*params.width+id.x;
   var total = vec3f(0);
   if (params.start>0u) { total=sums[index].rgb; }

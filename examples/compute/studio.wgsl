@@ -103,12 +103,13 @@ fn plume(eye: vec3f, d: vec3f, hit: f32, background: vec3f) -> vec3f {
 }
 
 fn shade(xy: vec2f, pixel: u32, step: u32) -> vec3f {
-  let uv = (xy+vec2f(sampleAt(pixel,step,0),sampleAt(pixel,step,1)))/f32(params.width);
+  let uv = (xy+vec2f(sampleAt(pixel,step,0),sampleAt(pixel,step,1)))/vec2f(f32(params.width),f32(params.height));
+  let aspect = f32(params.width)/f32(params.height);
   let eye = params.ambient;
   let forward = params.rotation[0];
   let right = unit(cross(forward,vec3f(0,1,0)));
   let up = unit(cross(right,forward));
-  let d = unit(forward+(right*(2*uv.x-1)+up*(1-2*uv.y))*params.span);
+  let d = unit(forward+(right*((2*uv.x-1)*aspect)+up*(1-2*uv.y))*params.span);
   let h = trace(eye,d,1e15,false);
   if (h.id!=miss) {
     return plume(eye,d,h.t,transport(Path(eye,d,vec3f(1),air,10u,true),h));

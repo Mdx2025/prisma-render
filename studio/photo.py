@@ -42,6 +42,8 @@ def asset(path):
 EXTENSIONS = {
     # Image-wide blue-noise Sobol sequence instead of per-pixel shifts.
     "blue_noise": ("sampler", 0, 1),
+    # Remove studio panels from direct camera rays only, not reflections.
+    "hide_panels": ("hide_panels", 0, 1),
     "seed": ("seed", 0, 65535),
     # Denoise with Intel Open Image Denoise, loaded at run time if installed.
     "oidn": ("oidn", 0, 1),
@@ -64,7 +66,7 @@ EXTENSIONS = {
     "sample_clamp": ("clamp", 0.01, 100000),
 }
 
-FLAGS = {"nested_media", "blue_noise", "oidn", "detail", "energy"}
+FLAGS = {"hide_panels", "nested_media", "blue_noise", "oidn", "detail", "energy"}
 
 
 # A clear sky and its sun: angles in degrees, azimuth from +Z towards +X.

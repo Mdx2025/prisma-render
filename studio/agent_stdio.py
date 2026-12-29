@@ -8,13 +8,15 @@ import sys
 from tempfile import TemporaryDirectory
 
 from author import studies, study
+from components import FAMILIES, fit_parts
 from model import count, fields, LIMIT, number, parse, require
+from sessions import Documents, native
 from vision import Reference, coverage, fit, frame, review
 
 VERSION = "2025-06-18"
 
 
-def definitions():
+def definitions(sessions=False):
     subject = dict(type="string", enum=list(studies()))
 
     def tool(name, description, properties, required=()):
@@ -38,7 +40,7 @@ def definitions():
         time=dict(type="number", minimum=0, maximum=3600),
         width=dict(type="integer", minimum=32, maximum=512),
     )
-    return [
+    tools = [
         tool(
             "prisma_study",
             "Get an editable Studio JSON scene in millimetres.",
@@ -52,8 +54,10 @@ def definitions():
                 png=dict(type="string"),
                 side_png=dict(type="string", description="Optional right view for hull."),
                 top_png=dict(type="string", description="Overhead view (+X right, -Z up), with side_png."),
-                mode=dict(type="string", enum=["lathe", "loft", "hull", "inflate", "auto"]),
+                mode=dict(type="string", enum=["lathe", "loft", "hull", "inflate", "auto", "bottle", *FAMILIES]),
                 height=dict(type="number", minimum=1, maximum=2000),
+                elevation=dict(type="number", minimum=0, maximum=40),
+                depth_ratio=dict(type="number", minimum=.02, maximum=5),
                 threshold=dict(type="integer", minimum=1, maximum=255),
                 studio_contour=dict(type="boolean", description="Single solid subject on a smooth background."),
             ),
@@ -78,30 +82,71 @@ def definitions():
         ),
     ]
 
+    if sessions:
+        tools.append(tool(
+            "prisma_session",
+            "Open a native scene or study. Pass id and current revision on every later call. "
+            "edit accepts set, adjust, copy or finish. get reads paths, snapshot returns JSON. "
+            "Only preview and render return images. Close when finished.",
+            dict(op=dict(type="string", enum=["open", "get", "edit", "undo", "redo", "reframe",
+                                              "snapshot", "preview", "render", "close"]),
+                 id=dict(type="string"), revision=dict(type="integer", minimum=0),
+                 paths=dict(type="array", items=dict(type="string"), minItems=1, maxItems=64),
+                 reference=dict(type="object", description="prisma_fit arguments, instead of scene or subject."),
+                 copy=dict(type="object", description="Static root source, fresh target and offset [x,y,z]."),
+                 finish=dict(type="object", description="Part key part, fresh material name and change object."),
+                 adjust=dict(type="object", description="cap_scale or level_mm with optional bottle name; "
+                                                        "or turn in degrees around the target."),
+                 occupancy=dict(type="number", minimum=.1, maximum=.95),
+                 spp=dict(type="integer", minimum=1, maximum=64),
+                 **{k: v for k, v in options.items() if k != "time"}),
+            ["op"],
+        ))
+    return tools
+
 
 def text(value):
     return dict(type="text", text=json.dumps(value, separators=(",", ":"), allow_nan=False))
 
 
-def call(session, params):
+def call(session, params, documents=None):
     name = params.get("name")
     args = params.get("arguments", {})
+    if name == "prisma_session" and documents is not None:
+        result = documents.request(session, args)
+        return result if isinstance(result, list) else [text(result)]
     if name == "prisma_study":
         fields(args, "subject")
         require(isinstance(args["subject"], str), "invalid subject")
         return [text(study(args["subject"]))]
     if name == "prisma_fit":
-        fields(args, "png", "mode side_png top_png height threshold studio_contour")
-        threshold = count(args.get("threshold", 32), 1, 255)
+        fields(args, "png", "mode side_png top_png height threshold studio_contour elevation depth_ratio")
+        bottle = args.get("mode") == "bottle"
+        family = args.get("mode") in FAMILIES
+        require(family or not {"elevation", "depth_ratio"} & args.keys(), "expected a component family")
+        require(not (args.get("mode") == "mug" and args.get("studio_contour")), "keep the handle opening")
+        threshold = count(args.get("threshold", 10 if bottle else 32), 1, 255)
 
         def reference(key):
             encoded = args[key]
             require(isinstance(encoded, str), "expected a base64 PNG")
             raw = b64decode(encoded, validate=True)
             require(raw.startswith(b"\x89PNG\r\n\x1a\n"), "expected PNG bytes")
-            return Reference(raw, threshold, studio_contour=args.get("studio_contour", False))
+            return Reference(raw, threshold, studio_contour=bottle or args.get("studio_contour", False),
+                             keep_rgb=bottle or family, isolate=family)
 
         front = reference("png")
+        if family:
+            require(not {"side_png", "top_png"} & args.keys(), "templates take one front view")
+            scene, diagnostics = fit_parts(session, front, args.get("height", 150), args["mode"],
+                                           elevation=args.get("elevation", 0), depth=args.get("depth_ratio"))
+            return [text(scene), text(diagnostics)]
+        if bottle:
+            from bottle import fit_bottle
+
+            require("side_png" not in args and "top_png" not in args, "bottle takes only a front view")
+            scene, diagnostics = fit_bottle(session, front, args.get("height", 150))
+            return [text(scene), text(diagnostics)]
         side = reference("side_png") if "side_png" in args else None
         top = reference("top_png") if "top_png" in args else None
         scene, _, diagnostics = fit(session, front, args.get("height", 150),
@@ -123,14 +168,7 @@ def call(session, params):
         from cli import edit
 
         scene = edit(scene, args["set"])
-    require(
-        "import" not in scene
-        and isinstance(scene.get("parts"), dict)
-        and all(
-            isinstance(p, dict) and p.get("shape") != "boolean" for p in scene["parts"].values()
-        ),
-        "MCP uses native shapes only",
-    )
+    native(scene)
     status = session.update(scene, t)
     if repair:
         ground = args.get("ground", False)
@@ -172,11 +210,12 @@ def call(session, params):
     return [text(info), dict(type="image", mimeType="image/png", data=image)]
 
 
-def serve(binary, session_type):
+def serve(binary, session_type, sessions=False):
     def reply(ident, **value):
         print(json.dumps(dict(jsonrpc="2.0", id=ident, **value), allow_nan=False), flush=True)
 
-    tools = {d["name"]: d for d in definitions()}
+    documents = Documents() if sessions else None
+    tools = {d["name"]: d for d in definitions(sessions)}
     with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
         session = session_type(worker)
         source = sys.stdin.buffer
@@ -240,7 +279,7 @@ def serve(binary, session_type):
                     reply(ident, error=dict(code=-32602, message="unknown tool"))
                     continue
                 try:
-                    reply(ident, result=dict(content=call(session, params)))
+                    reply(ident, result=dict(content=call(session, params, documents)))
                 except (ValueError, OSError, OverflowError, RecursionError) as e:
                     reply(ident, result=dict(isError=True, content=[text({"error": str(e)})]))
             else:

@@ -1,6 +1,7 @@
 #pragma once
 #include "develop.hpp"
 #include "oidn.hpp"
+#include <chrono>
 #include <istream>
 #include <optional>
 
@@ -9,8 +10,8 @@ namespace workbench {
 // slices), optionally stopping early where the pixel is already clean, and are
 // then denoised once. A plain render is one slice of every sample.
 class Film {
-  int next = 0, width = 0, spp = 0, count = 0;
-  std::array<float, 6> recipe{};
+  int next = 0, width = 0, height = 0, spp = 0, count = 0;
+  std::array<float, 8> recipe{};
   bool raw = false;
   std::vector<V> sum;
   std::vector<float> moment; // sum of squared luminance
@@ -24,9 +25,9 @@ class Film {
     // last long scanline keeping the remaining cores idle. Pixel order
     // within the sample sequence is unchanged.
     const int columns = (width + 31) / 32;
-    prisma::detail::parallelRows(columns * ((width + 3) / 4), workers, [&](int job) {
+    prisma::detail::parallelRows(columns * ((height + 3) / 4), workers, [&](int job) {
       const int left = (job % columns) * 32, top = (job / columns) * 4;
-      for (int y = top; y < min(top + 4, width); ++y)
+      for (int y = top; y < min(top + 4, height); ++y)
         for (int x = left; x < min(left + 32, width); ++x) {
           const int i = y * width + x;
           if (!pick(i))
@@ -39,7 +40,7 @@ class Film {
           for (int j = from; j < to; j += stride) {
             s.step = j;
             s.order = base.order | uint32_t(j);
-            auto ray = lens.ray((x + s.at(0)) / width, (y + s.at(1)) / width, s);
+            auto ray = lens.ray((x + s.at(0)) / width, (y + s.at(1)) / height, s);
             V L = set.trace(ray, s, vapor, features.empty() ? nullptr : &features[i]);
             if (!std::isfinite(L.x + L.y + L.z))
               throw std::runtime_error("non-finite radiance");
@@ -62,17 +63,19 @@ class Film {
   void adapt(int workers, const PhotoSet &set, const Lens &lens, const Vapor &vapor) {
     std::vector<unsigned char> active(sum.size(), 1);
     int done = 0;
-    for (int until = min(16, spp);; until = min(2 * until, spp)) {
-      expose(done, until, 1, workers, set, lens, vapor, [&](int i) { return active[i] != 0; });
+    const int limit = spp / count;
+    for (int until = min(16, limit);; until = min(2 * until, limit)) {
+      expose(next + done * count, until * count, count, workers, set, lens, vapor,
+             [&](int i) { return active[i] != 0; });
       done = until;
-      if (done == spp)
+      if (done == limit)
         return;
       std::vector<unsigned char> noisy(sum.size());
-      prisma::detail::parallelRows(width, workers, [&](int y) {
+      prisma::detail::parallelRows(height, workers, [&](int y) {
         for (int x = 0; x < width; ++x) {
           float error = 0, light = 0, low = 1e20f, high = 0;
           int n = 0;
-          for (int v = max(0, y - 1); v <= min(width - 1, y + 1); ++v)
+          for (int v = max(0, y - 1); v <= min(height - 1, y + 1); ++v)
             for (int u = max(0, x - 1); u <= min(width - 1, x + 1); ++u, ++n) {
               const int j = v * width + u;
               error += variance(j);
@@ -83,16 +86,16 @@ class Film {
             }
           error = sqrtf(error / n) * set.exposure;
           light = light / n * set.exposure;
-          const bool edge = done < set.edgeSamples && (high - low) * set.exposure >
+          const bool edge = done * count < set.edgeSamples && (high - low) * set.exposure >
                               .08f * sqrtf(light + .001f);
           noisy[y * width + x] = edge || error > set.noise * sqrtf(light + .001f);
         }
       });
       bool any = false;
-      for (int y = 0; y < width; ++y)
+      for (int y = 0; y < height; ++y)
         for (int x = 0; x < width; ++x) {
           bool keep = false;
-          for (int v = max(0, y - 1); v <= min(width - 1, y + 1); ++v)
+          for (int v = max(0, y - 1); v <= min(height - 1, y + 1); ++v)
             for (int u = max(0, x - 1); u <= min(width - 1, x + 1); ++u)
               keep |= noisy[v * width + u] != 0;
           // A pixel that stopped stays stopped: its samples must stay a prefix.
@@ -103,51 +106,102 @@ class Film {
     }
   }
 
+  // Each shutter interval represents the same amount of time. Do not
+  // brighten a noisy pose by averaging raw sums with unequal sample counts.
+  // Store sums of pose means, then restore sum units for resolve().
+  std::vector<V> means;
+  std::vector<float> squares;
+  std::vector<int> totals;
+  std::vector<PhotoSet::Features> guides;
+
+  void mergePose() {
+    if (!next) {
+      means.resize(sum.size());
+      squares.resize(sum.size());
+      totals.resize(sum.size());
+      guides.resize(features.size());
+    }
+    const bool last = next + 1 == count;
+    for (size_t i = 0; i < sum.size(); ++i) {
+      float n = float(taken[i]);
+      totals[i] += taken[i];
+      means[i] += sum[i] / n;
+      squares[i] += moment[i] / n;
+      const float scale = last ? float(totals[i]) / count : 0.f;
+      sum[i] = means[i] * scale;
+      moment[i] = squares[i] * scale;
+      taken[i] = last ? totals[i] : 0;
+      if (!guides.empty()) {
+        guides[i].albedo += features[i].albedo / n;
+        guides[i].normal += features[i].normal / n;
+        features[i] = {guides[i].albedo * scale, guides[i].normal * scale};
+      }
+    }
+    if (last) {
+      std::vector<V>().swap(means);
+      std::vector<float>().swap(squares);
+      std::vector<int>().swap(totals);
+      std::vector<PhotoSet::Features>().swap(guides);
+    }
+  }
+
 public:
+  double samplingMs = 0, resolveMs = 0;
+
   // The caller discards this object on any worker error or after delivery.
   // Return no frame until all slices have contributed.
-  std::optional<Frame> add(int index, int slices, int w, int samples, int workers, bool linear,
+  std::optional<Frame> add(int index, int slices, int w, int rows, int samples, int workers, bool linear,
                            const PhotoSet &set, const Lens &lens, const Lens &guide,
                            const Vapor &vapor, std::vector<float> *uncertainty = nullptr) {
-    if (slices < 1 || samples < 1 || samples > 256 || samples % slices || w < 1 ||
+    if (slices < 1 || samples < 1 || samples > 256 || samples % slices || w < 1 || rows < 1 ||
         index >= slices || index != next)
       throw std::invalid_argument("invalid shutter slice order or dimensions");
     if (set.edgeSamples > samples)
       throw std::invalid_argument("edge_samples exceeds spp");
-    if (set.noise > 0 && slices > 1)
-      throw std::invalid_argument("noise needs a single shutter slice");
-    const std::array<float, 6> asked{set.exposure,      float(set.denoise), float(set.neural),
-                                     float(set.detail), float(set.blue),    float(set.seed)};
+    const std::array<float, 8> asked{set.exposure,      float(set.denoise), float(set.neural),
+                                     float(set.detail), float(set.blue),    float(set.seed),
+                                     set.noise, float(set.edgeSamples)};
     if (next == 0) {
       width = w;
+      height = rows;
       spp = samples;
       count = slices;
       recipe = asked;
       raw = linear;
-      sum.resize(size_t(w) * w);
+      sum.resize(size_t(w) * rows);
       moment.resize(sum.size());
       taken.resize(sum.size());
       if (!raw && (set.neural || (set.denoise && set.detail)))
         features.resize(sum.size());
       if (!raw && set.neural)
         Oidn::shared(); // fail before the render, not after it
-    } else if (width != w || spp != samples || count != slices || raw != linear || recipe != asked)
+    } else if (width != w || height != rows || spp != samples || count != slices || raw != linear || recipe != asked)
       throw std::invalid_argument("mismatched shutter slice settings");
-    if (set.noise > 0)
+    using Timer = std::chrono::steady_clock;
+    auto start = Timer::now();
+    if (set.noise > 0) {
       adapt(workers, set, lens, vapor);
-    else
+      if (count > 1)
+        mergePose();
+    } else
       expose(index, spp, count, workers, set, lens, vapor, [](int) { return true; });
+    samplingMs += std::chrono::duration<double, std::milli>(Timer::now() - start).count();
     if (++next != count)
       return std::nullopt;
-    return resolve(workers, set, guide, uncertainty);
+    start = Timer::now();
+    auto frame = resolve(workers, set, guide, uncertainty);
+    resolveMs = std::chrono::duration<double, std::milli>(Timer::now() - start).count();
+    return frame;
   }
   // Consume the fixed-size packet before validating the rest of the request.
   // At 8K the guided wire format alone is 3 GiB: do not duplicate it here.
-  void ingest(std::istream &in, int w, int samples, bool linear, bool guided, bool adaptive = false) {
+  void ingest(std::istream &in, int w, int rows, int samples, bool linear, bool guided,
+              bool adaptive, int slices) {
     width = w;
+    height = rows;
     spp = samples;
     raw = linear;
-    const size_t pixels = size_t(w) * w;
+    const size_t pixels = size_t(w) * rows;
     const size_t stride = guided ? 3 : 1;
     sum.resize(pixels);
     moment.resize(pixels);
@@ -180,7 +234,7 @@ public:
       if (!in.read(reinterpret_cast<char *>(taken.data()), pixels * sizeof(int)))
         throw std::runtime_error("short adaptive sample counts");
       for (auto n : taken)
-        if (n != samples && (n < 16 || n > samples || (n & (n - 1))))
+        if (n != samples && (n < 16 * slices || n > samples || (slices == 1 && (n & (n - 1)))))
           throw std::runtime_error("invalid adaptive sample count");
     }
     if (!valid)
@@ -226,7 +280,7 @@ private:
     if (set.neural)
       Oidn::shared().filter(frame.linear, albedo, normal, width, workers);
     else if (set.denoise && spp > 1)
-      Develop(width).filter(frame.linear, spread, std::move(albedo), workers, set, guide);
+      Develop(width, height).filter(frame.linear, spread, std::move(albedo), workers, set, guide);
     // Variance of the *mean*, including the actual per-pixel sample budget.
     // TemporalAccumulator therefore receives no second 1/spp multiplier.
     if (uncertainty && spp > 1)

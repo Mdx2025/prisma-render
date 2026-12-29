@@ -88,7 +88,7 @@ public:
                                                    {"normal", normal.data()},
                                                    {"output", out.data()}};
     for (auto [name, data] : images)
-      image(rt, name, data, 3 /* FLOAT3 */, size_t(w), size_t(w), 0, sizeof(V), sizeof(V) * w);
+      image(rt, name, data, 3 /* FLOAT3 */, size_t(w), color.size() / w, 0, sizeof(V), sizeof(V) * w);
     get<void(void *, const char *, bool)>("oidnSetFilterBool")(rt, "hdr", true);
     get<void(void *)>("oidnCommitFilter")(rt);
     get<void(void *)>("oidnExecuteFilter")(rt);

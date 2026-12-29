@@ -181,8 +181,32 @@ def studio_mask(raw, w, h, ch, step, threshold):
     return mask
 
 
+def largest_island(mask, width):
+    """Discard isolated backdrop specks without filling a real handle hole."""
+    from array import array
+
+    pending = mask.copy()
+    largest = array("I")
+    for i in range(len(mask)):
+        if not pending[i]:
+            continue
+        group = array("I", [i])
+        pending[i] = 0
+        for p in group:
+            x = p % width
+            for j in (p-width, p+width, p-1 if x else p, p+1 if x+1 < width else p):
+                if 0 <= j < len(mask) and pending[j]:
+                    pending[j] = 0
+                    group.append(j)
+        if len(group) > len(largest):
+            largest = group
+    for i in largest:
+        pending[i] = 1
+    return pending
+
+
 class Reference:
-    def __init__(self, path, threshold=32, *, studio_contour=False):
+    def __init__(self, path, threshold=32, *, studio_contour=False, keep_rgb=False, isolate=False):
         require(type(studio_contour) is bool, "expected boolean studio_contour")
         number(threshold, 1, 255)
         w, h, ch, raw, self.digest = pixels(path)
@@ -192,6 +216,9 @@ class Reference:
         step = math.ceil(max(w, h) / 1024)
         coords = range(0, w, step)
         self.w, self.h = len(coords), len(range(0, h, step))
+        if keep_rgb:
+            # Use the exact sampling grid of the mask; never recenter individual parts.
+            self.rgb = bytearray(self.w * self.h * 3)
         corners = [0, ch * (w - 1), ch * w * (h - 1), ch * (h * w - 1)]
         bg = [median(raw[i + c] for i in corners) for c in range(3)]
         self.alpha = ch == 4 and any(raw[i + 3] < 128 for i in corners)
@@ -210,11 +237,18 @@ class Reference:
                         if self.alpha
                         else max(abs(raw[i + c] - bg[c]) for c in range(3)) > threshold
                     )
+                if keep_rgb:
+                    self.rgb[3 * index:3 * index + 3] = raw[i:i + 3]
                 fg = self.mask[index]
                 index += 1
                 if fg:
                     for c in range(3):
                         rgb[c] += raw[i + c]
+        if isolate:
+            self.mask = largest_island(self.mask, self.w)
+            self.method += "_largest"
+            rgb = [sum(raw[((i // self.w)*step*w+(i % self.w)*step)*ch+c]
+                       for i, flag in enumerate(self.mask) if flag) for c in range(3)]
         area = sum(self.mask)
         require(8 <= area < 0.99 * len(self.mask), "provide a contrasting background or alpha mask")
         self.srgb = [x / area for x in rgb]

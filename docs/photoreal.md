@@ -196,12 +196,45 @@ scattering step onward. Scrambled Sobol coordinates stratify the ten path dimens
 per bounce. Per-pixel sample order is independent of worker scheduling.
 
 This is a bounded product renderer, not an unbiased reference integrator.
-The shared integrator caps each sample at 10 per channel; high-energy paths
+The shared integrator caps each sample at 10 per channel by default; high-energy paths
 can lose intensity. The coating narrows the reflection lobe rather than
-tracing a separate film. Glass tracks a single current medium, not a nested
-stack. Small caustics and dial details behind glass can be noisy; the
-filter can soften fine features and is not temporally stabilized. Vapor is
+tracing a separate film. By default glass tracks one current medium.
+Small caustics and dial details behind glass can be noisy; the still
+filter can soften fine features. Temporal filtering is opt-in for animation. Vapor is
 the existing primary-ray effect. PNG/PPM apply exposure, a fitted filmic
 shoulder and sRGB. EXR skips exposure, filtering and tone mapping, but not
-the sample cap. Use `--device gpu` for supported WebGPU stills. Combining `--photo` with
+the sample cap. Use `--device gpu` for supported WebGPU stills or animation. Combining `--photo` with
 `--webgpu` or `--depth` is rejected instead of silently reverting to Fast.
+
+## Opt-in transport
+
+Set these fields in **lighting JSON**. Existing lighting files do not need
+changes. A material named below must be present in the scene palette.
+
+| Control | Meaning and limits |
+| --- | --- |
+| `films: {"soap":{"nm":420,"gradient":-2}}` | Airy reflectance of a dielectric sheet, with thickness varying along local Y in nm/mm. RGB proxy wavelengths. Use an IOR above 1. This is not a liquid volume. |
+| `scattering: {"wax":{"distance_mm":3,"forward":0.3,"attenuation_mm":9}}` | Bounded random walk inside a closed dielectric. Distance is the scattering mean free path, forward is phase asymmetry, attenuation controls material-colour absorption. Do not apply a film to the same material. Allow enough bounces. |
+| `nested_media: true` | Restore the enclosing dielectric on transmission out of a closed solid. Model consistently wound, strictly nested boundaries. Not arbitrary coincident or overlapping surfaces. |
+| `abbe: 55` | Select one of 12 wavelength bands and displace the index with a Cauchy approximation. The specified material IOR is the d-line index. Range 5–200. Alternative to `dispersion`, not a fully spectral light or camera model. |
+| `caustics: 65536` | Train a 128² directional guide with a pilot pass through glass. Requires a floor and rectangular light. The floor sampler mixes guided and ordinary proposals with PDFs; no visible photons are pasted into the image. 0 disables, maximum 2,097,152. Measure training cost and variance on the actual shot. |
+| `micro_levels: 1` | Subdivide triangles before height-map displacement (0–4 levels). Exponential triangle cost; use only where the silhouette or shadow needs it. |
+| `sample_clamp: 10` | Per-channel upper limit before accumulation in both EXR and display paths, 0.01–100000. Higher values retain bright paths but can increase variance. |
+| `noise: 0.06, edge_samples: 64` | Use adaptive sampling with extra minimum samples near high-contrast edges. The minimum must not exceed the requested spp. One shutter slice only. Compare actual `samples_taken`, time and image error to a uniform control; this is **not** bit-identical. |
+
+For local mist, add up to 12 compact density lobes to the homogeneous
+medium. Position and radius use millimetres, extinction uses inverse metres.
+Lobes add; the density within a radius R is proportional to
+`max(0, 1 - distance²/R²)`. Both visibility and scattering integrate the
+clipped chords. The fog box expands to include the lobes. Set the base
+density to zero to keep the rest of the air clear. This is controllable
+volumetric transport, not a smoke solver.
+
+```json
+{"haze":{"density":0,"forward":0.4,"color":[0.93,0.95,1],
+         "puffs":[{"center":[0,24,20],"radius":37,"density":9},
+                  {"center":[-18,8,5],"radius":42,"density":6}]}}
+```
+
+See [the controls and runnable scenes](../benchmarks/advance/README.md)
+and [animation trade-offs](animation.md#repeatable-takes).

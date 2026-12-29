@@ -7,6 +7,24 @@ core test does not confirm that a browser can load the viewer.
 
 [Lab 01: optics, particles and simulation checks](../benchmarks/lab01/README.md)
 
+## Cross-device transport and replay
+
+After building Studio, run `make check-advance` for the CPU controls: media,
+floor sampling, interrupted takes, resume validation, calibration policy,
+asset changes, instances, memory backing, geometry and dynamics. See
+[the paired protocol](../benchmarks/advance/README.md) and
+[WebGPU setup](compute.md#studio-photoreal-on-webgpu) before running:
+
+```sh
+python3 tests/check_advance.py --gpu
+python3 tests/check_large_photo.py --width 4096 --guided
+```
+
+Append `--allow-software` only to check correctness on a software adapter.
+The large control is optional, slow and memory-intensive. It checks a
+one-sample page-transfer path, not the performance of a production frame.
+Use `PRISMA_WEBGPU_TIMEOUT_SECONDS` for long shader runs.
+
 ## Native creation and references
 
 Run `make check-create` after changing Studio authoring or dynamics. It covers

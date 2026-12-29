@@ -1,0 +1,23 @@
+{
+  "seeds": 132,
+  "flying": 17,
+  "frames": 120,
+  "hairs": 15048,
+  "diameter_um": 16,
+  "min_center_distance_mm": 0.872715720134968,
+  "width": 640,
+  "threads": 4,
+  "isolated": [
+    {
+      "spp": 48,
+      "energy": 10691.27356773125,
+      "ms": 10555.936
+    },
+    {
+      "spp": 256,
+      "energy": 10681.374691978033,
+      "ms": 51737.794
+    }
+  ],
+  "relative_error": 0.0009267417386500387
+}

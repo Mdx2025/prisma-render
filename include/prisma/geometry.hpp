@@ -274,6 +274,71 @@ inline Mesh torus(float radius, float tube, int sides = 48, int steps = 12) {
   return lathe(p, sides, true, true);
 }
 
+// Standard 20-degree full-depth external spur gear. Millimetres. The flanks
+// follow involutes of the base circle, not a radial array of rectangular teeth.
+// A short straight relief below the base circle replaces the hob fillet. The
+// backlash parameter reduces *each wheel's* pitch-circle tooth thickness.
+inline Mesh gear(int teeth, float module, float height, float bore, float backlash = 0,
+                 int steps = 8) {
+  detail::require(teeth >= 18 && teeth <= 128 && steps >= 3 && steps <= 16 &&
+                  detail::positive(module) && detail::positive(height) &&
+                  detail::positive(bore) && backlash >= 0 && backlash <= .25f * module);
+  constexpr double angle = 0.3490658503988659;
+  const double pitch = .5 * module * teeth, base = pitch * std::cos(angle),
+               root = pitch - 1.25 * module, tip = pitch + module, start = std::max(base, root);
+  detail::require(bore < root);
+  const double period = 6.283185307179586 / teeth;
+  auto flank = [&](double r) {
+    double t = std::sqrt(std::max(0., r * r / (base * base) - 1));
+    return period * .25 - .5 * backlash / pitch + std::tan(angle) - angle - (t - std::atan(t));
+  };
+  detail::require(flank(tip) > 0 && flank(start) < period * .45);
+  struct SectionPoint {
+    V inside, outside;
+  };
+  std::vector<SectionPoint> ring;
+  for (int tooth = 0; tooth < teeth; ++tooth) {
+    auto add = [&](double r, double a) {
+      double theta = tooth * period + a;
+      V d{float(std::sin(theta)), 0, float(std::cos(theta))};
+      ring.push_back({d * bore, d * float(r)});
+    };
+    add(root, -.5 * period);
+    if (root < start)
+      add(root, -flank(start) - .012 * period);
+    for (int i = 0; i <= steps; ++i) {
+      double r = start + (tip - start) * i / steps;
+      add(r, -flank(r));
+    }
+    add(tip, 0);
+    for (int i = steps; i >= 0; --i) {
+      double r = start + (tip - start) * i / steps;
+      add(r, flank(r));
+    }
+    if (root < start)
+      add(root, flank(start) + .012 * period);
+  }
+  Mesh m;
+  auto side = [&](V a, V b, V c, V d) {
+    V n = unit(cross(b - a, c - a));
+    int k = m.put({a, n});
+    m.put({b, n});
+    m.put({c, n});
+    m.put({d, n});
+    m.quad(k, k + 1, k + 2, k + 3, Solid);
+  };
+  V h{0, height * .5f, 0};
+  for (size_t i = 0; i < ring.size(); ++i) {
+    auto [a, b] = ring[i];
+    auto [d, c] = ring[(i + 1) % ring.size()];
+    side(a + h, b + h, c + h, d + h);
+    side(d - h, c - h, b - h, a - h);
+    side(b - h, c - h, c + h, b + h);
+    side(d - h, a - h, a + h, d + h);
+  }
+  return detail::finish(std::move(m), ring.size() * 8);
+}
+
 // Extrude a strictly convex counter-clockwise XZ outline (viewed in XY on paper).
 inline Mesh extrude(std::span<const V> outline, float height) {
   detail::require(outline.size() >= 3 && outline.size() <= 512 && detail::positive(height));

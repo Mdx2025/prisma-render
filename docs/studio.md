@@ -288,3 +288,12 @@ invalid references, cycles and non-finite numbers fail with an explanation.
 
 Every command that reads a scene also takes a `.glb`, `.gltf` or `.obj` file.
 See [Render a whole scene from Blender](import.md).
+
+## Larger studies
+
+- [Device selection, adapter limits and calibration](compute.md#choose-by-measurement)
+- [Photoreal media, surface detail and error budgets](photoreal.md#opt-in-transport)
+- [Take recovery, mixed devices and temporal filtering](animation.md#repeatable-takes)
+- [Fitting, motion and procedural instancing](agent-creation.md#select-a-shape)
+- [Lossless compression and optional file-backed buffers](import.md#large-inputs)
+- [Reproducible benchmark suite](../benchmarks/advance/README.md)

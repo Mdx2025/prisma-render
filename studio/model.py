@@ -34,6 +34,14 @@ def parse(text, limit=LIMIT):
 
 
 def read(path):
+    if str(path).endswith(".json.gz"):
+        import gzip
+        import zlib
+        try:
+            with gzip.open(path, "rb") as stream:
+                return parse(stream.read(LIMIT + 1))
+        except (OSError, EOFError, zlib.error) as error:
+            raise ValueError(f"cannot read gzip scene: {error}") from error
     with Path(path).open("rb") as stream:
         return parse(stream.read(LIMIT + 1))
 
@@ -167,11 +175,11 @@ def scene_file(name, folder, previous):
     require(folder is not None, "this session cannot read model files")
     require(isinstance(name, str) and name and "\0" not in name, "invalid import path")
     file = Path(folder) / name
-    require(file.suffix.lower() in imported.SUFFIXES, "import needs a .glb, .gltf or .obj file")
+    require(file.name.lower().endswith(imported.SUFFIXES), "import needs a .glb, .glb.gz, .gltf or .obj file")
     require(file.is_file(), "missing file: " + name)
     state = str(file.resolve()), imported.stamp(file)
     old = getattr(previous, "imported", None)
-    if old is not None and old.state == state:
+    if old is not None and old.state == state and old.unchanged():
         return old
     scene = imported.load(file)
     scene.state = state
@@ -181,6 +189,8 @@ def scene_file(name, folder, previous):
 # Each record has a fixed field order for the native worker.
 SHAPES = {
     "box": ("size", "corner bevel", 6),
+    "spruce": ("height seed detail", "", 0),
+    "gear": ("teeth module height bore", "backlash", 8),
     "cylinder": ("radius height", "bevel", 48),
     "sphere": ("radius", "", 32),
     "torus": ("radius tube", "steps", 48),
@@ -211,8 +221,14 @@ def primitive(obj):
         if key in ("closed", "smooth"):
             require(type(obj.get(key, False)) is bool, "expected boolean: " + key)
             args.append(int(value))
-        elif key in ("columns", "rows", "steps"):
+        elif kind == "spruce" and key == "seed":
+            args.append(count(value, 0, 65535))
+        elif kind == "spruce" and key == "detail":
+            args.append(count(value, 1, 3))
+        elif key in ("columns", "rows", "steps", "teeth"):
             args.append(count(value))
+        elif kind == "sweep" and key == "radius":
+            args.append(number(value, .001))
         elif key == "size":
             args.extend(vector(value, 3, 0.01))
         elif key in ("profile", "path", "outline"):
@@ -226,7 +242,7 @@ def primitive(obj):
                     p.insert(1, 0)
                 args.extend(p)
         else:
-            args.append(number(value, 0 if key in ("corner", "bevel") else 0.01))
+            args.append(number(value, 0 if key in ("corner", "bevel", "backlash") else 0.01))
     return tokens(args)
 
 
@@ -246,11 +262,12 @@ class Model:
         """`folder` resolves "import"; without one, a document names no files."""
         self.imported = None
         if isinstance(data, dict) and "import" in data:
-            fields(data, "version import", "materials parts camera background light")
+            fields(data, "version import", "materials parts camera background light instancing")
             self.imported = scene_file(data["import"], folder, previous)
             if not {"materials", "parts", "camera"} <= data.keys():
                 data = {"materials": {}, "parts": {}, "camera": self.imported.view(), **data}
-        fields(data, "version materials parts camera", "background light import")
+        fields(data, "version materials parts camera", "background light import instancing")
+        require(data.get("instancing", "auto") in ("auto", "always"), "invalid instancing policy")
         count(data["version"], 1, 1)
         self.data = data
         self.serialized = (
@@ -333,13 +350,13 @@ class Model:
                     and key in previous.groups
                     and (
                         previous.time == time
-                        or ("motion" not in obj and obj.get("shape") not in ("cloth", "liquid"))
+                        or ("motion" not in obj and obj.get("shape") not in ("cloth", "liquid", "ferrofluid", "membrane"))
                     )
                 ):
                     group = previous.groups[key]
                 else:
                     group = self.expand(key, obj, time, request)
-                if obj.get("shape") in ("sculpt", "hull", "inflate", "cloth", "liquid"):
+                if obj.get("shape") in ("sculpt", "hull", "inflate", "cloth", "liquid", "ferrofluid", "membrane"):
                     from procedural import workload
 
                     work += workload(obj, time)
@@ -408,7 +425,7 @@ class Model:
             pos, rot = sample(keys, time)
         shape = material = None
         if "shape" in obj:
-            if obj["shape"] in ("sculpt", "hull", "inflate", "cloth", "liquid"):
+            if obj["shape"] in ("sculpt", "hull", "inflate", "cloth", "liquid", "ferrofluid", "membrane"):
                 from procedural import record
 
                 shape = record(obj, time)
@@ -508,7 +525,7 @@ class Model:
             tail = self.imported.tail({k: i for k, i in slot.items() if k not in own})
         return " ".join(
             [
-                "update",
+                "instances" if self.data.get("instancing") == "always" else "update",
                 str(len(self.materials)),
                 *(tokens(m) for m in self.materials.values()),
                 str(len(rows)),

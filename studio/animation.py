@@ -62,3 +62,74 @@ class CameraPath:
                      for p, x, y, n in zip(prev, left, right, following))
         self.check(pose)
         return (*pose[:6], max(1, min(150, pose[6])))
+
+
+def frame_key(model, opts, engine):
+    """Content identity for a take, including imported mesh and material dependencies."""
+    import hashlib
+    import json
+    from pathlib import Path
+
+    assets = list(model.imported.sources) if model.imported else []
+    if model.imported:
+        require(model.imported.unchanged(), "imported asset changed; reload the scene")
+    photo = opts["photo"]
+    if "hdri" in photo:
+        assets.append(photo["hdri"])
+    for values in photo.get("textures", {}).values():
+        assets.extend(values[k] for k in ("color", "roughness", "normal", "height") if k in values)
+    selected = {k: v for k, v in opts.items() if k not in ("out", "resume", "shard", "shards")}
+    digest = hashlib.sha256(model.serialized)
+    digest.update(json.dumps(selected, sort_keys=True, allow_nan=False).encode())
+    # Include the worker's recipe compiler, generators and image encoders.
+    scripts = sorted(Path(__file__).resolve().parent.glob("*.py"))
+    for path in [engine, *scripts, *assets]:
+        with Path(path).open("rb") as f:
+            checksum = hashlib.sha256()
+            for block in iter(lambda: f.read(1024 * 1024), b""):
+                checksum.update(block)
+            digest.update(checksum.digest())
+    if model.imported:
+        require(model.imported.unchanged(), "imported asset changed while hashing")
+    return digest.hexdigest()
+
+
+def resume_records(folder, key, frames):
+    """Accept only complete, byte-verified frames. Never replace existing files."""
+    from hashlib import sha256
+    import json
+
+    if not any(folder.iterdir()):
+        with (folder / "take.json").open("x") as f:
+            json.dump({"key": key, "frames": frames}, f)
+        return {}
+    manifest = folder / "take.json"
+    require(not manifest.is_symlink() and manifest.is_file() and
+            json.loads(manifest.read_text()) == {"key": key, "frames": frames}, "resume take mismatch")
+    done = {}
+    for path in folder.iterdir():
+        require(path.is_file() and not path.is_symlink(), "unsafe resume entry")
+        if path == manifest:
+            continue
+        require(path.suffix in (".png", ".json") and path.stem.startswith("frame-")
+                and path.stem[6:].isdigit(), "unexpected resume file")
+        i = int(path.stem[6:])
+        require(i < frames and path.stem == f"frame-{i:04d}", "invalid resume frame")
+        if i in done:
+            continue
+        receipt = path.with_suffix(".json")
+        png = path.with_suffix(".png")
+        require(not png.is_symlink() and not receipt.is_symlink() and png.is_file(),
+                "incomplete resume frame")
+        if not receipt.exists():
+            # A crash can occur after the atomic PNG link but before its
+            # receipt. Recompute and compare it; never trust it on its own.
+            continue
+        require(receipt.is_file(), "invalid frame receipt")
+        entry = json.loads(receipt.read_text())
+        require(isinstance(entry, dict) and entry.get("device") == "cpu"
+                and entry.get("key") == key and type(entry.get("index")) is int and entry["index"] == i
+                and entry.get("sha256") == sha256(png.read_bytes()).hexdigest(),
+                "resume checksum mismatch")
+        done[i] = entry["device"]
+    return done

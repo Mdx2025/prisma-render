@@ -1,6 +1,8 @@
 #pragma once
 #include <prisma/render.hpp>
 #include <memory>
+#include <map>
+#include <array>
 
 namespace workbench {
 using namespace prisma;
@@ -39,6 +41,7 @@ struct Contact : Hit {
 // keeps one BVH per shape and a tree over the placed copies, so the thousandth
 // column costs a box and a matrix instead of its triangles.
 class World {
+  friend struct PhotoPacket; // read-only export of the same hierarchy to WebGPU
   struct Body {
     const Mesh *mesh;
     Placement place;
@@ -131,11 +134,35 @@ public:
   void place(std::vector<std::pair<const Mesh *, Placement>> list) {
     *this = {};
     std::vector<Body> placed(list.size());
+    // Translation and positive scaling preserve extrema. For a forest of
+    // copies at the same orientation, scan the source vertices once, not
+    // once per tree. Do not approximate rotated silhouettes by box corners.
+    using Axes = std::array<float, 9>;
+    std::map<const Mesh *, std::map<Axes, int>> orientations;
+    std::vector<int> source(list.size());
+    std::vector<int> scans;
+    std::vector<Box> unshifted(list.size());
+    for (size_t i = 0; i < list.size(); ++i) {
+      auto &[mesh, where] = list[i];
+      const auto &a = where.axes;
+      const Axes key{a.x.x, a.x.y, a.x.z, a.y.x, a.y.y, a.y.z, a.z.x, a.z.y, a.z.z};
+      const auto [at, fresh] = orientations[mesh].emplace(key, int(i));
+      source[i] = at->second;
+      if (fresh)
+        scans.push_back(int(i));
+    }
+    detail::parallelRows(int(scans.size()), defaultWorkers(), [&](int k) {
+      const int i = scans[k];
+      auto &[mesh, where] = list[i];
+      Box box;
+      for (const auto &v : mesh->points)
+        box.add(where.axes(v.p));
+      unshifted[i] = box;
+    });
     detail::parallelRows(int(list.size()), defaultWorkers(), [&](int i) {
       auto &[mesh, where] = list[i];
-      Body body{mesh, where, {}};
-      for (const auto &v : mesh->points)
-        body.box.add(where.point(v.p));
+      const Box &b = unshifted[source[i]];
+      Body body{mesh, where, {(b.lo + where.pos) * .01f, (b.hi + where.pos) * .01f}};
       const V pad = vmax(body.box.hi, -body.box.lo) * 1e-6f + V(1e-6f);
       body.box = {body.box.lo - pad, body.box.hi + pad};
       placed[i] = body;
@@ -173,6 +200,8 @@ public:
     return *flat;
   }
   bool instanced() const { return !flat && !bodies.empty(); }
+  float offsetScale() const { return grain; }
+
   // Ray offset along the normal that clears the surface at p.
   float away(V p) const {
     return 2 * eps + grain * max(abs(p.x), max(abs(p.y), abs(p.z)));

@@ -65,7 +65,10 @@ run commands, and describe what you want:
 
 [Create a product from scratch](docs/create-a-product.md) takes the agent from
 the request to a first model, four check views, lighting and the final files.
-It works as a manual for people too.
+It works as a manual for people too. Starting with one to three clean
+silhouettes? [Build an editable kit](docs/agent-creation.md#turn-references-into-an-editable-kit)
+with `./prisma product front.png --out out/kit`: it includes a GLB, a
+native scene, lighting, a camera move, a still and a fit report.
 
 For an editable starting point, run this from the repository root:
 
@@ -104,7 +107,7 @@ pnpm --dir examples/compute install --frozen-lockfile --ignore-scripts
 Choose **GPU** to require hardware, or **Auto** to allow CPU fallback.
 In the editor, use the selector beside **Render Photoreal**. Check the
 actual device in the result. Auto uses a workload threshold, not a speed
-guarantee. [Supported settings](docs/compute.md#studio-photoreal-on-webgpu)
+guarantee. For a measured decision use [a local calibration](docs/compute.md#choose-by-measurement). [Supported settings](docs/compute.md#studio-photoreal-on-webgpu)
 · [Benchmark your machine](benchmarks/device/README.md)
 
 ## Render Espresso V2
@@ -270,7 +273,18 @@ OBJ files matched byte for byte. [Tests and troubleshooting](docs/testing.md)
   to run `make demo` or open the [interactive viewer](docs/viewer.md).
 - **[Experimental WebGPU](docs/compute.md)** supports Knot, Atelier and Studio.
   [Compare the browser output with CPU references](docs/compute.md#render-in-a-browser).
-  Studio supports Fast and compatible Photoreal stills through the Node.js binding.
+  Studio supports Fast stills plus Photoreal stills and animations, including
+  supported imported models, through the Node.js binding.
+
+## Put the renderer to work
+
+[Reproduce the studies](benchmarks/advance/README.md): animate a field of
+metallic peaks, follow wind-blown seeds or time a five-million-triangle
+forest. Try [light transport](docs/photoreal.md#opt-in-transport),
+[resumable or temporal rendering](docs/animation.md#repeatable-takes)
+and [three-view fitting](docs/agent-creation.md#select-a-shape).
+These are explicit controls. A recipe with no device selection still runs
+on CPU. GPU validation on a software adapter is **not** a hardware benchmark.
 
 ## Research scenes
 

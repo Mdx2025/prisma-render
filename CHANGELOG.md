@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Extend Studio Photoreal to imported WebGPU scenes and multi-slice animation.
+  Add paged readback, hardware calibration, explicit CPU recovery, optional
+  temporal filtering, resumable CPU takes and independent frame lanes.
+- Add opt-in dielectric transport, local haze, microdisplacement, refracted
+  light proposals and edge-aware adaptive sampling. Keep CPU as the default.
+- Add three-view fitting and the `product` kit command, editable dynamics,
+  pressure and viscosity controls, involute gears, LOD helpers, compressed
+  recipes and GLBs, and optional file-backed scene storage.
+  [Reproduce the studies](benchmarks/advance/README.md).
+
 - 2026-12-22 · `"smooth": true` now draws a curve through the points of a `lathe`
   instead of only blending its shading, and works on `sweep`. Sharp corners stay
   sharp. Redraw the Photoreal `wood` pattern with growth rings, fibres and pores,

@@ -100,22 +100,26 @@ struct Look {
     for (size_t i = 0; i < image.size(); ++i)
       image[i] = mix(image[i], halo.pixels[i] / float(added), glare);
   }
-  std::vector<char> develop(std::vector<V> image, int w) const {
+  std::vector<char> develop(std::vector<V> image, int w, int workers = 1) const {
     if (glare > 0)
       scatter(image, w);
-    std::vector<char> data;
-    data.reserve(image.size() * 3);
-    for (V v : image) {
-      if (curve == Aces) {
+    if (w < 1 || size_t(w) * w != image.size())
+      throw std::invalid_argument("invalid display dimensions");
+    std::vector<char> data(image.size() * 3);
+    detail::parallelRows(w, w < 128 ? 1 : workers, [&](int row) {
+      for (int i = row * w; i < (row + 1) * w; ++i) {
+        V v = image[i];
+        if (curve == Aces) {
+          for (int k = 0; k < 3; k++)
+            data[i * 3 + k] = char(photo::film(v[k] * exposure));
+          continue;
+        }
+        v = vmax(v * exposure, 0);
+        v = curve == Neutral ? neutral(v) : agx(v, curve == Punchy);
         for (int k = 0; k < 3; k++)
-          data.push_back(char(photo::film(v[k] * exposure)));
-        continue;
+          data[i * 3 + k] = char(static_cast<unsigned char>(255 * sat(v[k]) + .5f));
       }
-      v = vmax(v * exposure, 0);
-      v = curve == Neutral ? neutral(v) : agx(v, curve == Punchy);
-      for (int k = 0; k < 3; k++)
-        data.push_back(char(static_cast<unsigned char>(255 * sat(v[k]) + .5f)));
-    }
+    });
     return data;
   }
 };

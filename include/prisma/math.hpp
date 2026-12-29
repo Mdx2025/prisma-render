@@ -205,6 +205,10 @@ struct Samples {
     while ((1 << bits) < spp)
       ++bits;
     uint32_t cell = prisma::blue::spread(uint32_t(x)) | (prisma::blue::spread(uint32_t(y)) << 1);
+    // Preserve every 4K index. Scramble disjoint 8K tiles with the high
+    // Morton bits that no longer fit when the sample occupies 7 or 8 bits.
+    if (bits > 6)
+      key += hash32(cell >> (32 - bits));
     return {pixel, step, true, (cell << bits) | uint32_t(step), key};
   }
   float at(int i) const {

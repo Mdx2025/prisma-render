@@ -16,6 +16,10 @@ class Panorama {
   std::vector<double> cdf;
   static constexpr int buckets = 16384;
   std::vector<int> first;
+  // Sparse bounds for the second (conditional) inverse CDF. Exact searches
+  // within these windows retain the same double-precision decisions.
+  static constexpr int columns = 64;
+  std::vector<int> columnBounds;
   std::vector<double> boundaries;
   std::vector<float> density;
   float rotation = 0;
@@ -126,6 +130,20 @@ private:
         ++it;
       first.push_back(int(it - cdf.begin()));
     }
+    if (width >= 128) {
+      columnBounds.reserve(size_t(height) * (columns + 1));
+      for (int y = 0; y < height; ++y) {
+        auto row = cdf.begin() + ptrdiff_t(y) * width;
+        const double before = y ? *(row - 1) : 0, mass = row[width - 1] - before;
+        int x = 0;
+        for (int j = 0; j <= columns; ++j) {
+          const double bound = before + (double(j) / columns) * mass;
+          while (x < width && row[x] <= bound)
+            ++x;
+          columnBounds.push_back(x);
+        }
+      }
+    }
     mean = float(total / (2 * tau));
     for (float &p : density)
       p = float(p / total);
@@ -153,8 +171,11 @@ public:
   V sample(float u, float v, float &pdf) const {
     if (cdf.empty())
       throw std::logic_error("no panorama");
-    const double q = double(min(sat(u), 0x1.fffffep-1f)) * cdf.back();
-    int lo = 0, hi = height - 1;
+    const float unit = min(sat(u), 0x1.fffffep-1f);
+    const double q = double(unit) * cdf.back();
+    const int bucket = int(unit * buckets);
+    int lo = min(first[bucket] / width, height - 1);
+    int hi = min(first[bucket + 1] / width, height - 1);
     while (lo < hi) {
       int middle = (lo + hi) / 2;
       if (cdf[size_t(middle + 1) * width - 1] > q)
@@ -165,7 +186,13 @@ public:
     const auto begin = cdf.begin() + ptrdiff_t(lo) * width;
     const double before = lo ? *(begin - 1) : 0, row = *(begin + width - 1) - before;
     const double p = before + double(min(sat(v), 0x1.fffffep-1f)) * row;
-    int x = min(int(std::upper_bound(begin, begin + width, p) - begin), width - 1);
+    int from = 0, to = width;
+    if (!columnBounds.empty()) {
+      size_t b = size_t(lo) * (columns + 1) + int(min(sat(v), 0x1.fffffep-1f) * columns);
+      from = columnBounds[b];
+      to = columnBounds[b + 1];
+    }
+    int x = min(int(std::upper_bound(begin + from, begin + to, p) - begin), width - 1);
     const double left = x ? *(begin + x - 1) : before, cell = *(begin + x) - left;
     float phi = ((x + (cell > 0 ? float((p - left) / cell) : .5f)) / width - .5f) * tau + rotation;
     float c = float(mix(latitude(lo), latitude(lo + 1), row > 0 ? float((q - before) / row) : .5f));
@@ -176,16 +203,29 @@ public:
   // Little-endian words for a GPU: size, rotation, row boundaries, the CDF and
   // RGB + density texels. Uniform samples are multiples of 2^-24, so a CDF
   // rounded up to that grid selects exactly the texel the double CDF does.
-  template <class Put> void pack(Put put) const {
+  template <class Put> void pack(Put put, bool stratified = false) const {
     auto real = [&](float f) { put(std::bit_cast<uint32_t>(f)); };
     put(uint32_t(width));
     put(uint32_t(height));
     real(rotation);
-    put(0u);
+    put(stratified ? 1u : 0u);
     for (double b : boundaries)
       real(float(b));
-    for (double c : cdf)
-      put(uint32_t(std::ceil(c / cdf.back() * 0x1p24)));
+    if (stratified) {
+      // Store row thresholds and conditional column thresholds separately.
+      for (int y = 0; y < height; ++y) {
+        const size_t start = size_t(y) * width;
+        const double before = y ? cdf[start - 1] : 0;
+        const double end = cdf[start + width - 1];
+        put(uint32_t(std::ceil(end / cdf.back() * 0x1p24)));
+        for (int x = 0; x < width; ++x)
+          put(end > before ? uint32_t(std::ceil((cdf[start + x] - before) /
+                                                (end - before) * 0x1p24)) : 0u);
+      }
+    } else {
+      for (double c : cdf)
+        put(uint32_t(std::ceil(c / cdf.back() * 0x1p24)));
+    }
     for (size_t i = 0; i < pixels.size(); ++i) {
       for (int k = 0; k < 3; ++k)
         real(pixels[i][k]);

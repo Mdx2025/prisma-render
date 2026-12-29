@@ -88,6 +88,9 @@ check-portable: build/studio
 build/portrait: examples/portrait/main.cpp examples/portrait/mira.hpp $(wildcard studio/*.hpp studio/vendor/*.h) $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -Istudio -pthread $< -o $@
 
+build/bust: benchmarks/advance/bust.cpp examples/portrait/mira.hpp $(wildcard studio/*.hpp studio/vendor/*.h) $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -Istudio -pthread $< -o $@
+
 build/test-portrait: tests/portrait.cpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
 
@@ -229,3 +232,11 @@ build/test-dynamics: tests/dynamics.cpp $(HEADERS) | build
 check-create: build/test-dynamics build/studio
 	./build/test-dynamics
 	python3 tests/check_create.py
+
+build/test-transport: tests/transport.cpp $(wildcard studio/*.hpp studio/vendor/*.h) $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@ -ldl
+
+.PHONY: check-advance
+check-advance: build/studio build/test-transport
+	./build/test-transport
+	python3 tests/check_advance.py

@@ -258,12 +258,35 @@ static void dispersiveGlass() {
 }
 
 int main() {
+  const Samples base{0, 0};
+  for (int spp : {64, 65, 128, 129, 256}) {
+    const auto a = base.ordered(0, 0, spp);
+    for (auto point : {std::pair{4096, 0}, std::pair{0, 4096}, std::pair{4096, 4096}}) {
+      const auto b = base.ordered(point.first, point.second, spp);
+      assert(a.order != b.order || a.seed != b.seed);
+      assert(a.at(0) != b.at(0) || a.at(1) != b.at(1));
+    }
+    assert(base.ordered(4095, 4095, spp, 7).seed == 7);
+  }
   paths();
   whiteFurnace();
   compensatedFurnace();
   metalEdges();
   glassEnergy();
   dispersiveGlass();
+  // SCHOTT N-BK7 d and F lines. This is a two-coefficient fit, not Sellmeier.
+  const double nd = 1.51680, vd = 64.17;
+  auto index = [&](double nm) { return nd + (nd - 1) * cauchyShift(nm, vd); };
+  assert(index(587.6) == nd && std::abs(index(486.1) - 1.52238) < .00015);
+  assert(std::abs((nd - 1) / (index(486.1) - index(656.3)) - vd) < 1e-10);
+  V white;
+  float prior = 2;
+  for (auto band : spectrum(float(vd))) {
+    assert(band.index(float(nd)) < prior && band.index(1) == 1);
+    prior = band.index(float(nd));
+    white += band.response;
+  }
+  assert(length(white - V(12)) < 1.e-5f);
   panorama();
   scattering();
   std::cout << "PASS HDR, direction PDF, GGX energy, metal edge, rough and dispersive glass, "

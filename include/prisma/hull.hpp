@@ -20,7 +20,7 @@ struct Silhouette {
   }
 
 private:
-  friend Mesh visualHull(V, const Silhouette &, const Silhouette &, int, bool);
+  friend Mesh visualHull(V, const Silhouette &, const Silhouette &, int, bool, const Silhouette &);
   // Bilinear sampling with one implicit, empty pixel on every boundary.
   float coverage(float u, float v, const std::vector<float> &depth = {}) const {
     int w = int(rows[0].size()), h = int(rows.size());
@@ -43,12 +43,12 @@ public:
     validate();
     int w = int(rows[0].size()) + 2, h = int(rows.size()) + 2;
     std::vector<float> f(w * h), tmp(w * h);
+    std::vector<int> sites(std::max(w, h));
+    std::vector<float> starts(sites.size());
     auto transform = [&] {
       // The minimum of f(q) + squared distance, one dimension at a time.
       // Keep the lower envelope of parabolas by their first intersection.
       auto line = [&](int start, int step, int n) {
-        std::array<int, 194> sites{};
-        std::array<float, 194> starts{};
         auto value = [&](int i) { return f[start + i * step]; };
         int top = 0;
         starts[0] = -1.e20f;
@@ -81,7 +81,7 @@ public:
     for (int y = 1; y < h - 1; y++)
       for (int x = 1; x < w - 1; x++)
         if (rows[y - 1][x - 1] == '1')
-          f[y * w + x] = 1.e6f;
+          f[y * w + x] = float(w * w + h * h);
     transform();
     // Minimize distance squared minus radius squared to find the highest
     // sphere per sample. The zero padding bounds every inscribed disk.
@@ -104,9 +104,13 @@ public:
 // This is a visual hull, not stereo reconstruction. Never fill a hole simply
 // because it lies between the leftmost and rightmost occupied pixels.
 inline Mesh visualHull(V size, const Silhouette &front, const Silhouette &side, int resolution,
-                       bool inflate = false) {
+                       bool inflate = false, const Silhouette &top = {}) {
   front.validate();
-  check(!inflate || side.rows.empty(), "inflation requires a single mask");
+  check(!inflate || (side.rows.empty() && top.rows.empty()), "inflation requires a single mask");
+  if (!top.rows.empty()) {
+    check(!side.rows.empty(), "top mask requires side mask");
+    top.validate();
+  }
   auto depth = inflate ? front.inflate() : std::vector<float>{};
   if (!side.rows.empty())
     side.validate();
@@ -120,6 +124,9 @@ inline Mesh visualHull(V size, const Silhouette &front, const Silhouette &side, 
     float b = side.rows.empty() ? abs(q.z - .5f) - .5f : .5f - side.coverage(1 - q.z, q.y);
     if (inflate)
       b = abs(2 * q.z - 1) - front.coverage(q.x, q.y, depth);
+    // View from +Y: right is +X, up is -Z.
+    if (!top.rows.empty())
+      b = max(b, .5f - top.coverage(q.x, 1 - q.z));
     return max(a, b);
   });
   auto m = grid.surface();

@@ -8,6 +8,8 @@ Anything a file contains that Prisma cannot draw is left out and reported in
 """
 
 import base64
+import gzip
+import zlib
 import json
 import math
 import os
@@ -23,7 +25,7 @@ from model import require
 COMPONENTS = {5120: "b", 5121: "B", 5122: "h", 5123: "H", 5125: "I", 5126: "f"}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 IDENTITY = ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (0, 0, 0)  # columns, translation
-SUFFIXES = (".glb", ".gltf", ".obj")
+SUFFIXES = (".glb", ".gltf", ".obj", ".glb.gz")
 
 
 def dot(a, b):
@@ -108,6 +110,8 @@ class Look:
 class Imported:
     def __init__(self, path):
         self.path = Path(path)
+        self.sources = {}
+        self.track(self.path)
         self.looks = {}  # name -> Look
         self.known = {}  # worker text of a shape -> its number
         self.instances = []  # (name, shape index, material name, position mm, axes)
@@ -118,6 +122,23 @@ class Imported:
         self.lo, self.hi = [math.inf] * 3, [-math.inf] * 3
         self.scratch = None
         self.names = {}
+
+    @staticmethod
+    def signature(path):
+        stat = path.stat()
+        return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+    def track(self, path):
+        # Embedded buffers and temporary decoded images are covered by the
+        # original file. Do not key on their process-specific scratch names.
+        self.sources[path] = self.signature(path)
+        return path
+
+    def unchanged(self):
+        try:
+            return all(self.signature(p) == sig for p, sig in self.sources.items())
+        except OSError:
+            return False
 
     def note(self, text):
         self.notes[text] = self.notes.get(text, 0) + 1
@@ -234,10 +255,32 @@ def sibling(base, uri):
     return file
 
 
+def inflate_glb(source):
+    """One bounded copy on disk for random-access native geometry reads."""
+    source.scratch = tempfile.TemporaryDirectory(prefix="prisma-glb-")
+    output = Path(source.scratch.name) / "model.glb"
+    try:
+        with gzip.open(source.path, "rb") as stream, output.open("xb") as dst:
+            header = stream.read(12)
+            require(len(header) == 12 and header[:8] == b"glTF\x02\0\0\0", "expected gzip GLB 2.0")
+            remaining = struct.unpack_from("<I", header, 8)[0] - 12
+            require(remaining >= 8 and remaining % 4 == 0, "invalid compressed GLB length")
+            dst.write(header)
+            while remaining:
+                data = stream.read(min(1 << 20, remaining))
+                require(data, "truncated compressed GLB")
+                dst.write(data)
+                remaining -= len(data)
+            require(not stream.read(1), "compressed GLB exceeds declared size")
+    except (gzip.BadGzipFile, EOFError, zlib.error) as error:
+        raise ValueError("invalid gzip GLB") from error
+    return output
+
+
 class Gltf:
     def __init__(self, path):
         self.out = Imported(path)
-        self.path = Path(path)
+        self.path = inflate_glb(self.out) if str(path).lower().endswith(".glb.gz") else Path(path)
         with self.path.open("rb") as stream:
             head = stream.read(12)
             if head[:4] == b"glTF":
@@ -283,7 +326,7 @@ class Gltf:
                 file = self.out.store(base64.b64decode(uri.partition(",")[2] + "=="))
                 self.buffers[i] = file, 0, file.stat().st_size
             else:
-                file = sibling(self.path.parent, uri)
+                file = self.out.track(sibling(self.out.path.parent, uri))
                 self.buffers[i] = file, 0, file.stat().st_size
         return self.buffers[i]
 
@@ -406,7 +449,7 @@ class Gltf:
                 file = self.out.store(base64.b64decode(image["uri"].partition(",")[2] + "=="))
                 offset, size = 0, file.stat().st_size
             else:
-                file = sibling(self.path.parent, image["uri"])
+                file = self.out.track(sibling(self.out.path.parent, image["uri"]))
                 offset, size = 0, file.stat().st_size
             with open(file, "rb") as stream:
                 stream.seek(offset)
@@ -762,7 +805,7 @@ class Obj:
         name = " ".join(words[k:])
         if name not in self.images:
             try:
-                file = sibling(self.path.parent, name)
+                file = self.out.track(sibling(self.path.parent, name))
                 self.out.images.append((hexed(file), 0, file.stat().st_size, stamp(file)))
                 self.images[name] = len(self.out.images) - 1
             except (ValueError, OSError) as error:
@@ -773,6 +816,7 @@ class Obj:
         return (None if slot is None else (slot, [0, 0], [1, 0, 0, 0, -1, 1])), bump
 
     def materials(self, file, table):
+        self.out.track(file)
         look = None
         with file.open(encoding="utf-8", errors="replace") as lines:
             for line in lines:

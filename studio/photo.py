@@ -49,16 +49,22 @@ EXTENSIONS = {
     "detail": ("detail", 0, 1),
     # Stop sampling a pixel once its visible error falls below this value.
     "noise": ("noise", 0, 1),
+    "edge_samples": ("edge_samples", 1, 256),
     # Display curve and light scattered inside the lens.
     "tonemap": ("tonemap", ("aces", "agx", "agx-punchy", "neutral")),
     "glare": ("glare", 0, 0.5),
     "energy": ("energy", 0, 1),
     "metal_edge": ("metal_edge", 0, 1),
     "glass_rough": ("glass_rough", 0, 1),
+    "caustics": ("caustics", 0, 2097152),
+    "micro_levels": ("micro", 0, 4),
+    "abbe": ("abbe", 5, 200),
     "dispersion": ("dispersion", 0, 1),
+    "nested_media": ("nested", 0, 1),
+    "sample_clamp": ("clamp", 0.01, 100000),
 }
 
-FLAGS = {"blue_noise", "oidn", "detail", "energy"}
+FLAGS = {"nested_media", "blue_noise", "oidn", "detail", "energy"}
 
 
 # A clear sky and its sun: angles in degrees, azimuth from +Z towards +X.
@@ -84,11 +90,21 @@ def sky(value):
 
 def haze(value):
     """Dust in the air. Density is the share of light lost per metre, roughly."""
-    fields(value, "density", "forward color")
+    fields(value, "density", "forward color puffs")
     yield from ("haze", number(value["density"], 0, 1000))
     yield from ("haze_forward", number(value.get("forward", 0.4), -0.95, 0.95))
     for key, x in zip(("red", "green", "blue"), vector(value.get("color", [1, 1, 1]), 3, 0, 1)):
         yield from ("haze_" + key, x)
+    puffs = value.get("puffs", [])
+    require(isinstance(puffs, list) and len(puffs) <= 12, "expected at most twelve haze puffs")
+    if puffs:
+        yield from ("puffs", len(puffs))
+    for i, puff in enumerate(puffs):
+        fields(puff, "center radius density")
+        for axis, x in zip("xyz", vector(puff["center"], 3, -100000, 100000)):
+            yield from (f"puff{i}_{axis}", x)
+        yield from (f"puff{i}_r", number(puff["radius"], .1, 100000))
+        yield from (f"puff{i}_d", number(puff["density"], .0001, 1000))
 
 
 def neural():
@@ -121,7 +137,7 @@ def settings(options, materials, imported=None):
         options,
         "",
         " ".join(EXTENSIONS)
-        + " sky haze hdri rotation gain lights floor floor_radius floor_rough sweep marble focal_mm f_stop focus_mm ev bounces textures denoise",
+        + " films scattering sky haze hdri rotation gain lights floor floor_radius floor_rough sweep marble focal_mm f_stop focus_mm ev bounces textures denoise",
     )
     env = asset(options["hdri"]) if "hdri" in options else "-"
     lights = options.get("lights", [])
@@ -167,6 +183,26 @@ def settings(options, materials, imported=None):
         yield from texture_parameters(m)
         for key in ("color", "roughness", "normal", "height"):
             yield asset(m[key]) if key in m else "-"
+    films = options.get("films", {})
+    volumes = options.get("scattering", {})
+    for mapping in (films, volumes):
+        require(isinstance(mapping, dict) and mapping.keys() <= materials.keys(),
+                "unknown optical material")
+    require(not films.keys() & volumes.keys(), "a thin sheet cannot contain a volume")
+    for i, name in enumerate(materials):
+        if name in films:
+            params = films[name]
+            fields(params, "nm", "gradient")
+            yield from (f"film{i}", number(params["nm"], 0.1, 10000))
+            yield from (f"gradient{i}", number(params.get("gradient", 0), -1000, 1000))
+        if name in volumes:
+            params = volumes[name]
+            fields(params, "distance_mm", "forward attenuation_mm")
+            if "attenuation_mm" in params:
+                yield from (f"attenuation{i}", number(params["attenuation_mm"], .001, 100000))
+            yield from (f"scatter{i}", number(params["distance_mm"], 0.001, 100000))
+            yield from (f"forward{i}", number(params.get("forward", 0), -0.95, 0.95))
+    require(not ("abbe" in options and options.get("dispersion")), "choose abbe or dispersion")
     for key, (name, *limits) in EXTENSIONS.items():
         if key not in options:
             continue
@@ -175,6 +211,11 @@ def settings(options, materials, imported=None):
         if len(limits) == 1:
             require(value in limits[0], f"{key} must be one of " + ", ".join(limits[0]))
             yield limits[0].index(value)
+        elif key in ("micro_levels", "caustics"):
+            yield count(value, *limits)
+        elif key == "edge_samples":
+            require(number(options.get("noise", 0), 0, 1) > 0, "edge_samples requires noise")
+            yield count(value, *limits)
         elif key in FLAGS:
             require(value in (0, 1), f"{key} must be true or false")
             yield int(value)

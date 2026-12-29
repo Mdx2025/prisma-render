@@ -24,6 +24,35 @@ optional `--image-height` is the number of **pixel rows**, at most
 `--width`. A wider film keeps the vertical framing. `render`, `preview`
 and `animate` use `--height` for **pixel rows** instead.
 
+**Optional assistance.** If a faint seam, stopper or label confuses the
+automatic fit, mark the bottom edge of the cap and the level of the liquid
+in the original image. Use zero-based rows counting down from the top of
+the **whole** image. For example, if the two edges are at rows 32 and 68:
+
+```sh
+./prisma fit front.png --mode bottle --guides 32 68 --out out/guided.json
+```
+
+Use the same `--guides` option with `product --bottle`, or pass
+`"guides":[32,68]` to MCP `prisma_fit` in bottle mode. Both rows are required
+together. In the editor, check **Set cap and liquid lines by hand** and
+drag the solid amber line to the cap base and the dashed blue line to the
+liquid. Use the sliders or arrow keys for fine changes. Editor rows refer
+to the decoded preview bitmap (long edge limited to 2048 pixels), not
+its CSS size. The marks are separate from the original pixels.
+
+For weak outlines such as clear glass against a bright backdrop, try
+**Faint glass edges** or `--threshold 6` instead of the default 10. A
+lower threshold is more sensitive to background marks. It does not
+replace a supplied transparency mask.
+
+The report stores the input rows in `supplied`, not `observed`, and sets
+`selected.assisted`. `source_height` is the input pixel height. On inputs
+larger than 1024 pixels, `sampled` reports the corresponding analysis rows;
+the scale uses the sampled outline. Studio still checks the neck and
+cavity. Supplied rows are not evidence of automatic recovery and
+do not resolve occluded surfaces.
+
 The kit includes the native recipe (`scene.json`), portable geometry
 (`model.glb`), `photo.json`, `camera.json`, `hero.png` and `report.json`.
 This template also renders `before-45.png` and `after-45.png` from their
@@ -57,8 +86,10 @@ END
 A cylinder is centred: changing its height alone would lift its bottom.
 `cap_scale` moves its centre by half the height difference. Use just one
 adjustment per request. `{"adjust":{"level_mm":72}}` replaces the fill
-profile at that local height; levels outside the cavity fail rather than
-spilling through the shell. `turn` changes the camera. For the native perfume
+profile at that local height. For a relative change, send
+`{"adjust":{"level_delta_mm":5}}`: the current surface moves up 5 mm.
+Both forms reject levels outside the cavity instead of spilling through
+the shell. `turn` changes the camera. For the native perfume
 study use `{"adjust":{"bottle":"flacon","cap_scale":0.8}}`. Constrained edits
 expect the named static shapes; general `set` patches are not a joint solver.
 
@@ -129,11 +160,30 @@ in the same process. **No client paths over MCP**: `save`, `export` and
 `preview.out` above are local CLI only. Request `snapshot` for a complete
 recipe or `preview` / `render` for inline images. No implicit image on edit.
 
+- To discover part names before editing, send
+  `{"op":"parts","id":"DOC","revision":0,"query":"cap"}`.
+  Omit `query` for all parts. Matching ignores case and searches the recipe
+  names, not instances or materials. Each page gives at most six entries
+  (shape, material and parent when present), the total match count and
+  `next`. Pass that integer back as `offset` with the same filter, revision
+  and optional `limit` (1–6). Stop at null. Use `get` for a specific value
+  such as `parts.flacon_cap.height`. No geometry or image is sent by the index.
+- For dimensions and finishes use `brief` with the same pagination. It
+  includes the visible page's referenced material settings, local sizes
+  and positions, and profiles up to 16 points. `omitted` lists the other
+  keys on each part. The brief is not a recipe; never write it back as a
+  scene. Check `next` and use `get` before assuming a value is absent.
+  To inspect the liquid before raising it, send
+  `{"op":"brief","id":"DOC","revision":0,"query":"fill"}`.
+  To move it by 5 mm without retrieving the profile, use
+  `{"op":"edit","id":"DOC","revision":0,"adjust":{"bottle":"flacon","level_delta_mm":5}}`
+  on a fresh perfume study. The first call is read-only.
 - `edit` takes exactly one of `set` (existing dotted paths), `adjust`,
   `copy` or `finish`. Example payloads: `"copy":{"source":"bottle","target":"twin","offset":[120,0,0]}`
   or `"finish":{"part":"bottle_cap","name":"blue","change":{"color":[0.1,0.2,0.9]}}`.
   A finish needs an unused material name so siblings keep their material.
-- `reframe` is also an edit. Undo and redo retain up to 32 changes.
+- `reframe` is also an edit. Give it the preview's `width` and `height`
+  for non-square output. Undo and redo retain up to 32 changes.
   New edits clear redo. A stale revision or invalid edit is rejected
   without advancing the revision. `get` reads 1–64 named paths.
 - Documents are process-local, not access tokens or durable storage.

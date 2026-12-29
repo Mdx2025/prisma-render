@@ -171,13 +171,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/scene/bottle" and ctype == "application/octet-stream":
             params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
             try:
-                if set(params) != {"height_mm", "version"} or any(len(v) != 1 for v in params.values()):
+                required = {"height_mm", "version"}
+                guided = required | {"cap", "fill"}
+                if set(params) not in (required, guided, guided | {"threshold"}) or any(len(v) != 1 for v in params.values()):
                     raise ValueError
                 height, version = float(params["height_mm"][0]), int(params["version"][0])
+                guides = [int(params[k][0]) for k in ("cap", "fill")] if "cap" in params else None
+                threshold = int(params.get("threshold", ["10"])[0])
             except ValueError:
-                return self._error(400, "supply a height_mm and the current scene version")
+                return self._error(400, "supply height_mm, version and optionally both guide rows")
             try:
-                return self._send(200, _with(self.bridge, self.bridge.fit_bottle(raw, height, version)))
+                return self._send(200, _with(self.bridge, self.bridge.fit_bottle(raw, height, version, guides, threshold)))
             except EditorError as exc:
                 return self._error(exc.status, str(exc))
         if ctype != "application/json":

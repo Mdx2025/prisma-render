@@ -57,6 +57,8 @@ def definitions(sessions=False):
                 top_png=dict(type="string", description="Overhead view (+X right, -Z up), with side_png."),
                 mode=dict(type="string", enum=["lathe", "loft", "hull", "inflate", "auto", "bottle", *FAMILIES]),
                 height=dict(type="number", minimum=1, maximum=2000),
+                guides=dict(type="array", items=dict(type="integer", minimum=0), minItems=2, maxItems=2,
+                            description="Assisted bottle only: [cap edge, liquid line], zero-based rows from top."),
                 elevation=dict(type="number", minimum=0, maximum=40),
                 depth_ratio=dict(type="number", minimum=.02, maximum=5),
                 threshold=dict(type="integer", minimum=1, maximum=255),
@@ -87,16 +89,19 @@ def definitions(sessions=False):
         tools.append(tool(
             "prisma_session",
             "Open a native scene or study. Pass id and current revision on every later call. "
-            "edit accepts set, adjust, copy or finish. get reads paths, snapshot returns JSON. "
+            "parts finds names by substring; brief adds dimensions and finishes. Use next as offset until null. get reads paths. "
+            "edit accepts set, adjust, copy or finish. snapshot returns JSON. "
             "Only preview and render return images. Close when finished.",
-            dict(op=dict(type="string", enum=["open", "get", "edit", "undo", "redo", "reframe",
+            dict(op=dict(type="string", enum=["open", "parts", "brief", "get", "edit", "undo", "redo", "reframe",
                                               "snapshot", "preview", "render", "close"]),
                  id=dict(type="string"), revision=dict(type="integer", minimum=0),
+                 query=dict(type="string", maxLength=64),
+                 offset=dict(type="integer", minimum=0), limit=dict(type="integer", minimum=1, maximum=6),
                  paths=dict(type="array", items=dict(type="string"), minItems=1, maxItems=64),
                  reference=dict(type="object", description="prisma_fit arguments, instead of scene or subject."),
                  copy=dict(type="object", description="Static root source, fresh target and offset [x,y,z]."),
                  finish=dict(type="object", description="Part key part, fresh material name and change object."),
-                 adjust=dict(type="object", description="cap_scale or level_mm with optional bottle name; "
+                 adjust=dict(type="object", description="cap_scale, level_mm or level_delta_mm with optional bottle name; "
                                                         "or turn in degrees around the target."),
                  occupancy=dict(type="number", minimum=.1, maximum=.95),
                  spp=dict(type="integer", minimum=1, maximum=64),
@@ -121,9 +126,12 @@ def call(session, params, documents=None):
         require(isinstance(args["subject"], str), "invalid subject")
         return [text(study(args["subject"]))]
     if name == "prisma_fit":
-        fields(args, "png", "mode side_png top_png height threshold studio_contour elevation depth_ratio")
+        fields(args, "png", "mode side_png top_png height threshold studio_contour elevation depth_ratio guides")
+        require(type(args.get("studio_contour", False)) is bool, "expected boolean studio_contour")
         bottle = args.get("mode") == "bottle"
         family = args.get("mode") in FAMILIES
+        require("guides" not in args or (bottle and isinstance(args["guides"], list)),
+                "guides require a bottle and two supplied rows")
         require(family or not {"elevation", "depth_ratio"} & args.keys(), "expected a component family")
         require(not (args.get("mode") == "mug" and args.get("studio_contour")), "keep the handle opening")
         threshold = count(args.get("threshold", 10 if bottle else 32), 1, 255)
@@ -147,7 +155,7 @@ def call(session, params, documents=None):
             from bottle import fit_bottle
 
             require("side_png" not in args and "top_png" not in args, "bottle takes only a front view")
-            scene, diagnostics = fit_bottle(session, front, args.get("height", 150))
+            scene, diagnostics = fit_bottle(session, front, args.get("height", 150), args.get("guides"))
             return [text(scene), text(diagnostics)]
         side = reference("side_png") if "side_png" in args else None
         top = reference("top_png") if "top_png" in args else None

@@ -186,7 +186,21 @@
       <p id="fit-desc">Use a straight front view of a round bottle. Include the base, cap and a visible liquid line against a plain background.</p>
       <label for="fit-file">Front photo · PNG or JPEG</label>
       <input type="file" id="fit-file" accept="image/png,image/jpeg">
-      <canvas id="fit-photo" hidden role="img" aria-label="Selected bottle photo"></canvas>
+      <div id="fit-stage" hidden>
+        <canvas id="fit-photo" hidden role="img" aria-label="Selected bottle photo"></canvas>
+        <div id="fit-guide-lines" hidden aria-hidden="true">
+          <i id="fit-cap-line"></i><i id="fit-fill-line"></i>
+        </div>
+      </div>
+      <label id="fit-choice" hidden><input id="fit-manual" type="checkbox"> Set cap and liquid lines by hand</label>
+      <div id="fit-guides" hidden>
+        <label for="fit-cap">Cap base</label>
+        <input id="fit-cap" type="range" min="0" step="1"><output for="fit-cap" id="fit-cap-value"></output>
+        <label for="fit-fill">Liquid</label>
+        <input id="fit-fill" type="range" min="0" step="1"><output for="fit-fill" id="fit-fill-value"></output>
+        <label id="fit-faint-label"><input type="checkbox" id="fit-faint"> Faint glass edges</label>
+        <p>Drag the lines or use the arrow keys. Rows start at zero. This fit will be marked as assisted.</p>
+      </div>
       <label for="fit-height">Total height including cap (mm)</label>
       <input id="fit-height" type="number" required min="1" max="2000" step="any" value="150">
       <p>Height sets the scale. Glass thickness, hidden geometry and finish are estimates. A successful fit replaces the open scene and clears its undo history.</p>

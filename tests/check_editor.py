@@ -153,6 +153,10 @@ def check_bottle(api, pid):
         old = state()
         check(status == expected and old["version"] == v and old["scene"] == start["scene"],
               "reject invalid or stale bottle fit atomically")
+    for query in ("&cap=32", "&cap=32&fill=12", "&cap=32&fill=68&fill=61", "&cap=32&fill=nan",
+                  "&threshold=6", "&cap=32&fill=68&threshold=0", "&cap=32&fill=68&threshold=256"):
+        check(api.binary(endpoint + str(v) + query, photo)[0] == 400 and state()["version"] == v,
+              "reject ambiguous guide rows without touching the scene")
     code, info = api.binary(endpoint+str(v), photo)
     loaded = state()
     check(code == 200 and info["worker_pid"] == pid and loaded["undo"]["count"] == 0,
@@ -190,6 +194,13 @@ def check_bottle(api, pid):
     check(code == 200 and reopened["bottle"]["source"] is None
           and reopened["bottle"]["cap_mm"] == now["bottle"]["cap_mm"],
           "reload the geometry without inventing photo evidence")
+    version = reopened["version"]
+    code, _ = api.binary(endpoint + str(version) + "&cap=32&fill=68&threshold=6", photo)
+    fitted = state()["bottle"]["source"]
+    check(code == 200 and fitted["selected"]["assisted"] and fitted["edge_threshold"] == 6
+          and fitted["supplied"] == {"cap_end": 32, "liquid_line": 68}
+          and "cap_end" not in fitted["observed"] and "liquid_line" not in fitted["observed"],
+          "manually placed edges are not camera observations")
 
 
 def main():

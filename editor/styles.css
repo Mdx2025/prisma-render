@@ -393,11 +393,42 @@ input[type="range"]:focus-visible { outline: 2px solid var(--sel); outline-offse
   min-height: 36px; color: var(--text); background: var(--panel-3); border: 1px solid var(--edge);
   padding: 6px 10px; margin-right: 8px; border-radius: var(--radius); cursor: pointer;
 }
-#fit-photo { width: 100%; height: min(24dvh, 208px); object-fit: contain; background: var(--bg); }
+#fit-stage { background: var(--bg); position: relative; }
+#fit-photo:not([hidden]) { display: block; max-width: 100%; max-height: min(31dvh, 272px); margin: auto; }
+#fit-guide-lines { position: absolute; inset: 0; cursor: ns-resize; touch-action: none; }
+#fit-guide-lines i { position: absolute; left: 0; width: 100%; margin-top: -1px; border-top: 2px solid var(--accent-hi); filter: drop-shadow(0 1px 1px #000); }
+#fit-guide-lines #fit-fill-line { border-color: var(--sel); border-top-style: dashed; }
+#fit-choice:not([hidden]), #fit-faint-label { display: flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
+#fit-form #fit-manual, #fit-form #fit-faint { accent-color: var(--accent); width: 17px; height: 17px; margin: 0; }
+#fit-guides:not([hidden]) { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) 4ch; gap: 6px 12px; }
+#fit-guides label { margin: 0; }
+#fit-guides input { accent-color: currentColor; width: 100%; height: 32px; margin: 0; }
+#fit-guides output { font-family: var(--mono); text-align: right; }
+#fit-guides :is(label[for="fit-cap"], #fit-cap, #fit-cap-value) { color: var(--accent-hi); }
+#fit-guides :is(label[for="fit-fill"], #fit-fill, #fit-fill-value) { color: var(--sel); }
+#fit-guides p, #fit-faint-label { grid-column: 1/-1; }
 #fit-error { color: var(--err); }
 #fit-error:empty { display: none; }
 #fit-form footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
 #fit-form button { min-height: 40px; justify-content: center; }
+@media (min-width: 720px) {
+  #fit-dialog:has(#fit-stage:not([hidden])) { width: min(810px, 94vw); }
+  #fit-form:has(#fit-stage:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); column-gap: 22px;
+  }
+  #fit-form:has(#fit-stage:not([hidden])) > :not(#fit-stage) { grid-column: 2; }
+  #fit-stage { grid-area: 1 / 1 / span 11 / 2; align-self: center; }
+  #fit-photo:not([hidden]) { max-height: min(68dvh, 510px); }
+}
+@media (max-width: 719px) {
+  #fit-dialog { padding: 14px; }
+  #fit-form { gap: 7px; }
+  #fit-form:has(#fit-stage:not([hidden])) #fit-desc { display: none; }
+  #fit-photo:not([hidden]) { max-height: min(25dvh, 220px); }
+  #fit-form footer {
+    position: sticky; bottom: -14px; background: var(--panel); padding: 6px 0;
+  }
+}
 .vessel__row { display: grid; align-items: center; gap: 4px; grid-template-columns: 1fr auto 72px; margin: 6px 0; font-size: var(--fs-sm); }
 .vessel__row output { font-family: var(--mono); text-align: right; padding-right: 4px; color: var(--accent-hi); }
 .vessel__row button { min-height: 32px; justify-content: center; padding-inline: 4px; }

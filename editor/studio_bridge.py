@@ -593,7 +593,7 @@ class StudioBridge:
                     raise EditorError(f"import failed: {exc}") from exc
             return self._activate(data, scene_id, kind, asset, sidecar)
 
-    def fit_bottle(self, png, height, version):
+    def fit_bottle(self, png, height, version, guides=None, threshold=10):
         """Prepare off-document. A bad silhouette must not reset the worker or its history."""
         from bottle import build_bottle
         from vision import Reference
@@ -602,8 +602,8 @@ class StudioBridge:
             require(version == self.version, "scene changed; review it before fitting", 409)
         require(png.startswith(b"\x89PNG\r\n\x1a\n"), "expected a front PNG")
         try:
-            ref = Reference(png, 10, studio_contour=True, keep_rgb=True)
-            data, report = build_bottle(ref, height)
+            ref = Reference(png, threshold, studio_contour=True, keep_rgb=True)
+            data, report = build_bottle(ref, height, guides)
         except (ValueError, IndexError, struct.error, OverflowError) as exc:
             raise EditorError(f"cannot fit bottle: {exc}") from exc
         with self.lock:

@@ -74,7 +74,7 @@ def carton(scene, ref, rows, height, sin, cos, depth):
     # An explicitly labelled prior for flat cartons. Thin horizontal packs
     # are usually shallower than they are wide. Never call this measured.
     prior = min(.65, max(.16, 1.25*n/w)) if w > 1.3*n else .5
-    ratio = number(depth, .02, 5) if depth is not None else prior
+    ratio = depth if depth is not None else prior
     visible_height = n-w*ratio*sin
     require(visible_height > n*.15, "supply a smaller depth ratio or elevation")
     width = w*height*cos/visible_height
@@ -176,6 +176,8 @@ def fit_parts(session, ref, height, family, *, elevation=0, depth=None, side=Non
             require(.02 <= 1 / top.aspect() <= 5, "top view too narrow")
             depth = (depth + 1 / top.aspect()) / 2
             source = "front_side_top"
+    if depth is not None:
+        number(depth, .02, 5)
     distance = 14*height*max(1, ref.aspect(), ref.aspect()*(depth or 0))
     scene = Scene(eye=[0, height/2+distance*sin, distance*cos], target=[0, height/2, 0], fov=6)
     params = (scene, ref, rows, height, sin, cos)

@@ -29,7 +29,7 @@ def png(width, pixels, channels=3):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
-def bottle_front():
+def bottle_front(scale=1):
     # Bright background, blue liquid and an independently specified dark lid.
     def pixel(x, y):
         if 12 <= y < 32 and 48 <= x < 80:
@@ -38,7 +38,8 @@ def bottle_front():
             return bytes((150, 180, 204) if y < 68 else (26, 59, 200))
         return b"\xff\xff\xff"
 
-    return png(128, b"".join(pixel(x, y) for y in range(128) for x in range(128)))
+    size = 128 * scale
+    return png(size, b"".join(b"".join(pixel(x, y) * scale for x in range(128)) * scale for y in range(128)))
 
 
 def uri(data, kind="application/octet-stream"):

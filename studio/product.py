@@ -24,6 +24,8 @@ def arguments(parser):
                         help="fit separate cap, hollow glass and liquid from one studio image")
     parser.add_argument("--family", choices=FAMILIES, help="fit a single opaque product with editable parts")
     parser.add_argument("--elevation", type=float, help="known camera pitch for --family")
+    parser.add_argument("--guides", type=int, nargs=2, metavar=("CAP", "FILL"),
+                        help="bottle only: two supplied row indices, counting from zero at the top")
     parser.add_argument("--depth-ratio", type=float, help="assumed depth / width of a carton")
     parser.add_argument("--image-height", type=int, help="image rows; --height is the product height in mm")
     parser.add_argument("--top", help="overhead silhouette, requires --side")
@@ -82,6 +84,8 @@ def assemble(session, args):
     count(args.fps, 1, 120)
     number(args.min_iou, 0, 1)
     require(not args.revolve or not (args.side or args.top), "revolve takes a single front view")
+    guides = getattr(args, "guides", None)
+    require(args.bottle or guides is None, "guides require --bottle")
     require(not args.bottle or not (args.side or args.top or args.finish or args.revolve),
             "bottle takes one photograph and selects its own finishes")
     if args.family:
@@ -108,7 +112,7 @@ def assemble(session, args):
     elif args.bottle:
         from bottle import fit_bottle
 
-        scene, fit_report = fit_bottle(session, refs[0], args.height)
+        scene, fit_report = fit_bottle(session, refs[0], args.height, guides)
         finish = "bottle"
     else:
         scene, _, fit_report = fit(

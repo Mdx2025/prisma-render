@@ -712,9 +712,11 @@ function bottlePanel(b) {
         schedulePreview();
       } })));
   if (b.source) {
-    const { observed: o, assumed: a } = b.source;
+    const { observed: o, assumed: a, supplied } = b.source;
+    const rows = supplied || o;
     section.append(el('p', { class: 'note', text:
-      'Observed in ' + o.image_height + ' rows: cap edge at ' + o.cap_end + ', liquid at ' + o.liquid_line + '.' }),
+      (supplied ? 'Guided in ' + b.source.source_height : 'Observed in ' + o.image_height) + ' rows: cap edge at ' +
+      rows.cap_end + ', liquid at ' + rows.liquid_line + '.' }),
       el('p', { class: 'note', text:
         'Source scale ' + mm(a.height_mm) + '. Assumed: round body, ' + mm(a.radial_wall_mm) + ' wall and estimated glass finish.' }));
   }
@@ -969,13 +971,7 @@ async function loadScene(path) {
   busy('Loading scene');
   try {
     await api.load(path);
-    S.meshes.clear();
-    S.gpuMeshesReady = false;
-    S.state = null;
-    S.frameUrl = null;
-    ui.frame.hidden = true;
-    closeCompare();
-    await refresh();
+    await activateScene();
   } catch (err) {
     toast(err.message);
     if (S.state) $('#scene-select').value = S.state.scene.id;
@@ -1073,16 +1069,22 @@ $('#export-select').addEventListener('change', async e => {
     toast(err.message);
   }
 });
-async function openUpload() {
+async function activateScene() {
+  // Do not leave a previous CPU frame under the new selection overlay.
+  clearTimeout(S.previewTimer);
+  S.previewSeq++;
+  S.frameUrl = null;
+  ui.frame.hidden = true;
+  closeCompare();
   S.meshes.clear();
   S.gpuMeshesReady = false;
   S.state = null;
   await refresh();
 }
 let fitVersion;
-const openBottle = bottleDialog(async (png, height) => {
-  await api.fitBottle(png, height, fitVersion);
-  await openUpload();
+const openBottle = bottleDialog(async (png, height, guides) => {
+  await api.fitBottle(png, height, fitVersion, guides);
+  await activateScene();
   select(S.state.bottle.group);
   S.expanded.add(S.state.bottle.group);
   renderTree();
@@ -1108,7 +1110,7 @@ $('#import-file').addEventListener('change', async e => {
   busy(`Importing ${file.name}`);
   try {
     await api.upload(file);
-    await openUpload();
+    await activateScene();
   } catch (err) {
     toast(err.message);
   } finally {

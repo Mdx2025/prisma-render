@@ -216,10 +216,11 @@ class Reference:
         require(type(studio_contour) is bool, "expected boolean studio_contour")
         number(threshold, 1, 255)
         w, h, ch, raw, self.digest = pixels(path)
-        self.w, self.h = w, h
+        self.source_height = h
+        self.threshold = threshold
         require(w >= 8 and h >= 8, "reference too small")
         # Subsample very large inputs before Python per-pixel operations.
-        step = math.ceil(max(w, h) / 1024)
+        self.sample_step = step = math.ceil(max(w, h) / 1024)
         coords = range(0, w, step)
         self.w, self.h = len(coords), len(range(0, h, step))
         if keep_rgb:

@@ -17,7 +17,7 @@ def _rgb(rows):
     return [median(c) for c in zip(*rows)]
 
 
-def _observations(ref):
+def _observations(ref, guides):
     """Interior scanlines avoid edge highlights. Coordinates run down the image."""
     spans = list(ref.rows())[::-1]
     n = len(spans)
@@ -46,6 +46,21 @@ def _observations(ref):
     require(ref.box[1] and ref.box[0] and ref.box[2] < ref.w - 1, "cropped bottle")
 
     window = max(2, n // 70)
+    if guides is not None:
+        require(isinstance(guides, list) and len(guides) == 2 and all(type(k) is int for k in guides),
+                "expected two integer guide rows from the top of the image")
+        require(all(0 <= y < ref.source_height for y in guides), "guides outside the source image")
+        # A reference samples every nth pixel starting at the top-left.
+        # Choose its nearest row; never interpret source pixels as grid indices.
+        step = ref.sample_step
+        cap, line = (min(ref.h - 1, (y + step // 2) // step) - ref.box[1] for y in guides)
+        require(2 <= cap < n // 2, "place the cap edge inside the upper half of the bottle")
+        require(cap + 2 <= line < n - 2, "place the liquid line below the cap and above the glass base")
+        stop = min(n, line + 4 * window)
+        cap_rgb = _rgb(lines[min(window, cap - 1):cap])
+        fill_rgb = _rgb(lines[min(line + window, stop - 1):stop])
+        return widths, cap, line, cap_rgb, fill_rgb
+
     # A stopper seen through the neck can look like a longer cap. Follow
     # left-to-right bands over time in y, including their highlights. A
     # single median colour per row would mix wood and reflected glass.
@@ -150,10 +165,10 @@ def _profile(rows, scale, seat):
     return [[clean[i], i / (steps - 1) * seat] for i in sorted(keep)]
 
 
-def build_bottle(ref, height):
+def build_bottle(ref, height, guides=None):
     """Construct a candidate without replacing an open worker scene."""
     number(height, 1, 2000)
-    widths, cap, line, cap_rgb, fill_rgb = _observations(ref)
+    widths, cap, line, cap_rgb, fill_rgb = _observations(ref, guides)
     n = len(widths)
     scale = height / n
     seat = (n - cap) * scale
@@ -193,11 +208,18 @@ def build_bottle(ref, height):
                      finish="tinted glass insert and coated cylindrical cap"),
         seat_mm=seat, level_mm=level,
     )
+    if guides is not None:
+        report["sampled"] = {k: report["observed"].pop(k) for k in ("cap_end", "liquid_line")}
+        report["supplied"] = dict(cap_end=guides[0], liquid_line=guides[1])
+        report["source_height"] = ref.source_height
+        if ref.method != "alpha":
+            report["edge_threshold"] = ref.threshold
+        report["selected"]["assisted"] = True
     return scene.data, report
 
 
-def fit_bottle(session, ref, height):
-    data, report = build_bottle(ref, height)
+def fit_bottle(session, ref, height, guides=None):
+    data, report = build_bottle(ref, height, guides)
     session.update(data)
     return data, {**review(session, ref), **report}
 
@@ -206,7 +228,7 @@ def adjust(data, change):
     """One copy-on-write operation. Never change sibling parts or the input document."""
     from cli import edit
 
-    fields(change, "", "bottle cap_scale level_mm turn")
+    fields(change, "", "bottle cap_scale level_mm level_delta_mm turn")
     keys = set(change) - {"bottle"}
     require(len(keys) == 1, "choose one adjustment")
     if "turn" in keys:
@@ -232,5 +254,9 @@ def adjust(data, change):
     shell, fill = part("shell", "lathe"), part("fill", "lathe")
     require(all(k.get("pos", [0, 0, 0]) == [0, 0, 0] for k in (shell, fill)),
             "expected concentric shell and fill")
-    profile = _liquid(shell["profile"], number(change["level_mm"]))
+    if "level_delta_mm" in change:
+        y = max(point[1] for point in fill["profile"]) + number(change["level_delta_mm"])
+    else:
+        y = number(change["level_mm"])
+    profile = _liquid(shell["profile"], y)
     return edit(data, {"parts." + group + "_fill": dict(fill, profile=profile, smooth=False)})

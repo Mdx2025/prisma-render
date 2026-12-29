@@ -36,6 +36,47 @@ def lookup(scene, path):
     return scene
 
 
+def part_index(scene, args):
+    """Find editable names without returning arrays of vertices, profiles or poses."""
+    query = args.get("query", "")
+    require(isinstance(query, str) and len(query) <= 64, "expected a short name fragment")
+    term = query.casefold()
+    start = count(args.get("offset", 0), 0, len(scene["parts"]))
+    size = count(args.get("limit", 6), 1, 6)
+    page = {}
+    total = 0
+    for key, part in scene["parts"].items():
+        if term not in key.casefold():
+            continue
+        if start <= total < start + size:
+            page[key] = {k: part[k] for k in ("shape", "material", "parent") if k in part}
+        total += 1
+    require(start <= total, "offset beyond matching parts")
+    return dict(parts=page, total=total, next=start + size if start + size < total else None)
+
+
+def editing_brief(scene, args):
+    """A page of editable properties, never a replacement for the recipe."""
+    page = part_index(scene, args)
+    palette = {}
+    omitted = {}
+    for key, info in page["parts"].items():
+        part = scene["parts"][key]
+        for k in ("pos", "rot", "size", "radius", "height", "bevel"):
+            if k in part:
+                info[k] = part[k]
+        if "profile" in part and len(part["profile"]) <= 16:
+            info["profile"] = part["profile"]
+        other = sorted(part.keys() - info.keys())
+        if other:
+            omitted[key] = other
+        material = info.get("material")
+        if material in scene["materials"]:
+            source = scene["materials"][material]
+            palette[material] = {k: source[k] for k in ("preset", "color", "rough", "metal", "ior") if k in source}
+    return dict(page, materials=palette, omitted=omitted)
+
+
 def duplicate(scene, spec):
     """Copy one static root and its entire subtree without aliasing parent names."""
     fields(spec, "source target offset")
@@ -96,7 +137,7 @@ class Documents:
         from vision import frame
 
         fields(args, "op", "scene subject reference id revision set adjust copy finish paths occupancy width height spp device"
-               + (" out" if local else ""))
+               + " query offset limit" + (" out" if local else ""))
         op = args["op"]
         if op == "open":
             fields(args, "op", "scene subject reference")
@@ -122,7 +163,7 @@ class Documents:
 
         options = {"edit": "set adjust copy finish", "get": "paths", "reframe": "occupancy width height",
                    "preview": "width height device", "render": "width height spp device",
-                   "snapshot": "", "close": "", "undo": "", "redo": ""}
+                   "parts": "query offset limit", "brief": "query offset limit", "snapshot": "", "close": "", "undo": "", "redo": ""}
         if local:  # CLI only. The MCP transport must never accept client paths.
             options.update(save="out", export="out", preview="width height device out")
         require(isinstance(op, str) and op in options, "unknown session operation")
@@ -138,6 +179,10 @@ class Documents:
             return dict(info, closed=True)
         if op == "snapshot":
             return dict(info, scene=doc.scene)
+        if op == "parts":
+            return dict(info, **part_index(doc.scene, args))
+        if op == "brief":
+            return dict(info, **editing_brief(doc.scene, args))
         if op == "get":
             paths = args.get("paths")
             require(isinstance(paths, list) and 0 < len(paths) <= 64, "request 1..64 paths")

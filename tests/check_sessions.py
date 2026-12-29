@@ -40,7 +40,7 @@ def client(p):
         assert bool(result.get("isError")) == bad, result
         content = result["content"]
         assert all(v["type"] == "text" for v in content) or op in ("preview", "render")
-        if op in ("edit", "reframe", "undo", "redo") and not bad:
+        if op in ("edit", "reframe", "undo", "redo", "parts") and not bad:
             assert size <= 2048
         if op in ("preview", "render") and not bad:
             assert content[-1]["type"] == "image" and content[-1]["data"].startswith("iVBOR")
@@ -56,21 +56,86 @@ def client(p):
 
     raw = bottle_front()
     params = dict(name="prisma_fit", arguments=dict(mode="bottle", png=b64encode(raw).decode()))
+    # A malformed depth must fail before it participates in a camera distance.
+    # The same MCP worker must accept the next request.
+    for options in (dict(mode="carton", depth_ratio="deep"),
+                    dict(mode="carton", depth_ratio=True),
+                    dict(mode="bottle", studio_contour="yes")):
+        value = dict(png=params["arguments"]["png"], **options)
+        tool("open", reference=value, bad=True)
     result, _ = exchange("tools/call", params)
     assert not result.get("isError"), result
     created, proof = [json.loads(c["text"]) for c in result["content"]]
     assert proof["selected"]["mode"] == "bottle" and proof["assumed"]["height_mm"] == 150
+    for guides in (None, [32], [32, False], [32, 15], [0, 68], [32, 68, 99], [32, 128], [32.0, 68]):
+        tool("open", reference=dict(params["arguments"], guides=guides), bad=True)
+    tool("open", reference=dict(params["arguments"], mode="lathe", guides=[32, 68]), bad=True)
+    assisted = tool("open", reference=dict(params["arguments"], guides=[32, 68]))
+    manual = assisted.pop("fit")
+    assert manual["selected"]["assisted"] and manual["supplied"] == {"cap_end": 32, "liquid_line": 68}
+    assert manual["observed"].keys().isdisjoint(manual["supplied"])
+    guided_scene = tool("snapshot", assisted)["scene"]
+    top, bottom = (manual["observed"][k] for k in ("top", "bottom"))
+    mm = 150 / (bottom + 1 - top)
+    assert abs(guided_scene["parts"]["bottle_cap"]["height"] - (32-top)*mm) < 1e-6
+    level = max(y for r, y in guided_scene["parts"]["bottle_fill"]["profile"])
+    assert abs(level - (bottom+1-68)*mm) < 1e-6
+    tool("close", assisted)
+    # At 1152 pixels the analysis grid samples every other row.
+    scaled = dict(params["arguments"], png=b64encode(bottle_front(9)).decode(), guides=[288, 612])
+    large = tool("open", reference=scaled)
+    report = large.pop("fit")
+    assert report["source_height"] == 1152 and report["observed"]["image_height"] == 576
+    assert report["supplied"] == {"cap_end": 288, "liquid_line": 612}
+    assert report["sampled"] == {"cap_end": 144, "liquid_line": 306}
+    assert abs(report["level_mm"] - level) < .5
+    tool("close", large)
     first = tool("open", reference=params["arguments"])
     assert first.pop("fit") == proof
     assert tool("snapshot", first)["scene"] == created
-    tool("close", first)
-    return tool, created
+    cap = tool("parts", first, query="CAP")
+    assert cap["total"] == 1 and cap["next"] is None and set(cap["parts"]) == {"bottle_cap"}
+    detail = tool("brief", first, query="cap")
+    assert detail["revision"] == 0 and detail["total"] == 1 and detail["next"] is None
+    node = detail["parts"]["bottle_cap"]
+    assert node["height"] == created["parts"]["bottle_cap"]["height"]
+    assert node["material"] in detail["materials"]
+    height = max(point[1] for point in created["parts"]["bottle_fill"]["profile"])
+    tool("edit", first, bad=True, adjust={"level_delta_mm": True})
+    tool("edit", first, bad=True, adjust={"level_delta_mm": 1000})
+    tool("edit", first, bad=True, adjust={"level_mm": 65, "level_delta_mm": 5})
+    second = tool("edit", first, adjust={"level_delta_mm": 5})
+    tool("brief", first, bad=True)
+    raised = tool("snapshot", second)["scene"]
+    assert abs(max(p[1] for p in raised["parts"]["bottle_fill"]["profile"]) - height - 5) < 1e-8
+    assert tool("snapshot", tool("undo", second))["scene"] == created
+    tool("close", dict(first, revision=2))
+    return tool, created, guided_scene
 
 
-def local_files(bottle):
+def local_files(bottle, guided_scene):
     """Only the local transport can be asked to write a recipe or geometry."""
     with TemporaryDirectory() as temp:
         root = Path(temp)
+        src, cli = root / "front.png", ROOT / "prisma"
+        src.write_bytes(bottle_front())
+        for cmd, flags in (("fit", ["--mode", "bottle"]), ("product", ["--bottle", "--width", "48", "--spp", "2"])):
+            path = root / ("guided.json" if cmd == "fit" else "kit")
+            request = [cli, cmd, src, *flags, "--guides", "32", "68", "--out", path]
+            result = json.loads(subprocess.check_output(request, cwd=root))
+            if cmd == "product":
+                assert result["fit"]["assisted"] and (path / "model.glb").read_bytes()[:4] == b"glTF"
+                result = json.loads((path / "report.json").read_bytes())["fit"]
+                path = path / "scene.json"
+            assert result["supplied"] == {"cap_end": 32, "liquid_line": 68}
+            actual = json.loads(path.read_bytes())
+            if cmd == "product":
+                # The kit composes a separate perspective hero; it must keep the parts.
+                assert actual["camera"]["fov"] == 29
+                actual["camera"] = guided_scene["camera"]
+                # Grounding makes the implicit origin explicit for the root.
+                assert actual["parts"]["bottle"].pop("pos") == [0, 0, 0]
+            assert actual == guided_scene, (cmd, [k for k in actual if actual[k] != guided_scene[k]])
         original = root / "original.json"
         original.write_text(compact(bottle))
         with subprocess.Popen([sys.executable, ROOT / "studio/cli.py", "live", original, "--sessions"],
@@ -108,13 +173,48 @@ def main():
         return subprocess.Popen([sys.executable, ROOT / "studio/cli.py", "mcp", "--sessions"],
                                 text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     with launch() as p:
-        tool, bottle = client(p)
+        tool, bottle, guided_scene = client(p)
         a = tool("open", subject="perfume")
         b = tool("open", scene=bottle)
         assert a != b
         start = tool("snapshot", a)["scene"]
+        found = {}
+        offset = 0
+        while offset is not None:
+            page = tool("parts", a, offset=offset)
+            assert page["total"] == len(start["parts"]) and 0 < len(page["parts"]) <= 6
+            assert page["revision"] == 0 and not (found.keys() & page["parts"].keys())
+            found.update(page["parts"])
+            offset = page["next"]
+            assert offset is None or offset == len(found)
+        assert list(found) == list(start["parts"])
+        cursor = 0
+        seen = {}
+        while cursor is not None:
+            brief = tool("brief", a, offset=cursor)
+            assert brief["revision"] == 0 and not (seen.keys() & brief["parts"].keys())
+            for key, info in brief["parts"].items():
+                original = start["parts"][key]
+                assert info == {k: v for k, v in original.items() if k not in brief["omitted"].get(key, [])}
+                assert "path" not in info and len(info.get("profile", [])) <= 16
+            for key, material in brief["materials"].items():
+                assert material.items() <= start["materials"][key].items()
+            seen.update(brief["parts"])
+            cursor = brief["next"]
+        assert list(seen) == list(found)
+        tool("brief", a, bad=True, query=True)
+        tool("brief", a, bad=True, limit=7)
+        for key, item in found.items():
+            assert set(item) <= {"shape", "parent", "material"}
+            assert item.items() <= start["parts"][key].items()
+        assert tool("parts", b, query="no-such-key")["total"] == 0
+        for invalid in (dict(query=[]), dict(query="z"*65), dict(limit=True), dict(limit=7),
+                        dict(offset=-1), dict(offset=1, query="no-such-key"), dict(paths=[])):
+            tool("parts", a, bad=True, **invalid)
         short = tool("edit", a, adjust=dict(bottle="flacon", cap_scale=.8))
         assert short["revision"] == 1
+        tool("parts", a, bad=True, offset=1)
+        assert tool("parts", short, query="flacon_cap", limit=1)["parts"] == {"flacon_cap": found["flacon_cap"]}
         assert "stale" in tool("undo", a, bad=True)["error"]
         tool("edit", short, set={"parts.flacon_cap.height": -20}, bad=True)
         tool("edit", short, set={"parts.flacon_cap.shape": "boolean"}, bad=True)
@@ -168,11 +268,11 @@ def main():
         assert tool("snapshot", tool("undo", black))["scene"] == clone
         tool("close", b, bad=True)
     with launch() as p:
-        tool, _ = client(p)
+        tool, _, _ = client(p)
         tool("snapshot", raised, bad=True)
         reopened = tool("open", scene=snapshot)
         assert tool("snapshot", reopened)["scene"] == snapshot
-    local_files(bottle)
+    local_files(bottle, guided_scene)
     print("PASS sessions: fit, isolation, revision, undo/redo, opt-in images, 2 KiB and reopen")
 
 

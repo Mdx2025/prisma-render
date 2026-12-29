@@ -80,6 +80,13 @@ budget or a controlled benchmark.
    sends a PNG to the loopback editor. The server discards the pixels. The
    inspector shows boundaries on the sampled image grid, not on a resized
    screenshot. Wall thickness, the hidden side and finish are assumptions.
+   If Studio misses an edge, enable **Set cap and liquid lines by hand**.
+   Drag the solid line to the bottom of the lid and the dashed line to the
+   liquid surface, or use the sliders and arrow keys. This marks an assisted
+   fit, not an automatic one. For a transparent neck against a pale wall,
+   try **Faint glass edges**. It lowers the outline threshold from 10 to 6
+   and may also include background texture. Studio keeps the original
+   image clean; the guides only specify rows. Uncheck the box to retry automatic fitting.
 3. In the inspector try **−20%** beside Cap height. Watch the height fall
    without moving the base. Raise the liquid with **+5 mm**, then use
    **Turn 45°** to inspect the other side. Turning changes the view, not the

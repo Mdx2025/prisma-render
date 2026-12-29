@@ -48,6 +48,8 @@ def commands(jobs):
             p.add_argument("--height", type=float, default=150)
             p.add_argument("--mode", choices=("lathe", "loft", "hull", "inflate", "auto", "bottle", *FAMILIES), default="lathe")
             p.add_argument("--depth-ratio", type=float)
+            p.add_argument("--guides", type=int, nargs=2, metavar=("CAP", "FILL"),
+                           help="bottle only: two supplied row indices, counting from zero at the top")
             p.add_argument("--elevation", type=float, help="known camera pitch above horizontal in degrees")
         if name != "create":
             p.add_argument("--threshold", type=int, default=None if name == "fit" else 32)
@@ -103,6 +105,7 @@ def run(args, binary, session_type):
 
     bottle = getattr(args, "mode", None) == "bottle"
     family = getattr(args, "mode", None) in FAMILIES
+    require(bottle or getattr(args, "guides", None) is None, "guides require bottle mode")
     if family:
         require(not args.time, "fit a static component template before animating")
         require(not (args.mode == "mug" and args.studio_contour), "preserve the handle opening")
@@ -138,7 +141,7 @@ def run(args, binary, session_type):
         elif bottle:
             from bottle import fit_bottle
 
-            data, diagnostics = fit_bottle(session, ref, args.height)
+            data, diagnostics = fit_bottle(session, ref, args.height, args.guides)
             result = dict(session.stats, **diagnostics)
         elif args.job == "fit":
             data, result, diagnostics = fit(

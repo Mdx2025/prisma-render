@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Prisma | Material study</title>
+<style>
+* { box-sizing: border-box }
+body { margin: auto; padding: 0 4vw 3rem; max-width: 1440px; background: #efefed; color: #202321; font: 16px/1.48 system-ui,sans-serif }
+header,nav,footer,.options { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem }
+header,footer { justify-content: space-between; padding: 1rem 0; border-bottom: 1px solid #a6a8a4 }
+strong { letter-spacing: -.04em; font-size: 1.35rem }
+strong span, p, #state { color: #4d544f }
+h1 { font-size: clamp(1.45rem, 3.2vw, 2.45rem); margin: 1.4rem 0 .35rem; line-height: 1.1; letter-spacing: -.044em; text-wrap: balance }
+p { margin: 0 0 1rem }
+.small,figcaption { font-size: .87rem }
+#count,figcaption { font: 600 .86rem/1.45 ui-monospace,monospace; text-transform: uppercase; letter-spacing: .055em }
+#images { display: grid; gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr)) }
+figure { margin: 0; min-width: 0 }
+figcaption { padding: 7px 0; text-align: center }
+img { display: block; width: 100%; height: min(43vh,30vw); object-fit: contain; background: #d8d8d8 }
+nav { justify-content: space-between; margin: 1rem 0 }
+button,input { min-height: 44px; font: inherit; border-radius: 6px; padding: .6rem .95rem; border: 1px solid #949892; background: transparent; color: inherit }
+button { cursor: pointer; font-weight: 570 }
+button:hover:enabled { border-color: #161916; text-decoration: underline }
+button:disabled { cursor: default; opacity: .55 }
+button[aria-pressed=true], #save:enabled { background: #162d27; color: white; border-color: #162d27 }
+.options button { min-width: 76px }
+:focus-visible { outline: 3px solid #2a68b4; outline-offset: 2px }
+#bar { display: grid; grid-template-columns: repeat(24,minmax(0,1fr)); gap: 3px }
+#bar button { font: 550 .78rem ui-monospace,monospace; padding: 0; min-height: 36px; border-radius: 3px; border-color: #a9aaa8 }
+#bar .filled { background: #c7ddd4; border-color: #6f9386; box-shadow: inset 0 -3px #16694c }
+#bar button[aria-current=true] { border: 2px solid #121612 }
+footer { margin-top: 1.3rem; border-top: 1px solid #a6a8a4; border-bottom: none }
+label { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; font-weight: 570 }
+input { background: #fffffd; width: 13rem; max-width: 100% }
+#state { flex: 1; font-size: .87rem }
+@media(max-width: 850px) {
+  #bar { grid-template-columns: repeat(12,minmax(0,1fr)) }
+  .options button { min-width: 0 }
+  button { padding: .5rem .65rem }
+  .options,nav { gap: .4rem }
+  #state { flex-basis: 100% }
+}
+@media(max-width: 610px) {
+  #images { gap: .6rem; grid-template-columns: 1fr 1fr }
+  #images figure:nth-child(2) { grid-row: 1; grid-column: span 2 }
+  img { height: min(23svh,43vw) }
+  header { padding: .7rem 0 }
+  strong { font-size: 1.02rem }
+  .options { order: -1; flex-basis: 100% }
+  nav button { flex: 1 }
+  h1 { margin-top: 1rem }
+  p { font-size: .91rem }
+  #bar { grid-template-columns: repeat(8,minmax(0,1fr)) }
+}
+</style>
+<header><strong>Prisma <span>/ Material study</span></strong><div id="count" aria-live="polite"></div></header>
+<main>
+<h1>Which finish matches the photograph?</h1>
+<p>Compare the colour, reflections and surface texture. If neither looks closer, choose Tie. Work alone, without editing the pictures.</p>
+<div id="images">
+  <figure><img alt="Candidate A"><figcaption>A</figcaption></figure>
+  <figure><img alt="Control photograph"><figcaption>Photograph</figcaption></figure>
+  <figure><img alt="Candidate B"><figcaption>B</figcaption></figure>
+</div>
+<nav aria-label="Compare finishes">
+  <button id="back">← Back</button>
+  <div class="options" role="group" aria-label="Preferred finish">
+    <button data-choice="A">A</button><button data-choice="tie">Tie</button><button data-choice="B">B</button>
+  </div>
+  <button id="next">Next →</button>
+</nav>
+<div id="bar" role="group" aria-label="Jump to comparison"></div>
+<footer>
+  <label>Reviewer code <input id="code" maxlength="48" autocomplete="off" placeholder="Not your name"></label>
+  <span id="state" role="status"></span>
+  <button id="save" disabled>Download votes</button>
+</footer>
+<p class="small">Your choices stay in this tab until downloaded. A reload clears them. Return only the downloaded votes.json to the study organiser.</p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const pairs = Array.from({length: 24}, (_,i)=>({slot:String(i+1).padStart(2,'0'),choice:null}));
+const buttons = [...document.querySelectorAll('[data-choice]')];
+const images = [...document.images];
+let current = -1, ready = false, error = false, version = 0;
+const jumps = pairs.map(({slot},i)=>{
+  const button = document.createElement('button');
+  button.textContent = slot;
+  button.onclick = ()=>openPair(i);
+  $('bar').append(button);
+  return button;
+});
+function reflect() {
+  const remaining = pairs.filter(p=>!p.choice).length;
+  $('count').textContent = pairs[current].slot+' / '+pairs.length;
+  $('back').disabled = current===0;
+  const final = current===pairs.length-1;
+  $('next').disabled = final&&!remaining;
+  $('next').textContent = final&&remaining?'Unanswered':'Next →';
+  for (const btn of buttons) {
+    btn.disabled = !ready;
+    btn.setAttribute('aria-pressed', String(btn.dataset.choice===pairs[current].choice));
+  }
+  jumps.forEach((el,i)=>{
+    el.setAttribute('aria-current',String(i===current));
+    el.classList.toggle('filled',!!pairs[i].choice);
+    el.setAttribute('aria-label', 'Pair '+pairs[i].slot+(pairs[i].choice?', answered':', open'));
+  });
+  const named = !!$('code').value.trim();
+  $('state').textContent = error?'Image missing. Check all three files for this pair.':
+      !ready?'Loading…':remaining?remaining+' left':!named?'Enter a reviewer code.':'All answers recorded.';
+  $('save').disabled = !!remaining || !named || !ready;
+}
+async function openPair(i) {
+  const ticket = ++version;
+  current=i; ready=false; error=false;
+  reflect();
+  const files = ['A','control','B'];
+  images.forEach((img,j)=>{img.src=pairs[i].slot+'/'+files[j]+'.png';});
+  try {
+    await Promise.all(images.map(img=>img.decode()));
+    if (ticket!==version) return;
+    ready=true;
+  } catch {
+    if (ticket!==version) return;
+    error=true;
+    pairs[i].choice=null;
+  }
+  reflect();
+}
+for (const btn of buttons) btn.onclick=()=>{
+  if (!ready) return;
+  pairs[current].choice=btn.dataset.choice;
+  reflect();
+};
+$('back').onclick=()=>openPair(current-1);
+$('next').onclick=()=>openPair(current<23?current+1:pairs.findIndex(p=>!p.choice));
+$('code').oninput=reflect;
+$('save').onclick=()=>{
+  const answer = {ballot:'{{BALLOT}}', reviewer:$('code').value.trim(), votes:pairs};
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(answer,null,2)], {type:'application/json'}));
+  link.download='votes.json'; link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+openPair(0);
+</script>
+</html>

@@ -42,6 +42,12 @@ def save(path, value):
         stream.write("\n")
 
 
+def ballot_id(answers):
+    # Binds the returned ballot to its own randomized picture order.
+    order = "".join(h for row in answers for h in row["hashes"])
+    return sha256(order.encode("ascii")).hexdigest()
+
+
 def prepare(source, out):
     """Input: PRODUCT/{first,second}/{photo,existing,parts}.png."""
     out.mkdir(parents=True, exist_ok=False)
@@ -79,7 +85,10 @@ def prepare(source, out):
             keys[judge].append(dict(slot=slot, item=i, light=light, proposed="A" if flip else "B",
                                     identical=hashes[1] == hashes[2], hashes=hashes))
             slips.append(dict(slot=slot, choice=None))
-        save(folder / "votes.json", dict(reviewer=None, votes=slips))
+        code = ballot_id(keys[judge])
+        template = Path(__file__).with_name("ballot.html").read_text(encoding="utf-8")
+        (folder / "index.html").write_text(template.replace("{{BALLOT}}", code), encoding="utf-8")
+        save(folder / "votes.json", dict(ballot=code, reviewer=None, votes=slips))
     save(out / "private.json", keys)
 
 
@@ -91,6 +100,7 @@ def tally(out):
     for judge in REVIEWERS:
         folder = out / judge
         ballot = json.loads((folder / "votes.json").read_bytes())
+        require(ballot.get("ballot") == ballot_id(key[judge]), "ballot belongs to another image order")
         label = ballot["reviewer"]
         require(isinstance(label, str) and label.strip() and label.strip().casefold() not in people,
                 "two different reviewer codes required")

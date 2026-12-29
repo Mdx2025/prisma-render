@@ -32,6 +32,12 @@ with TemporaryDirectory() as work:
     files = [output/judge/"votes.json" for judge in REVIEWERS]
     docs = [json.loads(path.read_bytes()) for path in files]
 
+    for path, doc in zip(files, docs):
+        html = path.with_name("index.html").read_text(encoding="utf-8")
+        assert doc["ballot"] in html and "{{BALLOT}}" not in html
+        assert "private.json" not in html and "proposed" not in html
+    assert docs[0]["ballot"] != docs[1]["ballot"]
+
     def record():
         for doc, path in zip(docs, files):
             path.write_text(json.dumps(doc))
@@ -47,6 +53,10 @@ with TemporaryDirectory() as work:
     docs[1]["reviewer"] = "another"
     record()
     assert tally(output)["preferred"] == 11  # identical candidates never win
+    for path, doc in zip(files, reversed(docs)):
+        path.write_text(json.dumps(doc))
+    blocked(tally, output)
+    record()
     a, b = [next(i for i, row in enumerate(keys["two"]) if row["item"] == product)
             for product in PRODUCTS[1:3]]
     second = docs[1]["votes"]

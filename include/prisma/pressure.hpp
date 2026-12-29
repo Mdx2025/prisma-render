@@ -10,7 +10,9 @@ class Membrane {
   std::vector<std::array<int, 3>> triangles;
   std::vector<Link> edges;
   float radius, targetRatio, compliance, inflation, baseVolume;
-  int step = 0;
+  V initialVelocity;
+  float previousDt = 0;
+  double elapsed = 0;
 
   double volumeAndGradient() {
     std::fill(gradient.begin(), gradient.end(), V{});
@@ -32,7 +34,8 @@ class Membrane {
 public:
   Membrane(int subdivisions, float r, float pressure, float stiffness, float inflateSeconds,
            V velocity = {})
-      : radius(r), targetRatio(pressure), compliance(1 - stiffness), inflation(inflateSeconds) {
+      : radius(r), targetRatio(pressure), compliance(1 - stiffness), inflation(inflateSeconds),
+        initialVelocity(velocity) {
     check(subdivisions >= 0 && subdivisions <= 5 && r >= 1 && r <= 10000 && pressure >= .5f &&
               pressure <= 1.5f && stiffness >= .01f && stiffness <= 1 && inflateSeconds >= 0 &&
               inflateSeconds <= 600 && dot(velocity, velocity) <= 3.e10f,
@@ -71,21 +74,34 @@ public:
     const float scale = std::cbrt(inflation > 0 ? .125f : targetRatio);
     for (auto &x : p) {
       x *= scale;
-      previous.push_back(x - velocity / 120);
+      previous.push_back(x);
     }
   }
 
   float volumeRatio() { return float(volumeAndGradient()) / baseVolume; }
   void advance(float dt, V acceleration, float floor, const std::vector<Ball> &obstacles) {
     validateStep(dt, acceleration, floor, obstacles);
-    const float ratio =
-        inflation > 0 ? mix(.125f, targetRatio, ease(0, inflation, ++step * dt)) : targetRatio;
+    // Studio steps at 120 Hz. The header also accepts other tick lengths.
+    // Preserve velocity in mm/s when the interval changes.
+    elapsed += dt;
+    const float ratio = inflation > 0
+                            ? mix(.125f, targetRatio, ease(0, inflation, float(elapsed)))
+                            : targetRatio;
+    const float drag = dt == 1.f / 120 ? .982f : powf(.982f, dt * 120);
     const float scale = std::cbrt(ratio);
     for (size_t i = 0; i < p.size(); ++i) {
       V a = p[i];
-      p[i] += (a - previous[i]) * .982f + acceleration * (dt * dt);
+      if (!previousDt)
+        previous[i] = a - initialVelocity * dt;
+      V delta = a - previous[i];
+      if (previousDt && previousDt != dt) {
+        const double ratioDt = double(dt) / previousDt;
+        delta = {float(delta.x * ratioDt), float(delta.y * ratioDt), float(delta.z * ratioDt)};
+      }
+      p[i] += delta * drag + acceleration * (dt * dt);
       previous[i] = a;
     }
+    previousDt = dt;
     for (int pass = 0; pass < 8; ++pass) {
       for (auto link : edges) {
         V d = p[link.b] - p[link.a];

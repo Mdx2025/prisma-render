@@ -31,6 +31,9 @@ def commands(jobs):
             else ("reference image" if name in ("fit", "product") else "Studio JSON"),
         )
         p.add_argument("--out", required=name != "review")
+        if name != "create":
+            p.add_argument("--studio-contour", action="store_true",
+                           help="fill the outer edges of one solid subject on a smooth backdrop")
         if name == "product":
             from product import arguments
 
@@ -94,17 +97,20 @@ def run(args, binary, session_type):
         with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
             product = assemble(session_type(worker), args)
         return output(ok=True, **product)
+    def reference(path):
+        return Reference(path, args.threshold, studio_contour=args.studio_contour)
+
     ref = None
-    side = Reference(args.side, args.threshold) if getattr(args, "side", None) else None
-    top = Reference(args.top, args.threshold) if getattr(args, "top", None) else None
+    side = reference(args.side) if getattr(args, "side", None) else None
+    top = reference(args.top) if getattr(args, "top", None) else None
     if args.job == "create":
         data = study(args.source)
     elif args.job == "fit":
-        ref = Reference(args.source, args.threshold)
+        ref = reference(args.source)
     else:
         data = read(args.source)
         if args.reference:
-            ref = Reference(args.reference, args.threshold)
+            ref = reference(args.reference)
     with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
         session = session_type(worker)
         if args.job == "fit":

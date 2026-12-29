@@ -10,7 +10,7 @@ from statistics import median
 from tempfile import TemporaryDirectory
 from time import time
 
-from animation import frame_key
+from animation import frame_count, frame_key
 import device
 from model import count, require
 
@@ -34,6 +34,11 @@ def fingerprint(session, opts, adapter):
         timeout_s=device.render_timeout(),
         page_kib=os.environ.get("PRISMA_WEBGPU_PAGE_KIB", "65536"),
     )
+    if "start" in opts:
+        cfg.update(start=opts["start"], end=opts["end"], fps=opts["fps"],
+                   temporal=opts.get("temporal", False), slices=opts.get("slices", 8),
+                   shutter=opts.get("shutter", .5), camera=opts.get("camera"),
+                   vapor=opts.get("vapor"))
     digest = sha256(frame_key(session.model, cfg, ROOT / "build/studio").encode())
     for name in ("kernel.mjs", "adaptive.mjs", "photo.mjs", "photo.wgsl", "pnpm-lock.yaml"):
         digest.update(sha256((device.PHOTO_RUNNER.parent / name).read_bytes()).digest())
@@ -74,6 +79,15 @@ def recommendation(profile, key, now):
     return ""
 
 
+def pilot_indices(options):
+    """Three poses, or a contiguous window for temporal history."""
+    start, end, fps = (options[k] for k in ("start", "end", "fps"))
+    require(0 <= start < end <= 3600 and .001 <= fps <= 1000, "invalid take interval")
+    frames = frame_count(start, end, fps)
+    return (list(range(min(frames, 6))) if options.get("temporal")
+            else sorted({0, frames // 2, frames - 1}))
+
+
 def calibrate(session, options, runs):
     count(runs, 3, 21)
     adapter = device.probe_adapter()
@@ -82,37 +96,59 @@ def calibrate(session, options, runs):
         adapter.reason or "calibration needs hardware, not a software adapter",
     )
     key = fingerprint(session, options, adapter)
+    indices = pilot_indices(options) if "start" in options else [0]
     timings = {"cpu": [], "gpu": []}
-    images, hashes = {}, {}
+    hashes = {"cpu": {}, "gpu": {}}
+    size = options["width"] ** 2 * 3
+    errors = []
     with TemporaryDirectory() as folder:
+        root = Path(folder)
         for i in range(runs + 1):
-            # Discard the first pair. Alternate order to limit warm-up bias.
+            # Discard the first timing pair. Keep its RGB for comparison only.
             for tag in ("cpu", "gpu") if i % 2 else ("gpu", "cpu"):
-                path = Path(folder) / "shot.ppm"
-                info = session.frame(dict(options, out=str(path), device=tag))
-                require(info["device"] == tag and not info.get("fallback"), "device changed")
-                if tag == "gpu":
-                    require(
-                        (info.get("adapter"), info["backend"]) == (adapter.name, adapter.backend),
-                        "adapter changed during calibration",
-                    )
-                pixels = path.read_bytes().split(b"\n", 3)[3]
-                path.unlink()
-                digest = sha256(pixels).hexdigest()
-                require(hashes.setdefault(tag, digest) == digest, "unstable calibration output")
+                seen = []
+
+                def observe(frame, pixels, meta):
+                    require(meta["device"] == tag and not meta.get("fallback"), "device changed")
+                    if tag == "gpu":
+                        require(
+                            (meta.get("adapter"), meta["backend"]) == (adapter.name, adapter.backend),
+                            "adapter changed during calibration",
+                        )
+                    require(len(pixels) == size, "truncated calibration frame")
+                    seen.append(frame)
+                    digest = sha256(pixels).hexdigest()
+                    require(hashes[tag].setdefault(frame, digest) == digest,
+                            "unstable calibration output")
+                    if not i:
+                        (root / f"{tag}-{frame}").write_bytes(pixels)
+
+                if "start" in options:
+                    # One stream per pilot, not a new adapter on each sample.
+                    info = session.animate(dict(options, out=str(root / "pilot"), device=tag),
+                                           pilot=(indices, observe))
+                else:
+                    path = root / "shot.ppm"
+                    info = session.frame(dict(options, out=str(path), device=tag))
+                    observe(0, path.read_bytes().split(b"\n", 3)[3], info)
+                    path.unlink()
+                require(seen == indices, "incomplete calibration")
                 if i:
                     timings[tag].append(info["render_ms"])
-                images[tag] = pixels
+            if not i:
+                for frame in indices:
+                    square = within = 0
+                    a, b = (root / f"cpu-{frame}"), (root / f"gpu-{frame}")
+                    for x, y in zip(a.read_bytes(), b.read_bytes()):
+                        delta = abs(x - y)
+                        square += delta * delta
+                        within += delta <= 2
+                    errors.append((math.sqrt(square / size), within / size))
+                    a.unlink()
+                    b.unlink()
     require(
         key == fingerprint(session, options, device.probe_adapter()), "calibration inputs changed"
     )
-    size = options["width"] ** 2 * 3
-    require(all(len(v) == size for v in images.values()), "truncated calibration frame")
-    square = within = 0
-    for a, b in zip(images["cpu"], images["gpu"]):
-        delta = abs(a - b)
-        square += delta * delta
-        within += delta <= 2
     now = time()
     profile = dict(
         version=VERSION,
@@ -123,12 +159,14 @@ def calibrate(session, options, runs):
         adapter=adapter.name,
         width=options["width"],
         spp=options["spp"],
-        sha256=hashes,
+        sha256=hashes if "start" in options else {k: v[0] for k, v in hashes.items()},
         cpu_ms=timings["cpu"],
         gpu_ms=timings["gpu"],
-        rmse=math.sqrt(square / size),
-        within_two=within / size,
+        rmse=max(pair[0] for pair in errors),
+        within_two=min(pair[1] for pair in errors),
     )
+    if "start" in options:
+        profile.update(pilot_frames=indices)
     reason = recommendation(profile, key, now)
     return dict(profile, recommendation="cpu" if reason else "gpu", reason=reason)
 

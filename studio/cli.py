@@ -11,6 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from atomic_output import write_once
 from animation import CameraPath, frame_count, frame_key, resume_records, slice_times
 import device
 import export
@@ -50,14 +51,7 @@ def require_path(path):
 def save(path, body):
     dest = Path(require_path(path))
     dest.parent.mkdir(parents=True, exist_ok=True)
-    # A failed write never leaves a partial destination or replaces an existing file.
-    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as tmp:
-        try:
-            tmp.write(body)
-            tmp.close()
-            os.link(tmp.name, dest)
-        finally:
-            os.unlink(tmp.name)
+    write_once(dest, body)
     return dict(path=path, bytes=len(body))
 
 
@@ -483,9 +477,10 @@ class Session:
             total_ms=None if meta.get("fallback") else elapsed(start),
         )
 
-    def animate(self, opts):
+    def animate(self, opts, *, pilot=None):
         begin = now()
-        fields(opts, "out photo start end fps width spp", "shutter slices workers camera vapor device allow_software resume shard shards temporal")
+        fields(opts, "out photo start end fps width spp",
+               "shutter slices workers camera vapor device allow_software resume shard shards temporal auto_profile")
         start, end = (number(opts[k], 0, 3600) for k in ("start", "end"))
         require(start < end, "start must be before end")
         fps = number(opts["fps"], 0.001, 1000)
@@ -523,8 +518,13 @@ class Session:
         unsupported = device.unsupported_photo(opts["photo"], photo.EXTENSIONS, self.model.imported)
         if workers:
             unsupported = "WebGPU does not support a CPU worker override"
-        choice = device.select(mode, w, spp, unsupported=unsupported,
-                               allow_software=allow, photoreal=True)
+        if "auto_profile" in opts:
+            require(mode == "auto" and not workers and not resume and shards == 1,
+                    "a take profile needs auto without workers, resume or shards")
+            choice = routing.calibrated_choice(self, opts, opts["auto_profile"], unsupported)
+        else:
+            choice = device.select(mode, w, spp, unsupported=unsupported,
+                                   allow_software=allow, photoreal=True)
         folder.mkdir(parents=True, exist_ok=True)
         if resume:
             key = frame_key(self.model, opts, ROOT / "build/studio")
@@ -550,7 +550,7 @@ class Session:
         if temporal:
             self.request("photo-history 1")
         try:
-            for frame in range(shard, frames, shards):
+            for frame in (pilot[0] if pilot else range(shard, frames, shards)):
                 center = start + frame / fps
                 started = now()
                 update_ms = render_ms = 0
@@ -585,6 +585,11 @@ class Session:
                             cfg = opts["photo"]
                             expected = w*w*device.stride(cfg) if i+1 == slices else 0
                             body, meta = stream.push(packet, expected)
+                            if "auto_profile" in opts:
+                                profile = opts["auto_profile"]
+                                require((meta.get("backend"), meta.get("adapter")) ==
+                                        (profile.get("backend"), profile.get("adapter")),
+                                        "adapter changed after calibration")
                             if expected:
                                 args = device.develop(cfg, w, spp, False, view, extra, body)
                                 rgb = self.request(tokens(args), body)
@@ -611,12 +616,17 @@ class Session:
                         if stream:
                             stream.close()
                             stream = None
-                    png = export.png(w, rgb)
+                    png = None if pilot else export.png(w, rgb)
                     rendered += 1
                     if reusable:
                         cached = png, meta
                 software |= bool(meta.get("fallback"))
                 used.add(meta["device"])
+                if pilot:
+                    pilot[1](frame, rgb, meta)
+                    total_update += update_ms
+                    total_render += render_ms
+                    continue
                 dest = folder / f"frame-{frame:04d}.png"
                 if resume and dest.exists():
                     require(dest.is_file() and not dest.is_symlink() and dest.read_bytes() == png,
@@ -711,6 +721,7 @@ def main():
         "import",
         "benchmark",
         "calibrate",
+        "calibrate-take",
         "inspect",
         "diff",
         "live",
@@ -743,22 +754,27 @@ def main():
         if name == "export":
             p.add_argument("--bake-cloth", type=float, metavar="SECONDS")
             p.add_argument("--keys", type=int, help="cloth poses including t=0 (2..33)")
-        if name == "animate":
+        if name in ("animate", "calibrate-take"):
             p.add_argument("--out", required=True)
             p.add_argument("--photo", required=True, metavar="SETTINGS.json")
             for key in ("start", "end", "fps"):
                 p.add_argument("--" + key, type=float, required=True)
             for key in ("width", "spp"):
                 p.add_argument("--" + key, type=int, required=True)
-            p.add_argument("--device", choices=("auto", "cpu", "gpu"))
-            p.add_argument("--allow-software", action="store_true")
+            if name == "animate":
+                p.add_argument("--device", choices=("auto", "cpu", "gpu"))
+                p.add_argument("--allow-software", action="store_true")
+                p.add_argument("--auto-profile", metavar="PROFILE.json",
+                               help="use a calibration from calibrate-take with --device auto")
+                p.add_argument("--resume", action="store_true", help="verify and resume a CPU take")
+                p.add_argument("--shard", type=int, help="zero-based frame partition")
+                p.add_argument("--shards", type=int, help="number of independent frame partitions")
+                p.add_argument("--workers", type=int)
+            else:
+                p.add_argument("--runs", type=int, default=3)
             p.add_argument("--temporal", action="store_true", help="reproject rigid motion and filter illumination")
-            p.add_argument("--resume", action="store_true", help="verify and resume a CPU take")
-            p.add_argument("--shard", type=int, help="zero-based frame partition")
-            p.add_argument("--shards", type=int, help="number of independent frame partitions")
             p.add_argument("--shutter", type=float)
             p.add_argument("--slices", type=int)
-            p.add_argument("--workers", type=int)
             p.add_argument("--camera", metavar="PATH.json")
             p.add_argument("--vapor", help="world-space vapor JSON (seconds default to slice time)")
         if name in ("preview", "render"):
@@ -869,7 +885,7 @@ def main():
                 start = now()
                 status.update(save(args.out, bake(session, args.bake_cloth, keys)))
                 status.update(cloth_keys=keys, export_ms=elapsed(start))
-        elif job == "animate":
+        elif job in ("animate", "calibrate-take"):
             opts = {
                 k: v for k, v in vars(args).items()
                 if k not in ("scene", "job") and v is not None
@@ -879,7 +895,16 @@ def main():
                 opts["camera"] = read(opts["camera"])
             if "vapor" in opts:
                 opts["vapor"] = parse(opts["vapor"])
-            status = dict(setup_ms=status["update_ms"], **session.action({job: opts}))
+            if job == "calibrate-take":
+                target = opts.pop("out")
+                runs = opts.pop("runs")
+                profile = routing.calibrate(session, opts, runs)
+                status.update(save(target, json.dumps(profile, indent=2).encode()))
+                status.update(profile)
+            else:
+                if "auto_profile" in opts:
+                    opts["auto_profile"] = read(opts["auto_profile"])
+                status = dict(setup_ms=status["update_ms"], **session.action({job: opts}))
         elif job in ("preview", "render"):
             opts = {
                 k: v

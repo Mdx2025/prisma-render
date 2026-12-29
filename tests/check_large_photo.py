@@ -68,13 +68,15 @@ def run(width, guided, allow):
         assert meta["readback_bytes"] == device.stride(cfg) * width * width
         assert meta.get("staged_pages")
         assert meta["pages"] > 1 and meta["page_bytes"] <= 64 << 20
+        if meta["fallback"] and meta["readback_bytes"] > device.SOFTWARE_BAND_BYTES:
+            assert meta["bands"] > 1
         if meta["fallback"]:
             assert meta["total_ms"] is meta["render_ms"] is meta["compute_readback_ms"] is None
         report = {
             k: meta[k] for k in ("adapter", "fallback", "pages", "page_bytes", "readback_bytes")
         }
         print(
-            json.dumps(dict(width=width, spp=1, guided=guided, **report, **compare(*paths, width))),
+            json.dumps(dict(width=width, spp=1, guided=guided, bands=meta.get("bands", 1), **report, **compare(*paths, width))),
             flush=True,
         )
 

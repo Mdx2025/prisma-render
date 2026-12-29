@@ -63,6 +63,60 @@ def check_routing(s):
     print("PASS calibration gates: matched inputs, median gain, age, image quality and hardware")
 
 
+def check_pilot(s, folder):
+    """Exercise live shutter sampling and the decision separately; no GPU timings."""
+    s.update(scene())
+    options = dict(start=0, end=1, fps=9, width=24, slices=2, spp=4, photo=dict(seed=3))
+    hardware = device.Adapter("", False, "vulkan", "test-only")
+    path = folder / "pilot"
+    record = []
+    a = s.animate(dict(options, device="cpu", out=str(path)),
+                  pilot=(routing.pilot_indices(options), lambda i, pixels, _: record.append((i, pixels))))
+    assert a["rendered"] == 3 and [i for i, _ in record] == [0, 4, 8] and s.time == 0
+    assert not list(path.iterdir()) and record[0][1] != record[1][1]
+    assert routing.pilot_indices(dict(options, temporal=True)) == list(range(6))
+
+    def simulated(opts, *, pilot):
+        # Use controlled pixel pairs and timing values solely to test routing.
+        frames, accept = pilot
+        tag = opts["device"]
+        for frame in frames:
+            meta = dict(device=tag, backend="vulkan", adapter="test-only", fallback=False)
+            pixels = record[frames.index(frame)][1]
+            if bad_frame and frame == 4 and tag == "gpu":
+                pixels = bytes([255]) * len(pixels)
+            accept(frame, pixels, meta)
+        return dict(render_ms=20 if tag == "cpu" else 17)
+
+    with patch.object(device, "probe_adapter", return_value=hardware), patch.object(
+        s, "animate", side_effect=simulated
+    ):
+        bad_frame = False
+        profile = routing.calibrate(s, options, 3)
+        assert profile["recommendation"] == "gpu" and profile["pilot_frames"] == [0, 4, 8]
+        assert routing.calibrated_choice(s, dict(options, shutter=.5), profile, "").device == "gpu"
+        for changed in [dict(slices=1), dict(temporal=True), dict(fps=10), dict(camera=KEYS)]:
+            assert routing.calibrated_choice(s, dict(options, **changed), profile, "").device == "cpu"
+        bad_frame = True
+        assert routing.calibrate(s, options, 3)["recommendation"] == "cpu"
+    with patch.object(device, "probe_adapter", return_value=hardware), patch.object(
+        device.PhotoStream, "push",
+        return_value=(b"", dict(backend="vulkan", adapter="different", fallback=False)),
+    ), redirect_stdout(StringIO()):
+        report = s.animate(dict(options, device="auto", auto_profile=profile, out=str(path)))
+        assert report["rendered"] == 9 and report["device"] == "cpu"
+        assert "adapter changed" in report["device_fallback"]
+    for frame, rgb in record:
+        assert rgb_png(path / f"frame-{frame:04d}.png") == rgb
+    with patch.object(device, "probe_adapter", return_value=device.Adapter(software=True)):
+        try:
+            routing.calibrate(s, options, 3)
+            raise AssertionError("no software timing profiles")
+        except ValueError as e:
+            assert "software" in str(e)
+    print("PASS actual pilot poses, mock timing gate, worst-frame veto and post-profile recovery")
+
+
 def check_sources(worker, folder):
     import base64
     from check_scenes import FRONT, board, quad
@@ -86,6 +140,17 @@ def check_sources(worker, folder):
     hardware = device.Adapter("", False, "metal", "dummy")
     key = routing.fingerprint(session, shot, hardware)
     assert set(session.model.imported.sources) == {path, binary, image}
+    from animation import frame_key
+    worker_path = ROOT / "build/studio"
+    maps = {"first": {"color": str(image)}, "second": {"normal": str(binary)}}
+    def identity(textures, **changes):
+        take = dict(shot, photo=dict(textures=textures), start=0, end=1, fps=2, **changes)
+        return frame_key(session.model, take, worker_path)
+    assert identity(maps) == identity(dict(reversed(list(maps.items()))), workers=6, device="cpu",
+                                      slices=8, shutter=.5, allow_software=False, temporal=False)
+    for change in (dict(slices=1), dict(shutter=.75), dict(temporal=True)):
+        assert identity(maps) != identity(maps, **change)
+
     opts = dict(
         shot,
         start=0,
@@ -192,7 +257,29 @@ def check_memory():
         raise AssertionError("should reject a truncated page before sending it to the worker")
     except BrokenPipeError:
         pass
-    print("PASS 8K host memory check, staged binary readback and truncated page")
+    # Reject an overlapping stripe even if it has the expected byte length.
+    partial = []
+
+    def wrong_band(self, packet, expected, stage):
+        partial.append(stage)
+        stage.append(BytesIO(bytes(expected)), expected)
+        return None, dict(fallback=True, backend="vulkan", adapter="software",
+                          scene_bytes=7, scene_upload_bytes=7, staged_pages=True,
+                          pages=1, first_pixel=0, end_pixel=expected // 16)
+
+    stream = device.PhotoStream(8, 1, 1, True)
+    try:
+        with patch.object(device, "SOFTWARE_BAND_BYTES", 512), patch.object(
+            device.PhotoStream, "_push", wrong_band
+        ):
+            stream._bands(b"", 16)
+            raise AssertionError("overlapping bands must not commit")
+    except ValueError as e:
+        assert "incomplete software validation band" in str(e)
+        assert len(partial) == 2 and partial[0] is partial[1] and partial[0].file.closed
+    finally:
+        stream.close()
+    print("PASS 8K host memory check, staged readback, truncated page and overlapping band")
 
 
 def check_shards(folder):
@@ -221,6 +308,16 @@ def check_shards(folder):
     resume = folder / "resume"
     complete = folder / "full"
     command(*opts, "--out", complete)
+    old = folder / "stale.json"
+    old.write_text('{"version":0}')
+    stale = folder / "profiled"
+    report = command(*opts, "--device", "auto", "--auto-profile", old, "--out", stale)[-1]
+    assert report["device"] == "cpu" and report["device_fallback"]
+    for image in complete.glob("*.png"):
+        assert image.read_bytes() == (stale / image.name).read_bytes()
+    rejected = command(*opts, "--device", "cpu", "--auto-profile", old, "--out", stale,
+                       ok=False)[-1]
+    assert "take profile" in rejected["error"]
     history = command(*opts, "--out", folder / "history", "--temporal")[-1]
     assert (
         history["temporal"] and history["moving_pixels"] > 0 and history["reprojected_pixels"] > 0
@@ -243,8 +340,39 @@ def check_shards(folder):
     launch = [sys.executable, ROOT / "studio/farm.py"]
     joined, parallel = folder / "joined", folder / "parallel"
     lanes = [folder / "odd", folder / "even"]
+    # Abrupt process death immediately before the manifest link. Only
+    # identified .part files may be left behind; garbage or symlinks
+    # (even with a reserved name) must not be treated as valid output.
+    lanes[0].mkdir()
+    interrupted = """
+from pathlib import Path
+import os, sys
+from animation import resume_records
+os.link = lambda *args: os._exit(93)
+resume_records(Path(sys.argv[1]), "0" * 64, 4)
+"""
+    aborted = subprocess.run([sys.executable, "-c", interrupted, lanes[0]], cwd=ROOT / "studio")
+    assert aborted.returncode == 93 and not (lanes[0] / "take.json").exists()
+    assert len(list(lanes[0].glob(".prisma-*.part"))) == 1
     for i, lane in enumerate(lanes):
-        command(*opts, "--out", lane, "--resume", "--shards", "2", "--shard", str(i))
+        extra = ["--device", "cpu", "--shutter", "0.5"] if i else []
+        command(*opts, "--out", lane, "--resume", "--shards", "2", "--shard", str(i),
+                "--workers", str(1 + i), *extra)
+    assert command(*opts, "--out", lanes[0], "--resume", "--shards", "2", "--shard", "0",
+                   "--workers", "3")[-1]["resumed"] == 2
+    odd = lanes[1]
+    leftover = odd / (".prisma-" + "a" * 32 + ".part")
+    leftover.write_bytes(b"truncated")
+    foreign = odd / "unknown.part"
+    foreign.write_bytes(b"never discard unknown files")
+    assert "unexpected" in command(*opts, "--resume", "--out", odd, ok=False)[-1]["error"]
+    foreign.unlink()
+    if os.name == "posix":
+        invalid = odd / (".prisma-" + "b" * 32 + ".part")
+        invalid.symlink_to(leftover)
+        assert "unsafe" in command(*opts, "--resume", "--out", odd, ok=False)[-1]["error"]
+        invalid.unlink()
+    print("PASS interrupted atomic manifest, stale stages, CPU worker and default flags")
     for invocation in (
         ["run", *opts[1:], "--out", parallel, "--devices", "cpu", "cpu", "--workers", "1"],
         ["merge", *lanes, "--out", joined, "--frames", "4"],
@@ -681,6 +809,21 @@ def check_transport(s, folder, allow):
         ("nested", dict(nested_media=True, glass_rough=0.22, dispersion=0.25, blue_noise=True)),
         ("abbe", dict(nested_media=True, abbe=44, blue_noise=True)),
         ("caustics", dict(caustics=32768, nested_media=True, blue_noise=True)),
+        (
+            "mist-caustics",
+            dict(
+                caustics=8192,
+                nested_media=True,
+                blue_noise=True,
+                floor_radius=900,
+                lights=[
+                    dict(pos=[-112, 260, -38], target=[0, 80, 0],
+                         size=[50, 50], radiance=[18, 18, 18])
+                ],
+                sky=dict(azimuth=125, elevation=30, sun=2.5),
+                haze=dict(density=0.1, color=[0.65, 0.67, 0.72], forward=0.4),
+            ),
+        ),
         ("instances", dict(films=dict(glass=dict(nm=510, gradient=-2.7)), blue_noise=True)),
     ):
         if name == "nested":
@@ -786,6 +929,19 @@ def check_gpu(s, folder, allow):
         frames.append(rgb_png(target))
     error = math.sqrt(sum((x - y) ** 2 for x, y in zip(*frames)) / len(frames[0]))
     assert error < 3, error
+    if adapter.software:
+        # The boundary splits a scanline and the last page is only partial.
+        target = folder / "far-bands.png"
+        with patch.object(device, "STREAM_BYTES", 1024), patch.object(
+            device, "SOFTWARE_BAND_BYTES", 48 * 805 + 1
+        ):
+            meta = s.frame(
+                dict(photo=photo, width=40, spp=8, device="gpu",
+                     out=str(target), allow_software=True)
+            )
+        assert meta["bands"] == 2 and meta["readback_bytes"] == 40 * 40 * 48
+        assert meta["render_ms"] is None and frames[1] == rgb_png(target)
+        print("PASS independent software bands, identical joined image across a scanline")
     # Raw radiance does not use an installed OIDN or allocate guide planes.
     s.frame(
         dict(
@@ -824,6 +980,7 @@ def main():
         s = Session(worker)
         check_memory()
         check_routing(s)
+        check_pilot(s, folder)
         check_shards(folder)
         check_fallback(s, folder)
         check_materials(s, folder)

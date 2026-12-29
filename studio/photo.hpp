@@ -769,8 +769,9 @@ struct PhotoSet {
       result += weight * direct(origin, surface, s,
                                 [&](int i) { return i < 14 ? s.at(i) : s.extra(i); });
       V d = bsdf.sample(s.at(10), s.at(11), s.at(12));
+      // Reserve 24..29 for direct lighting in haze, in this same bounce.
       if constexpr (Media)
-        if (cone.spread > 0 && s.extra(24) < .5f)
+        if (cone.spread > 0 && s.extra(32) < .5f)
           d = cone.sample(s.at(10), s.at(11));
       if (dot(g, d) <= 0)
         break;

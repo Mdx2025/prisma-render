@@ -26,7 +26,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 - Whole models: `make check-scenes` checks textures, instances, damaged files, sun, sky and haze on files it writes itself. See `docs/import.md`. A scene is never refused for its size, and a part that cannot be read is named in `notes` while the rest renders.
 - Reference products: `./prisma product front.png --out out/kit` assembles an editable kit. See [the input and output contract](docs/agent-creation.md#turn-references-into-an-editable-kit).
 - Cross-device studies: `make check-advance` checks transport, trips through the CPU worker, asset identity and interrupted takes. After optional Dawn setup use `python3 tests/check_advance.py --gpu` (or `--gpu --allow-software` for correctness only). See `benchmarks/advance/README.md`.
-- Animation: `make check-animation` checks the Photoreal shutter and `./prisma animate`. See `docs/animation.md` for a runnable sequence.
+- Animation: `make check-animation` checks the Photoreal shutter and `./prisma animate`. For a hardware-specific pilot use `./prisma calibrate-take`, then `animate --device auto --auto-profile FILE`. See `docs/animation.md` for a runnable sequence.
 - Knot: `make check-knot` for CPU. Optional WebGPU for Knot and Atelier in `examples/compute/`: follow `docs/compute.md` to build the exporter and run `python3 tests/check_gpu.py`. Do not report software adapter timings as hardware speed.
 - For optics and CLI edits, run `make check-atelier`. Use `python3 benchmarks/atelier/report.py` to read the archive, not to time a new render.
 - On the MDX fleet host, builds, typechecks, lint and tests run through `test-remote run <slug> -- <command>`, never as bare commands.

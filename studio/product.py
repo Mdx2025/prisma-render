@@ -17,6 +17,8 @@ from vision import Reference, coverage, fit, frame, review
 
 def arguments(parser):
     parser.add_argument("--side", help="right silhouette")
+    parser.add_argument("--revolve", action="store_true",
+                        help="assume a rotationally symmetric product from one front view")
     parser.add_argument("--top", help="overhead silhouette, requires --side")
     parser.add_argument("--threshold", type=int, default=32)
     parser.add_argument("--height", type=float, default=150, help="height in mm")
@@ -72,12 +74,18 @@ def assemble(session, args):
     count(args.frames, 0, 3600)
     count(args.fps, 1, 120)
     number(args.min_iou, 0, 1)
-    refs = [Reference(p, args.threshold) if p else None for p in (args.source, args.side, args.top)]
+    require(not args.revolve or not (args.side or args.top), "revolve takes a single front view")
+    refs = [
+        Reference(p, args.threshold, studio_contour=args.studio_contour) if p else None
+        for p in (args.source, args.side, args.top)
+    ]
     require(refs[0] is not None, "missing front reference")
     scene, _, fit_report = fit(
-        session, refs[0], args.height, "auto", side=refs[1], top=refs[2],
-        smooth_product_minimum=args.min_iou,
+        session, refs[0], args.height, "lathe" if args.revolve else "auto",
+        side=refs[1], top=refs[2], smooth_product_minimum=args.min_iou,
     )
+    if args.revolve:
+        fit_report.update(selected=dict(mode="lathe"), selection="requested rotational symmetry")
     minimum = min(v for k, v in fit_report.items() if k.endswith("silhouette_iou"))
     require(minimum >= args.min_iou, f"worst silhouette IoU {minimum:.4f} below requested minimum")
     material = dict(scene["materials"]["finish"])

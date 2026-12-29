@@ -192,8 +192,9 @@ a generated array element. For a moving array, animate its parent.
 `motion` replaces static transforms and repetition. Supply 2–128
 `{"time":seconds,"pos":[…],"rot":[…]}` keys starting at zero, at least
 1 ms apart. Translation is linear and rotation uses shortest-arc quaternion
-interpolation. Sampling past the last key holds its pose. Studio does not
-infer mechanical constraints or simulate fluids.
+interpolation. Sampling past the last key holds its pose. Keyframes do not
+infer mechanical constraints or simulate fluids. Use a separate [dynamic
+part](agent-creation.md) for a simulation.
 
 ## Materials
 

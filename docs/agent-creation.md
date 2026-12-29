@@ -103,6 +103,22 @@ corners select alpha ≥128; otherwise distance from the corner median must exce
 `--threshold` (default 32, max RGB channel). Inspect the segmentation assumptions.
 The foreground's mean colour is only an albedo starting point.
 
+For **one solid product on a smooth studio backdrop**, try
+`--studio-contour` on `fit` or `product` (MCP `prisma_fit`:
+`studio_contour: true`). It follows the left and right edges row by
+row rather than assuming every background pixel is close to a corner
+colour. It fills gaps, including intentional holes. Avoid it for handles,
+busy scenes, interrupted outlines and multiple subjects. Prefer an alpha
+mask when available: alpha always wins. Use `--revolve` on `product`
+only for a single front view when rotational symmetry is known.
+
+```sh
+./prisma product bottle.png --studio-contour --revolve --height 145 --width 384 --spp 16 --out build/bottle
+```
+
+Inspect the side and back before relying on the result. See the
+[unmasked-image controls](../benchmarks/advance/README.md#unmasked-product-images).
+
 - **lathe** (default) revolves row widths about a single axis, for bottles and jars.
 - **loft** follows row midpoints and widths, with assumed elliptical depth.
   JSON sections are `[y, centerX, centerZ, radiusX, radiusZ]`, strictly increasing Y.

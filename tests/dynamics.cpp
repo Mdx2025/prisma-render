@@ -65,6 +65,21 @@ static void silhouettes() {
 int main() {
   using namespace dynamics;
   silhouettes();
+  // An unconstrained translation must scale with the actual tick.
+  for (float first : {1.f / 60, 1.f / 120, 1.f / 240}) {
+    Membrane flying(1, 10, 1, .8f, 0, V(120, 0, 0));
+    float x = 0, speed = 120;
+    for (float dt : {first, 1.f / 90, first}) {
+      flying.advance(dt, V(), -100, {});
+      speed *= powf(.982f, 120 * dt);
+      x += speed * dt;
+      auto pose = flying.mesh();
+      float center = 0;
+      for (const auto &v : pose.points)
+        center += v.p.x;
+      assert(abs(center / pose.points.size() - x) < .0001f);
+    }
+  }
   Membrane balloon(3, 30, 1.15f, .35f, .7f);
   assert(abs(balloon.volumeRatio() - .125f) < 1e-5f);
   for (int i = 0; i < 120; ++i)

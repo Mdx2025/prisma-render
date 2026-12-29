@@ -128,6 +128,9 @@ def develop(photo, width, spp, linear, camera, extra, body):
 
 # The staging threshold is deliberately independent of the adapter limit.
 STREAM_BYTES = 64 << 20
+# A single guided 8192-square frame transfers 3 GiB. Keep software driver
+# validation jobs below a GiB each. Physical adapters retain their device.
+SOFTWARE_BAND_BYTES = 768 << 20
 
 
 def available_memory():
@@ -191,19 +194,23 @@ class Readback:
     is lost, auto can still reuse the worker without breaking its framing.
     """
     def __init__(self, source, size):
-        self.size = size
+        self.size = 0
         self.file = tempfile.TemporaryFile()
         try:
-            while size:
-                chunk = source.read(min(size, 1 << 20))
-                if not chunk:
-                    raise BrokenPipeError()
-                self.file.write(chunk)
-                size -= len(chunk)
+            self.append(source, size)
             self.file.seek(0)
         except BaseException:
             self.file.close()
             raise
+
+    def append(self, source, size):
+        while size:
+            chunk = source.read(min(size, 1 << 20))
+            if not chunk:
+                raise BrokenPipeError()
+            self.file.write(chunk)
+            self.size += len(chunk)
+            size -= len(chunk)
 
     def __len__(self):
         return self.size
@@ -231,8 +238,50 @@ class PhotoStream:
         self.errors = tempfile.TemporaryFile()
         self.proc = None
         self.software = software
+        self.width, self.spp, self.slices = width, spp, slices
 
     def push(self, packet, expected):
+        pixels = self.width ** 2
+        if (self.software and expected > SOFTWARE_BAND_BYTES and self.slices == 1
+                and expected in (16 * pixels, 48 * pixels) and probe_adapter().software):
+            return self._bands(packet, expected // pixels)
+        return self._push(packet, expected)
+
+    def _bands(self, packet, stride):
+        # Single uniform exposure only: no cross-band adaptive decisions.
+        # Stage the full image before development, never a partial frame.
+        pixels = self.width ** 2
+        step = max(1, SOFTWARE_BAND_BYTES // stride)
+        frame = Readback(None, 0)
+        combined = None
+        try:
+            for start in range(0, pixels, step):
+                end = min(start + step, pixels)
+                part = PhotoStream(self.width, self.spp, 1, True)
+                part.args.extend(['--band', str(start), str(end)])
+                try:
+                    _, meta = part._push(packet, (end - start) * stride, frame)
+                finally:
+                    part.close()
+                if (not meta.get('fallback') or not meta.get('staged_pages')
+                        or (meta.get('first_pixel'), meta.get('end_pixel')) != (start, end)):
+                    raise ValueError('incomplete software validation band')
+                if combined is None:
+                    combined = dict(meta, pages=0, bands=0, scene_upload_bytes=0,
+                                    readback_bytes=pixels * stride)
+                    del combined['first_pixel'], combined['end_pixel']
+                if any(meta[k] != combined[k] for k in ('backend', 'adapter', 'scene_bytes')):
+                    raise ValueError('WebGPU adapter changed between bands')
+                combined['pages'] += meta['pages']
+                combined['bands'] += 1
+                combined['scene_upload_bytes'] += meta['scene_upload_bytes']
+            frame.file.seek(0)
+            return frame, combined
+        except BaseException:
+            frame.file.close()
+            raise
+
+    def _push(self, packet, expected, stage=None):
         from threading import Timer
         if len(packet) < 192 or int.from_bytes(packet[4:8], 'little') * 4 != len(packet):
             raise ValueError('incomplete Photoreal packet')
@@ -252,10 +301,14 @@ class PhotoStream:
             if (not isinstance(meta, dict) or type(meta.get('fallback')) is not bool
                     or meta.get('readback_bytes') != expected or (meta['fallback'] and not self.software)):
                 raise ValueError('invalid WebGPU stream response')
-            body = (Readback(proc.stdout, expected) if expected > STREAM_BYTES
-                    else proc.stdout.read(expected))
-            if len(body) != expected:
-                raise BrokenPipeError()
+            if stage is not None:
+                stage.append(proc.stdout, expected)
+                body = None
+            else:
+                body = (Readback(proc.stdout, expected) if expected > STREAM_BYTES
+                        else proc.stdout.read(expected))
+                if len(body) != expected:
+                    raise BrokenPipeError()
             if meta.get('staged_pages'):
                 try:
                     footer = proc.stdout.readline(65536)

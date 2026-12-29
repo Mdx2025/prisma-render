@@ -239,19 +239,45 @@ using the recipes from `originals.py`. These numbers apply to the Vulkan
 | Scene | RMSE at 4 spp | RMSE at 32 spp | Channels within two, 32 spp |
 | --- | ---: | ---: | ---: |
 | Lens | 0.000 | 0.009 | 100% |
-| Wish | 1.857 | 0.903 | 99.17% |
+| Wish | 0.018 | 0.306 | 99.93% |
 | Bloom | 0.016 | 0.020 | 100% |
-| Tide | 0.024 | 0.112 | 99.98% |
+| Tide | 0.020 | 0.016 | 100% |
 | Field | 0.058 | 0.035 | 100% |
 
-Eight of the ten pairs met the *image* thresholds for calibration. Neither
-Wish run did: four samples exceeded the RMSE limit of 1 and 32 samples
-fell short of 99.5% of channels within two. These are separate budgets,
-not successive estimates from one sample stream. A single channel differed
-by 106 at 4 spp. Diagnostic changes to the original recipe, **not fixes**:
-removing the very thin elements or limiting to one bounce each reduced the
-4-spp RMSE to 0.016. Switching off depth of field or filtering did not.
-This implicates the fine geometry and secondary paths but does not isolate
-one floating point operation or predict another GPU's result. Keep CPU
-for reference images. In no case would a software adapter qualify for a
-hardware profile.
+All ten pairs met the *image* thresholds for calibration (not exact
+identity). [Before the angular correction](results/software-before.jsonl),
+Wish missed both budgets. Four samples exceeded the RMSE limit of 1 and
+32 samples fell short of 99.5% of channels within two. Secondary rays near
+filaments are sensitive to small changes in direction. A compensated
+angle reduction in the WGSL sampling code improved agreement without
+removing any filaments or reducing depth. [Three extra runs](results/software-wish.jsonl)
+at 96 square also passed; the largest RMSE was 0.418. Reproduce with:
+
+```sh
+python3 benchmarks/advance/devices.py build/more --cases Wish --width 96 --spp 8 16 48 --allow-software
+```
+
+These are separate sample budgets. They do not validate every pixel at
+full size, predict other drivers or qualify software for a hardware profile.
+Keep CPU for strict reference images.
+
+### Unmasked product images
+
+[Two known, synthetic products](results/contours.json) were supplied as
+RGB PNGs without a mask. The alignment is fixed. Fit from the PNG only;
+the tool receives the original scene for **evaluation**, not for fitting.
+These are development controls, not blind tests of real photographs.
+
+| Product | Corner mask IoU | Studio contour IoU | 45° view IoU |
+| --- | ---: | ---: | ---: |
+| Perfume (rotation assumed) | 37.30% | 95.72% | 89.11% |
+| Vase (elliptical loft) | 79.11% | 99.01% | 88.65% |
+
+The first two columns use the original camera. The last compares
+normalized silhouettes of the original and fitted geometry from a new
+camera. It does not measure texture, material recovery, size or hidden
+details. To run on another product with its own matching recipe:
+
+```sh
+python3 benchmarks/advance/contour.py bottle.png bottle.json build/contour --revolve
+```

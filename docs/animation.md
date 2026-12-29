@@ -80,6 +80,8 @@ By default Studio traces the requested shutter on CPU. Use `--device gpu`
 to require a hardware adapter or `--device auto` to permit complete CPU
 fallback. The GPU processes the same sub-exposures as the reference. A
 failure mid-shutter discards the incomplete sums, not the pose or shutter.
+To measure CPU vs hardware for the same shutter and camera path, use
+`calibrate-take`, then `animate --device auto --auto-profile route.json`.
 [Setup, limits and software-only checks](compute.md#shutter-integration).
 A time-independent scene and fixed camera can reuse the same output. See
 `rendered`, `reused` and `resumed`, not just the number of files.
@@ -100,6 +102,12 @@ and every retry. A new manifest fingerprints the recipe, assets, Studio
 scripts and worker. Do not change inputs during a render. Repeating the
 command verifies PNGs and receipts before skipping completed frames. A
 missing receipt alone requires rerendering and checking the existing PNG.
+The worker count and explicit vs implicit defaults do not change a take.
+The default shutter is 0.5 frame and the default slice count is **eight**;
+one slice is a different input. Use the same executable and asset paths.
+The manifest, frames and receipts are published only after the write
+succeeds. A crash can leave a reserved `.prisma-<32 lowercase hex>.part`
+file; regular files with that name are ignored, never promoted or deleted.
 An altered input, corrupt PNG or unrelated file is an error, not a reason
 to overwrite a frame. Use a new directory if you changed the shot.
 

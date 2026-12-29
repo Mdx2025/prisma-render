@@ -137,8 +137,53 @@ def pixels(path, limit=32 << 20):
     return w, h, ch, raw, sha256(data).hexdigest()
 
 
+def studio_mask(raw, w, h, ch, step, threshold):
+    """Outer profile of a single solid product against a smooth studio sweep."""
+    width = len(range(0, w, step))
+    rows = []
+    radius = max(1, width // 240)
+    for y in range(0, h, step):
+        first = y * w * ch
+        # Compare across a narrow strip. A lighting gradient can change by
+        # many levels across the frame and still be smooth here.
+        def edge(x):
+            i = first + (x - radius) * step * ch
+            j = i + 2 * radius * step * ch
+            return max(abs(raw[i] - raw[j]), abs(raw[i+1] - raw[j+1]),
+                       abs(raw[i+2] - raw[j+2])) >= threshold
+        span = range(radius, width - radius)
+        left = next((x for x in span if edge(x)), None)
+        right = next((x for x in reversed(span) if edge(x)), None)
+        if left is None or right - left < max(4 * radius, width // 32):
+            rows.append(None)
+        else:
+            rows.append((left + radius - 1, right - radius))
+    gap = max(1, len(rows) // 110)
+    runs = []
+    for y, span in enumerate(rows):
+        if span is None:
+            continue
+        if not runs or y - runs[-1][-1] > gap + 1:
+            runs.append([])
+        runs[-1].append(y)
+    require(runs, "no clear product contour: provide a contrasting mask")
+    chosen = max(runs, key=lambda part: sum(rows[i][1] - rows[i][0] for i in part))
+    require(len(chosen) >= 4, "product contour too short")
+    for a, b in zip(chosen, chosen[1:]):
+        for y in range(a + 1, b):
+            rows[y] = tuple(round((u*(b-y)+v*(y-a))/(b-a)) for u,v in zip(rows[a],rows[b]))
+    mask = bytearray(width*len(rows))
+    lo, hi = chosen[0], chosen[-1]
+    for y in range(lo, hi+1):
+        near = rows[max(lo,y-2):min(hi,y+2)+1]
+        l, r = [round(median(t)) for t in zip(*near)]
+        mask[y*width+l:y*width+r+1] = b"\1" * (r-l+1)
+    return mask
+
+
 class Reference:
-    def __init__(self, path, threshold=32):
+    def __init__(self, path, threshold=32, *, studio_contour=False):
+        require(type(studio_contour) is bool, "expected boolean studio_contour")
         number(threshold, 1, 255)
         w, h, ch, raw, self.digest = pixels(path)
         self.w, self.h = w, h
@@ -150,17 +195,23 @@ class Reference:
         corners = [0, ch * (w - 1), ch * w * (h - 1), ch * (h * w - 1)]
         bg = [median(raw[i + c] for i in corners) for c in range(3)]
         self.alpha = ch == 4 and any(raw[i + 3] < 128 for i in corners)
-        self.mask = bytearray()
+        contour = studio_contour and not self.alpha
+        self.method = "alpha" if self.alpha else "studio_contour" if contour else "corner_median"
+        self.mask = (studio_mask(raw, w, h, ch, step, threshold) if contour
+                     else bytearray(self.w * self.h))
         rgb = [0, 0, 0]
+        index = 0
         for y in range(0, h, step):
             for x in coords:
                 i = (y * w + x) * ch
-                fg = (
-                    raw[i + 3] >= 128
-                    if self.alpha
-                    else max(abs(raw[i + c] - bg[c]) for c in range(3)) > threshold
-                )
-                self.mask.append(int(fg))
+                if not contour:
+                    self.mask[index] = (
+                        raw[i + 3] >= 128
+                        if self.alpha
+                        else max(abs(raw[i + c] - bg[c]) for c in range(3)) > threshold
+                    )
+                fg = self.mask[index]
+                index += 1
                 if fg:
                     for c in range(3):
                         rgb[c] += raw[i + c]
@@ -340,7 +391,7 @@ def review(session, reference=None, width=192, deep=False, side=None, fov=None, 
         result.update(
             reference_sha256=reference.digest,
             reference_mask_sha256=reference.mask_sha256,
-            reference_mask="alpha" if reference.alpha else "corner_median",
+            reference_mask=reference.method,
             silhouette_iou=iou(reference.normalized, normalize(mask, width, width)),
         )
     if side:
@@ -402,7 +453,7 @@ def fit(session, reference, height=150, mode="lathe", depth=None, side=None, top
         scores = {k: v for k, v in report.items() if k.endswith("silhouette_iou")}
         rank = (min(scores.values()), sum(scores.values()), -report["triangles"])
         trial.update(scores, triangles=report["triangles"])
-        if kind in ("paired-loft", "smooth-loft"):
+        if kind in ("paired-loft", "smooth-loft", "loft"):
             lofts.append((rank, scene, report, trial))
         if best is None or rank > best[0]:
             best = rank, scene, report, trial
@@ -412,7 +463,11 @@ def fit(session, reference, height=150, mode="lathe", depth=None, side=None, top
     # square off unseen angles, even when it wins by one or two pixels on
     # the 160-square scoring grid. Never do this on a generic fit, a hole,
     # a doubtful match or when it would violate the requested minimum.
-    if lofts and smooth_product_minimum is not None and top is not None:
+    # A single studio contour has no information about the back of
+    # the product. Prefer row-wise ellipses over an extrusion of its
+    # bounding box when they explain essentially the same silhouette.
+    single = side is None and reference.method == "studio_contour"
+    if lofts and smooth_product_minimum is not None and (single or top is not None):
         def solid(view):
             for y in range(view.box[1], view.box[3] + 1):
                 row = view.mask[y * view.w : (y + 1) * view.w]
@@ -421,12 +476,14 @@ def fit(session, reference, height=150, mode="lathe", depth=None, side=None, top
             return True
 
         minimum = max(.95, best[0][0] - 2 / 160, smooth_product_minimum)
-        if all(solid(ref) for ref in (reference, side, top)):
+        if all(solid(ref) for ref in (reference, side, top) if ref is not None):
             # Prefer the regularized profile, but also test the raw paired
             # contour: smoothing can round off a real lip or a tight shoulder.
             for candidate in reversed(lofts):
                 if candidate[0][0] >= minimum:
                     candidate[2]["selection"] = "elliptical sections within two grid steps"
+                    if single:
+                        candidate[2]["assumed_depth_ratio"] = .65 if depth is None else depth
                     candidate[2]["best_overlap"] = best[3]
                     best = candidate
                     break

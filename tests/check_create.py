@@ -130,6 +130,19 @@ def rpc(d):
         bad = send("tools/call", dict(name="prisma_fit", arguments={"png": "!bad"}))
         assert bad["result"]["isError"]
         payload = b64encode((d / "profile.png").read_bytes()).decode("ascii")
+        request = dict(png=payload, mode="loft", studio_contour=True)
+        result = send("tools/call", dict(name="prisma_fit", arguments=request))["result"]
+        assert json.loads(result["content"][1]["text"])["reference_mask"] == "alpha"
+        # Fitting allows objects taller than the lighting helper's maximum
+        # span. Do not reject a room-sized model merely for that reason.
+        fitted = send("tools/call", dict(name="prisma_fit",
+                      arguments=dict(request, height=1500)))["result"]
+        model = json.loads(fitted["content"][0]["text"])
+        trial = send("tools/call", dict(name="prisma_render",
+                     arguments=dict(scene=model, width=40, spp=2)))["result"]
+        assert not trial.get("isError"), trial
+        request["studio_contour"] = 1
+        assert send("tools/call", dict(name="prisma_fit", arguments=request))["result"]["isError"]
         result = send(
             "tools/call", dict(name="prisma_fit", arguments={"png": payload, "mode": "loft"})
         )["result"]
@@ -216,6 +229,31 @@ def reference(d):
     fit = run("fit", png, "--mode", "loft", "--out", d / "asymmetric.json")
     assert fit["reference_mask"] == "alpha" and fit["silhouette_iou"] > 0.89
     print("loft with alpha", round(fit["silhouette_iou"], 4))
+
+    # One bottle, gradient backdrop, an internal highlight and a lost row.
+    # The product workflow only gets the colour image, not a cutout.
+    color = bytearray(b"P6\n144 120\n255\n")
+    for y in range(120):
+        for x in range(144):
+            bg = 75 + y + x // 5
+            inside = 10 <= y < 110 and abs(x - 67) <= (13 if y < 35 else 30)
+            if inside and y != 73:
+                color += bytes([246 if x == 69 else 25, 61, 120])
+            else:
+                color += bytes([bg] * 3)
+    studio = d / "lightbox.ppm"
+    studio.write_bytes(color)
+    kit = d / "lightbox"
+    run("product", studio, "--studio-contour", "--revolve", "--width", 48, "--spp", 2,
+        "--min-iou", .88, "--out", kit)
+    report = read(kit / "report.json")["fit"]
+    assert report["reference_mask"] == "studio_contour" and report["selected"]["mode"] == "lathe"
+    assert read(kit / "scene.json")["parts"]["subject"]["shape"] == "lathe"
+    run("product", studio, "--revolve", "--side", studio, "--out", d / "impossible", ok=False)
+    assert not (d / "impossible").exists()
+    run("fit", studio, "--studio-contour", "--threshold", 255, "--out", d / "empty.json", ok=False)
+    assert not (d / "empty.json").exists()
+    print("PASS studio contour with a gradient, specular line, lost row and symmetry prior")
     png.write_bytes(image[:-2])
     run("fit", png, "--out", d / "fail.json", ok=False)
     png.write_bytes(image)

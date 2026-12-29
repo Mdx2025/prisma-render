@@ -160,7 +160,7 @@ the same `device` key. Compare `requested_device` with `device`.
 [Measure paired frames](../benchmarks/device/README.md) before choosing a device for speed.
 
 `cpu` is the default
-and does not probe for an adapter. `auto` tries WebGPU only for supported
+and does not probe for an adapter. Without a profile, `auto` tries WebGPU only for supported
 scenes, on a non-software adapter, and at or above 4,194,304 pixel-samples
 (`width * width * spp`). This cutoff is a policy, not a measured speed claim.
 If the probe fails or times out, or GPU rendering fails or exceeds its
@@ -199,7 +199,13 @@ Set `PRISMA_WEBGPU_PAGE_KIB` (1–65536) for diagnostics. This bounds the **devi
 accumulator**, not total RAM. Float sums take 16 bytes/pixel, 48 with guides.
 Multiple shutter pages also need host memory. Transfers above 64 MiB are
 staged via a temporary file on the Python side, so allow enough scratch
-space. Large jobs check estimated host headroom where available before
+space. On the software validation adapter, a single non-adaptive shutter
+with more than 768 MiB of readback runs in separate bands. Each gets a
+fresh device and the original full-frame pixel indices. This works around
+long software-driver queues; it does not mix CPU and GPU pixels. The
+watchdog applies to each band. One incomplete band rejects the whole
+frame. Physical adapters keep their persistent device. Large jobs check
+estimated host headroom where available before
 starting. An advertised 8192 limit is not evidence of an 8K hardware run. Adapter
 binding and buffer limits are not a reading of free VRAM. The Studio command
 `devices` reports host headroom separately. The shader, runtime, model, worker
@@ -232,8 +238,29 @@ a supplied stale or incompatible one routes to CPU.
 ./prisma animate scene.json --photo photo.json --device auto --width 512 --spp 32 --start 0 --end 2 --fps 24 --slices 4 --out take
 ```
 
-`animate` uses the uncalibrated policy once per sequence, not once per
-frame. It does not accept `--auto-profile`. A failed automatic shutter
+`animate` chooses once per sequence. Without a profile it uses the usual
+work-size threshold, not a measured speed estimate. To compare the devices
+for this exact animation on a machine with a physical GPU:
+
+```sh
+./prisma calibrate-take scene.json --photo photo.json --width 512 --spp 32 --start 0 --end 2 --fps 24 --slices 4 --runs 3 --out route.json
+./prisma animate scene.json --photo photo.json --width 512 --spp 32 --start 0 --end 2 --fps 24 --slices 4 --device auto --auto-profile route.json --out measured-take
+```
+
+Use the same inputs for both commands, including camera, timing, shutter
+and optional vapor. A pilot samples the first, middle and last frame (or
+all available distinct positions for short takes). With `--temporal`, use
+that flag twice; the pilot takes the **first six consecutive** frames at
+most so that history is valid. It does not predict later changes in cost.
+Each measured pair times the rendering of these poses as one take per
+device with one stream per GPU take, including stream startup, excluding
+scene edits and image encoding. The worst frame error, not a pooled
+average, must meet the still thresholds above. A pilot produces only a
+profile, not a frame folder. It requires hardware, temporary disk space
+for RGB pairs and repeated full-quality renders. No worker overrides,
+resuming or frame sharding with a take profile.
+
+A failed automatic shutter
 discards its partial sums, rerenders the **whole** frame on CPU and stays
 on CPU for the rest of the take. Explicit GPU fails instead. The final
 record can report `mixed` when a switch happened. Repeated static frames

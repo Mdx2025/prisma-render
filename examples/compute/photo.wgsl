@@ -613,16 +613,38 @@ fn evalBSDF(b: BSDF, direction: vec3f) -> Scatter {
   f *= 1+b.f0*b.missing;
   return Scatter(f*(p*smith(b,wi))+diffuse(b,wi)*(wi.z/pi),b.spec*p+(1-b.spec)*wi.z/pi);
 }
+// Residual of a float product split into high and low mantissa parts.
+// Keep small terms until the last addition. A one-ulp angular error can
+// select a different strand on the next bounce through thin fibres.
+fn splitError(a: f32, b: f32, ab: f32) -> f32 {
+  let ah = bitcast<f32>(bitcast<u32>(a) & 0xfffff000u);
+  let bh = bitcast<f32>(bitcast<u32>(b) & 0xfffff000u);
+  let al = a-ah;
+  let bl = b-bh;
+  return (((ah*bh-ab)+ah*bl)+al*bh)+al*bl;
+}
 // Built-in trig accuracy varies by driver. A small direction error can
 // choose another occluder or HDR texel. Sampling angles are bounded by
 // 3*pi (including panorama rotation); not for arbitrary texture phases.
 // Range reduce by pi/2 (split into two floats) before evaluating on [-pi/4, pi/4].
 fn circle(a: f32) -> vec2f {
   let k = round(a * .6366197723675814);
-  let x = (a - k*1.5703125) - k*.00048382679489661923;
+  let z = a-k*1.5703125;
+  let w = k*.00048382679489661923;
+  let x = z-w;
+  let e = (z-x)-w;
   let t = x*x;
-  let s = x+x*t*(-.16666666666666666+t*(.008333333333333333+t*(-.0001984126984126984+t*.000002755731922398589)));
-  let c = 1+t*(-.5+t*(.041666666666666664+t*(-.001388888888888889+t*(.0000248015873015873-t*.000000275573192239859))));
+  let p = splitError(x,x,t);
+  let z3 = x*t;
+  let q3 = splitError(x,t,z3)+x*p;
+  let r = z3*.16666667163372039795;
+  let sr = ((splitError(z3,.16666667163372039795,r)-z3*.000000004967053731282552)+q3*.16666666666666666);
+  let ss = t*(.008333333333333333+t*(-.0001984126984126984+t*(.000002755731922398589-t*.00000002505210838544172)));
+  let cc = .041666666666666664+t*(-.001388888888888889+t*(.0000248015873015873+t*(-.000000275573192239859+t*.00000000208767569878681)));
+  let head = 1-.5*t;
+  let c = head+(((1-head)-.5*t)+((t*t*cc-.5*p)-x*e));
+  let root = x-r;
+  let s = root+(((x-root)-r)+(z3*ss-sr+e*c));
   let q = i32(k) & 3;
   let v = select(vec2f(c,s),vec2f(-s,c),(q & 1) != 0);
   return select(v,-v,q >= 2);
@@ -1257,7 +1279,7 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
     if ((flags() & 32768u) != 0u && h.id == miss && abs(p.y) < .001) { cone = floorCone(p); }
     result += weight*direct(origin,g,bsdf,s,false,cone);
     var d = sampleBSDF(bsdf,sampleAt(s,10u),sampleAt(s,11u),sampleAt(s,12u));
-    if (cone.w > 0 && extra(s,24u) < .5) {
+    if (cone.w > 0 && extra(s,32u) < .5) {
       let c = 1-cone.w*sampleAt(s,10u);
       let v = circle(tau*sampleAt(s,11u))*sqrt(max(0.,1-c*c));
       let x = perpendicular(cone.xyz);

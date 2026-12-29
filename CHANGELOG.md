@@ -3,12 +3,14 @@
 ## Unreleased
 
 - Extend Studio Photoreal to imported WebGPU scenes and multi-slice animation.
-  Add paged readback, hardware calibration, explicit CPU recovery, optional
-  temporal filtering, resumable CPU takes and independent frame lanes.
+  Add paged readback, hardware calibration for stills and sequences,
+  explicit CPU recovery, optional temporal filtering, resumable CPU takes
+  and independent frame lanes.
 - Add opt-in dielectric transport, local haze, microdisplacement, refracted
   light proposals and edge-aware adaptive sampling. Keep CPU as the default.
-- Add three-view fitting and the `product` kit command, editable dynamics,
-  pressure and viscosity controls, involute gears, LOD helpers, compressed
+- Add three-view fitting, opt-in studio contours and the `product` kit command,
+  interrupted-write recovery, editable dynamics, pressure and viscosity
+  controls, involute gears, LOD helpers, compressed
   recipes and GLBs, and optional file-backed scene storage.
   [Reproduce the studies](benchmarks/advance/README.md).
 

@@ -47,6 +47,18 @@ async function main() {
   if (!Number.isInteger(pageKiB) || pageKiB < 1 || pageKiB > 65536)
     throw Error('PRISMA_WEBGPU_PAGE_KIB must be an integer from 1 to 65536');
   const pixels = width * width;
+  // Some software drivers fail after a long series of submissions. Diagnostic
+  // band jobs keep global pixel indices (and hence sampling) in a fresh device.
+  let firstPixel = 0, endPixel = pixels;
+  const band = args.indexOf('--band');
+  if (band >= 0) {
+    firstPixel = Number(args[band+1]);
+    endPixel = Number(args[band+2]);
+    if (!streaming || !args.includes('--pages') || slices !== 1 || !fallback ||
+        !Number.isInteger(firstPixel) || !Number.isInteger(endPixel) ||
+        firstPixel < 0 || firstPixel >= endPixel || endPixel > pixels)
+      throw Error('Invalid software validation band');
+  }
   const device = await adapter.requestDevice({ requiredLimits: {
     maxStorageBufferBindingSize: limit, maxBufferSize: limit,
   } });
@@ -75,7 +87,7 @@ async function main() {
         rowBytes = stride;
         // One bounded storage binding, even for 8K. For multi-page shutters,
         // keep accumulated pages on the host between poses, not all in VRAM.
-        pagePixels = Math.min(pixels, Math.floor(Math.min(limit,pageKiB*1024)/stride));
+        pagePixels = Math.min(endPixel-firstPixel, Math.floor(Math.min(limit,pageKiB*1024)/stride));
         if (!pagePixels) throw Error('Insufficient storage for Photoreal');
         const size = pagePixels*stride;
         sums = device.createBuffer({ size, usage: usage.STORAGE | usage.COPY_SRC | usage.COPY_DST });
@@ -106,16 +118,18 @@ async function main() {
       // With a single uniform exposure, each page is final as soon as it
       // comes back. Stage it in Python instead of allocating a second 3 GiB
       // frame here. Only a successful footer commits the staged readback.
-      const direct = streaming && args.includes('--pages') && slices === 1 && !adaptive && pixels > pagePixels;
+      if (band >= 0 && adaptive) throw Error('Adaptive sampling needs all neighbouring pixels');
+      const direct = band >= 0 || streaming && args.includes('--pages') && slices === 1 && !adaptive && pixels > pagePixels;
       const output = last && !direct ? (scratch ?? Buffer.allocUnsafe(pixels*stride)) : scratch;
-      const info = { ...meta, pages: Math.ceil(pixels/pagePixels), page_bytes: pagePixels*stride,
+      const info = { ...meta, pages: Math.ceil((endPixel-firstPixel)/pagePixels),
+        ...(band >= 0 ? { first_pixel: firstPixel, end_pixel: endPixel } : {}), page_bytes: pagePixels*stride,
         scene_bytes: scene.size, reused_scene: Boolean(previous) && upload === 192, scene_upload_bytes: upload };
-      if (direct) await write(JSON.stringify({ ...info, readback_bytes: pixels*stride,
+      if (direct) await write(JSON.stringify({ ...info, readback_bytes: (endPixel-firstPixel)*stride,
         staged_pages: true }) + '\n');
       let begin = slice, until = adaptive ? Math.min(16,spp) : spp;
       for (;;) {
-        for (let page = 0; page < pixels; page += pagePixels) {
-          const stop = Math.min(page+pagePixels,pixels);
+        for (let page = firstPixel; page < endPixel; page += pagePixels) {
+          const stop = Math.min(page+pagePixels,endPixel);
           uniform[5] = page;
           if (begin > 0 && adaptive) queue.writeBuffer(sums,0,output.subarray(page*stride,stop*stride));
           else if (scratch && slice) queue.writeBuffer(sums,0,scratch.subarray(page*stride,stop*stride));

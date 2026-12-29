@@ -4,6 +4,7 @@ from bisect import bisect_right
 from fractions import Fraction
 from math import ceil, hypot
 
+from atomic_output import staged, write_once
 from model import fields, number, require, vector
 
 
@@ -76,9 +77,18 @@ def frame_key(model, opts, engine):
     photo = opts["photo"]
     if "hdri" in photo:
         assets.append(photo["hdri"])
-    for values in photo.get("textures", {}).values():
+    for _, values in sorted(photo.get("textures", {}).items()):
         assets.extend(values[k] for k in ("color", "roughness", "normal", "height") if k in values)
     selected = {k: v for k, v in opts.items() if k not in ("out", "resume", "shard", "shards")}
+    if "start" in selected:
+        # Take identity is about pixels, not scheduling. Calibration keys
+        # are separate and must still cover the machine and core count.
+        selected.pop("workers", None)
+        selected.update(device=opts.get("device", "cpu"), shutter=float(opts.get("shutter", .5)),
+                        slices=opts.get("slices", 8), temporal=opts.get("temporal", False),
+                        allow_software=opts.get("allow_software", False))
+        for name in ("start", "end", "fps"):
+            selected[name] = float(selected[name])
     digest = hashlib.sha256(model.serialized)
     digest.update(json.dumps(selected, sort_keys=True, allow_nan=False).encode())
     # Include the worker's recipe compiler, generators and image encoders.
@@ -99,16 +109,28 @@ def resume_records(folder, key, frames):
     from hashlib import sha256
     import json
 
-    if not any(folder.iterdir()):
-        with (folder / "take.json").open("x") as f:
-            json.dump({"key": key, "frames": frames}, f)
-        return {}
-    manifest = folder / "take.json"
-    require(not manifest.is_symlink() and manifest.is_file() and
-            json.loads(manifest.read_text()) == {"key": key, "frames": frames}, "resume take mismatch")
-    done = {}
+    entries = []
     for path in folder.iterdir():
+        if staged(path.name):
+            # Other workers can be linking and unlinking their temporary
+            # files concurrently. Do not follow or delete stale names.
+            require(not path.is_symlink() and (path.is_file() or not path.exists()),
+                    "unsafe staged entry")
+            continue
         require(path.is_file() and not path.is_symlink(), "unsafe resume entry")
+        entries.append(path)
+    manifest = folder / "take.json"
+    expected = {"key": key, "frames": frames}
+    if not entries:
+        try:
+            write_once(manifest, json.dumps(expected).encode())
+            return {}
+        except FileExistsError:
+            pass  # Concurrent shard began the take. Verify its identity below.
+    require(not manifest.is_symlink() and manifest.is_file() and
+            json.loads(manifest.read_text()) == expected, "resume take mismatch")
+    done = {}
+    for path in entries:
         if path == manifest:
             continue
         require(path.suffix in (".png", ".json") and path.stem.startswith("frame-")

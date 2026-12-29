@@ -55,6 +55,7 @@ def definitions():
                 mode=dict(type="string", enum=["lathe", "loft", "hull", "inflate", "auto"]),
                 height=dict(type="number", minimum=1, maximum=2000),
                 threshold=dict(type="integer", minimum=1, maximum=255),
+                studio_contour=dict(type="boolean", description="Single solid subject on a smooth background."),
             ),
             ["png"],
         ),
@@ -90,7 +91,7 @@ def call(session, params):
         require(isinstance(args["subject"], str), "invalid subject")
         return [text(study(args["subject"]))]
     if name == "prisma_fit":
-        fields(args, "png", "mode side_png top_png height threshold")
+        fields(args, "png", "mode side_png top_png height threshold studio_contour")
         threshold = count(args.get("threshold", 32), 1, 255)
 
         def reference(key):
@@ -98,7 +99,7 @@ def call(session, params):
             require(isinstance(encoded, str), "expected a base64 PNG")
             raw = b64decode(encoded, validate=True)
             require(raw.startswith(b"\x89PNG\r\n\x1a\n"), "expected PNG bytes")
-            return Reference(raw, threshold)
+            return Reference(raw, threshold, studio_contour=args.get("studio_contour", False))
 
         front = reference("png")
         side = reference("side_png") if "side_png" in args else None
@@ -152,7 +153,7 @@ def call(session, params):
             from create import lighting, ROOT
 
             box = status["bounds_mm"]
-            span = max(b - a for a, b in zip(box, box[3:]))
+            span = min(1200, max(2, max(b - a for a, b in zip(box, box[3:]))))
             if "subject" in args:
                 from examples.create.studies import studio_lights
 

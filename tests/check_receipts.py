@@ -13,14 +13,15 @@ BENCH = ROOT / "benchmarks/next"
 sys.path.insert(0, str(BENCH))
 from receipts import brief, capture_indices
 from schedule import read_take
+from sequence import controls as cpu_blocks, score
 from budgets import compare_glass
 
 
-def shoot(folder, *modes):
+def shoot(folder, *modes, start=24, count=2):
     subprocess.run([sys.executable, BENCH / "takes.py", "--out", folder, "--cases", "perfume",
                     "--modes", *modes, "--no-history", "--edge-samples", "32", "--noise", ".16",
-                    "--width", "48", "--height", "32", "--frames", "2", "--workers", "2",
-                    "--first", "24"], check=True)
+                    "--width", "48", "--height", "32", "--frames", str(count), "--workers", "2",
+                    "--first", str(start)], check=True)
     return folder / "perfume.json"
 
 
@@ -117,6 +118,34 @@ with TemporaryDirectory() as tmp:
     bad = deepcopy(doc)
     bad["takes"][0]["frames"][1]["sha256"] = "0" * 64
     reject(take.parent, bad, controls)
+    # The transition at 25 -> 26 is between two processes. Score that change
+    # too, and compare against four frames captured without a restart.
+    modes = ("fixed", "adaptive", "reference")
+    full = shoot(root / "uncut", *modes, count=4)
+    tail = shoot(root / "tail", *modes, start=26)
+    settings = dict(case="perfume", first=24, frames=4, width=48, height=32,
+                    fps=24, shutter=.42, slices=2, worker=doc["worker_sha256"], noise=.16, edge_samples=32)
+    def load(paths, request=settings):
+        return cpu_blocks(paths, request)[0]
+    rows, scores = score(load([tail, controls, take]), settings)
+    assert (rows, scores) == score(load([full]), settings)
+    assert [r["frame"] for r in rows] == [24, 25, 26, 27]
+    assert all(("residual_change" in r["adaptive"]) == (r["frame"] > 24) for r in rows)
+    original = json.loads(full.read_bytes())
+    for base in original["takes"][:2]:
+        measured = dict(scores[base["mode"]])
+        measured.pop("within_5_percent", None)
+        measured["peak_rmse_frame"] -= 24
+        assert measured == base["quality"]
+    for files, req in (([tail, take], settings), ([tail, full], settings),
+                       ([joined, tail], dict(settings, noise=.13)),
+                       ([full], dict(settings, worker="wrong")), ([tail], settings)):
+        try:
+            load(files, req)
+        except ValueError:
+            continue
+        raise AssertionError("accepted overlapping, incomplete or mismatched sequence")
+    print("PASS 4 frames: uncut = disjoint, including the middle transition")
     ref = json.loads(controls.read_bytes())
     ref["takes"][1]["seed"] = 229
     controls.write_text(json.dumps(ref))

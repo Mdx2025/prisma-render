@@ -138,15 +138,19 @@ def compare(folder, actual, reference, args, *, reference_folder=None):
                 and sha256(crop.read_bytes()).hexdigest() == event["sha256"], "frame changed")
         event["quality"], prior = residuals(crop, gt, args.width, args.height, prior)
     measurements = [e["quality"] for e in actual["frames"]]
+    actual["quality"] = quality_summary(measurements)
+
+
+def quality_summary(measurements):
     summary = {k: quantiles(q[k] for q in measurements if k in q) for k in QUALITY}
     summary["edge_ratio_min"] = min(q["edge_ratio"] for q in measurements)
     summary["edge_ratio_max"] = max(q["edge_ratio"] for q in measurements)
-    summary["peak_rmse_frame"] = max(range(args.frames), key=lambda i: measurements[i]["rmse"])
+    summary["peak_rmse_frame"] = max(range(len(measurements)), key=lambda i: measurements[i]["rmse"])
     summary["strict"] = (summary["rmse"]["maximum"] <= 2.5
                          and .8 <= summary["edge_ratio_min"] and summary["edge_ratio_max"] <= 1.15
                          and summary["residual_change"]["median"] <= 2
                          and summary["residual_change"]["maximum"] <= 3.5)
-    actual["quality"] = summary
+    return summary
 
 
 def paired_quality(fixed, proposed):

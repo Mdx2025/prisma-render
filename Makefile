@@ -247,6 +247,8 @@ check-next: build/studio
 	python3 tests/check_components.py
 	python3 tests/check_ballots.py
 	python3 tests/check_usage.py
+	python3 tests/check_predictions.py
+	python3 tests/check_receipts.py
 	python3 tests/check_rect.py
 
 build/check-pour: benchmarks/next/pour.cpp $(HEADERS) | build

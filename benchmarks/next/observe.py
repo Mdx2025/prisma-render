@@ -143,10 +143,13 @@ def observe(key, request, scene, result, worker, index):
             and result["prompt_sha256"] == sha256(prompt(scene, request, key["method"], brief).encode()).hexdigest(),
             "wrong stimulus, model, budget or trial")
     policy = "fixed client, offline numeric edits only" + (" (editing brief)" if brief else "")
+    catalog = result.get("catalog", False)
+    require(type(catalog) is bool and (not catalog or brief and "grammar_sha256" in result),
+            "catalog requires the same constrained editing brief")
     if "grammar_sha256" in result:
-        require(result["grammar_sha256"] == sha256(constraints(key["method"], scene).encode()).hexdigest(),
+        require(result["grammar_sha256"] == sha256(constraints(key["method"], scene, catalog).encode()).hexdigest(),
                 "wrong editing grammar")
-        policy += " (constrained syntax)"
+        policy += " (constrained syntax)" + (" (scene catalog)" if catalog else "")
     row = dict(key, run="cpu-%03d" % index, model=MODEL, budget=f"one prediction, {LIMIT} output tokens",
                policy=policy, currency="USD", cost_micros=0, image_micros=0,
                input_tokens=result["input_tokens"], output_tokens=result["output_tokens"], cached_tokens=0,
@@ -205,6 +208,8 @@ def main():
         graded = score(rows, worker)
     graded["runs"] = ledger(rows, graded["totals"])
     graded["structured"] = "grammar_sha256" in result
+    if result.get("catalog"):
+        graded["catalog"] = True
     graded.update(projection="brief" if result.get("brief") else "full",
                   model=MODEL, model_sha256=SHA, predictions_sha256=sha256(raw).hexdigest(),
                   worker_sha256=sha256((ROOT/"build/studio").read_bytes()).hexdigest(),

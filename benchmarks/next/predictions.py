@@ -47,11 +47,15 @@ def prompt(source, request, method, brief=False):
             f"<|im_start|>user\n{wire(source)}\n{request}<|im_end|>\n<|im_start|>assistant\n")
 
 
-def constraints(method, source):
+def constraints(method, source, catalog=False):
     """Constrain only the syntax and tool availability in the frozen prompt."""
     base = Path(__file__).with_name("edits.gbnf").read_text(encoding="utf-8")
     if method == "session" and any(k.endswith("_cap") for k in source["parts"]):
-        return base.replace("copy | control", "copy | control | adjust")
+        base = base.replace("copy | control", "copy | control | adjust")
+    if catalog:
+        from catalog import restrict
+
+        return restrict(base, editing_brief(source, {}))
     return base
 
 
@@ -61,9 +65,12 @@ def main():
     p.add_argument("out", type=Path)
     p.add_argument("--brief", action="store_true", help="use the first page of editing context in all three arms")
     p.add_argument("--structured", action="store_true", help="constrain edit syntax rather than JSON only")
+    p.add_argument("--catalog", action="store_true", help="restrict paths to the same scene page for every arm")
     p.add_argument("--first", type=int, default=0, help="zero-based starting row for resuming a capture")
     p.add_argument("--end", type=int, default=180, help="stop before this row")
     args = p.parse_args()
+    if args.catalog and not (args.structured and args.brief):
+        p.error("--catalog requires --structured --brief")
     if not 0 <= args.first < args.end <= 180:
         p.error("expected a nonempty subset of 0..179")
     h = sha256()
@@ -85,7 +92,8 @@ def main():
             # Do not let KV or prefix caching give the later arm an advantage.
             model.reset()
             model._ctx.kv_cache_clear()
-            rules = constraints(key["method"], source) if args.structured else lib.llama_grammar.JSON_GBNF
+            rules = (constraints(key["method"], source, args.catalog) if args.structured
+                     else lib.llama_grammar.JSON_GBNF)
             grammar = lib.LlamaGrammar.from_string(rules, verbose=False)
             seed = 3107 + key["trial"]
             start = perf_counter()
@@ -100,6 +108,8 @@ def main():
                        ms=elapsed, reason=choice["finish_reason"], answer=choice["text"])
             if args.structured:
                 row["grammar_sha256"] = sha256(rules.encode()).hexdigest()
+            if args.catalog:
+                row["catalog"] = True
             if args.brief:
                 row["brief"] = True
             f.write(json.dumps(row, separators=(",", ":"), allow_nan=False)+"\n")

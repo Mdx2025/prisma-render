@@ -8,7 +8,7 @@ import sys
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "benchmarks/next"))
 from observe import Session, changes, ledger, observe, wire
-from predictions import MODEL, SHA, prompt
+from predictions import MODEL, SHA, constraints, prompt
 from usage import actions, checkpoints, schedule, verified
 
 
@@ -27,6 +27,17 @@ def rejects(fn, *args):
         return
     raise AssertionError("expected rejection")
 
+
+for key, request, source in schedule():
+    language = constraints(key["method"], source, True)
+    assert request not in language and "assignment ::= (" in language
+    if key["task"] <= 5:
+        assert "parts.flacon_cap.height" in language and "flacon_dew47" not in language
+        assert ("copy | control | adjust" in language) == (key["method"] == "session")
+    if key["task"] == 11:
+        assert "parts.box_lock.pos.2" in language and "parts.box_lock.pos.3" not in language
+        assert "parts.box_lock.color" not in language and "materials.accent.color" in language
+        assert "1.15" not in language and "27.95" not in language
 
 with subprocess.Popen([root/"build/studio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
     worker = Session(proc)

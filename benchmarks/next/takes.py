@@ -17,6 +17,7 @@ from time import perf_counter
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "benchmarks/advance"), str(ROOT / "studio"), str(ROOT)]
 import motion
+from animation import frame_count
 from cli import Session
 from create import orbit
 from examples.create.studies import studio_lights
@@ -78,6 +79,15 @@ def configure(session, case, args):
     return opts
 
 
+def exclusive_end(first, n):
+    # CLI start and end are independent decimal inputs. Moving end down
+    # just one ULP still creates five frames for 16:20. End halfway between
+    # the last center and the next one. Poses and shutter stay unchanged.
+    end = (first + n - .5) / 24
+    require(frame_count(first/24, end, 24) == n, "inexact shot boundary")
+    return end
+
+
 def render(session, args, case, opts, label, repeat=0, warmup=False):
     ref = label in ("reference", "repeat")
     adaptive = label == "adaptive"
@@ -93,7 +103,7 @@ def render(session, args, case, opts, label, repeat=0, warmup=False):
     folder = args.out/case/(label+"-"+str(repeat)+("-warmup" if warmup else ""))
     output = StringIO()
     params = dict(opts, width=args.width, height=args.height, start=args.first/24,
-                  end=math.nextafter((args.first+n)/24, 0), fps=24, shutter=.42, slices=2, spp=samples,
+                  end=exclusive_end(args.first, n), fps=24, shutter=.42, slices=2, spp=samples,
                   workers=args.workers if device == "cpu" else 0, profile=True,
                   temporal=not ref and label != "no_history" and not args.no_history, photo=photo, device=device,
                   out=str(folder))

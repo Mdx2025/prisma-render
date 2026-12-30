@@ -15,6 +15,8 @@ from receipts import brief, capture_indices
 from schedule import read_take
 from sequence import controls as cpu_blocks, score
 from budgets import compare_glass
+from takes import exclusive_end
+from animation import frame_count
 
 
 def shoot(folder, *modes, start=24, count=2):
@@ -33,6 +35,11 @@ def reject(root, data, controls):
     raise AssertionError("accepted an invalid camera, seed, budget or receipt")
 
 
+for first_frame in range(48):
+    for count in range(1, 49-first_frame):
+        assert frame_count(first_frame/24, exclusive_end(first_frame, count), 24.) == count
+
+
 assert list(capture_indices(24, 4, 0, 48, False)) == [24, 25, 26, 27]
 assert list(capture_indices(24, 4, 24, 4, True)) == [0, 1, 2, 3]
 for bad_range in ((24, 4, 0, 48, True), (1, 4, 2, 8, False), (4, 6, 2, 7, False),
@@ -45,6 +52,8 @@ for bad_range in ((24, 4, 0, 48, True), (1, 4, 2, 8, False), (4, 6, 2, 7, False)
 
 with TemporaryDirectory() as tmp:
     root = Path(tmp)
+    middle = json.loads(shoot(root / "middle", "fixed", start=16, count=4).read_bytes())
+    assert [round(ev["time"]*24) for ev in middle["takes"][0]["frames"]] == [16, 17, 18, 19]
     vertex = root/"vertex"
     subprocess.run([sys.executable, BENCH/"takes.py", "--out", vertex, "--cases", "field",
                     "--modes", "reference", "fixed", "vertex", "--width", "48", "--height", "27",

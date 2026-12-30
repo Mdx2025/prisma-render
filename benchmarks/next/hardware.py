@@ -19,7 +19,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 
-from takes import CASES, ROOT, Session, configure, decode_png, require
+from takes import CASES, ROOT, Session, configure, decode_png, exclusive_end, require
 import device
 
 
@@ -81,7 +81,7 @@ struct Ground {""")
 def capture(session, options, args, label, device_name, batch, passes):
     os.environ.update(PRISMA_WEBGPU_BATCH=str(batch), BVH_PASSES=str(passes))
     start = args.first/24
-    end = math.nextafter((args.first+args.frames)/24, 0)
+    end = exclusive_end(args.first, args.frames)
     rig = dict(options["photo"])
     if args.adaptive:
         rig.update(noise=args.noise, edge_samples=min(args.spp, args.edge_samples))

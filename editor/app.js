@@ -671,8 +671,16 @@ function vecRow(label, values, onCommit, step) {
 }
 
 async function commitEdit(body) {
+  const previousNotice = toastTimer;
   try {
     const r = await api.edit(body);
+    // A corrected value can be accepted while its earlier rejection is
+    // still visible. Leave any newer message from another action alone.
+    if (body.target === 'bottle' && toastTimer === previousNotice) {
+      clearTimeout(toastTimer);
+      ui.toast.className = 'toast';
+      ui.toast.textContent = '';
+    }
     updateTelemetry(r);
     if (r.gpu_only && r.gpu_only.length) toast(`${r.gpu_only.join(', ')}: WebGPU PBR only, not read by the CPU worker`, 'info');
     await refresh();

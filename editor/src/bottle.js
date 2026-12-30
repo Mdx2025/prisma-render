@@ -89,6 +89,9 @@ export function bottleDialog(accept) {
   }
   dialog.addEventListener('cancel', e => { if (pending) e.preventDefault(); });
   dialog.addEventListener('close', () => {
+    // A close event runs in a later task. A new import may already have
+    // reopened this dialog and started decoding a different file.
+    if (dialog.open) return;
     epoch++;
     form.reset();
     canvas.hidden = true;
@@ -123,6 +126,7 @@ export function bottleDialog(accept) {
     }
   });
   return file => {
+    form.reset();
     dialog.showModal();
     preview(file);
   };

@@ -24,6 +24,11 @@ python3 editor/server.py --port 8765      # or --port 0 for a free port
   it (kill after 3 s) and prints `STOPPED`. The worker also has
   `PR_SET_PDEATHSIG`, so it dies if the server is killed hard.
 - `make check-editor` runs `tests/check_editor.py`, the end-to-end check below.
+- With `build/studio` and Playwright 1.56.1 with Chromium installed,
+  `node tests/bottle-editor.cjs` checks a rapid dialog close and
+  reopen, rejection of a level that reaches the stopper, correction and
+  undo. Set `PRISMA_CHROMIUM` to use a specific Chromium executable.
+  The test starts and closes its own loopback server on a free port.
 
 ### Native studies without WebGL or WebGPU
 

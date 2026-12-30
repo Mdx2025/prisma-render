@@ -1,6 +1,7 @@
 """Compare bottle recipes with fixed cameras. The fitter only receives the front PNG."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -150,16 +151,28 @@ def main():
     parser.add_argument("--width", type=int, default=256)
     parser.add_argument("--spp", type=int, default=16)
     args = parser.parse_args()
-    args.out.mkdir(parents=True)
     cases = [("flask", None), ("vial", None)] + [(p.stem, p) for p in args.photos]
+    require(len({name for name, _ in cases}) == len(cases), "each input needs a distinct case name")
+    annotation = read(args.labels) if args.labels else {}
+    labels = annotation["bottles"] if args.labels else {}
+    hashes = annotation.get("source_sha256", {})
+    if "source_sha256" in annotation:
+        require(hashes.keys() == labels.keys(), "missing source hashes in annotation")
+    require(labels.keys() <= {p.name for p in args.photos}, "missing a labelled photograph")
+    sources = {path.name: sha256(path.read_bytes()).hexdigest() for path in args.photos}
+    require(all(sources[k] == v for k, v in hashes.items()), "different photograph under a labelled name")
+    args.out.mkdir(parents=True)
     results = {}
     with subprocess.Popen([ROOT / "build/studio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as w:
         session = Session(w)
         for case, source in cases:
             results[case] = trial(session, case, source, args.out, args.width, args.spp)
+            if source is not None:
+                digest = sha256(source.read_bytes()).hexdigest()
+                require(digest == sources[source.name], "photograph changed during fitting")
+                results[case]["input_sha256"] = digest
             print(case, results[case], flush=True)
     if args.labels:
-        labels = read(args.labels)["bottles"]
         for name, marks in labels.items():
             result = results[Path(name).stem]
             if "error" in result:

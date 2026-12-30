@@ -14,6 +14,16 @@ from schedule import read_take
 from takes import CASES, paired_quality, quality_summary, require, residuals
 
 
+def adaptive_count(event, settings):
+    """Equal budgets need not produce the same stopping mask on two devices."""
+    pixels = settings["width"] * settings["height"]
+    count = event["samples_taken"]
+    require(type(count) is int and 0 < count <= pixels * 192
+            and abs(event["mean_spp"] - count / pixels) <= .000501,
+            "inconsistent adaptive sample count")
+    return count
+
+
 def controls(paths, settings):
     keys = ("case", "width", "height", "fps", "shutter", "slices")
     frames = {mode: {} for mode in ("reference", "fixed", "adaptive")}
@@ -47,11 +57,12 @@ def controls(paths, settings):
             for i, event in enumerate(take["frames"]):
                 require(start+i not in frames[mode], "overlapping CPU poses")
                 png = checked(folder/f"frame-{i:04d}.png", event, i, data["fps"], start, "cpu")
-                frames[mode][start+i] = (png, event["sha256"])
+                count = adaptive_count(event, settings) if adaptive else None
+                frames[mode][start+i] = (png, event["sha256"], count)
         require(used, "unused report or stateful controls")
         reports.append(dict(first=start, count=n, modes=used, threads=data["workers"], sha256=sha256(raw).hexdigest()))
     for arm in frames.values():
-        require(set(arm) == set(span) and len({digest for _, digest in arm.values()}) == len(span),
+        require(set(arm) == set(span) and len({digest for _, digest, _ in arm.values()}) == len(span),
                 "missing coverage or repeated CPU frames")
     return frames, reports
 
@@ -75,6 +86,7 @@ def score(frames, settings):
     if "gpu" in frames:
         for i, row in zip(span, rows):
             q, _ = residuals(frames["gpu"][i][0], frames["adaptive"][i][0], width, height, None)
+            row["samples_taken"] = {arm: frames[arm][i][2] for arm in ("adaptive", "gpu")}
             row["parity"] = dict(rmse=q["rmse"], peak=q["peak"], within_two=q["within_two"],
                                  passed=q["rmse"] <= 1 and q["within_two"] >= .995)
     return rows, summaries
@@ -94,7 +106,8 @@ def sequence(capture, paths):
     digest = sha256(raw).hexdigest()
     require(clock["report_sha256"] == digest, "capture changed")
     imgs, reports = controls(paths, settings)
-    imgs["gpu"] = {i: (checked(capture/"B0"/f"frame-{i:04d}.png", event, i, 24, 0, "gpu"), event["sha256"])
+    imgs["gpu"] = {i: (checked(capture/"B0"/f"frame-{i:04d}.png", event, i, 24, 0, "gpu"),
+                       event["sha256"], adaptive_count(event, settings))
                    for i, event in enumerate(take["frames"])}
     rows, summary = score(imgs, settings)
     return dict(case=scene, width=1920, height=1080, worker=identity["worker"], shader=identity["shader"],
@@ -113,7 +126,7 @@ def main():
     result = sequence(args.capture, args.controls)
     with args.out.open("x") as f:
         print(json.dumps(result, indent=2, allow_nan=False), file=f)
-    print("Matched-sample parity:", result["parity_frames"], "/ 48")
+    print("Matched-budget parity:", result["parity_frames"], "/ 48")
     print("Within 5% of fixed:", result["quality"]["gpu"]["within_5_percent"])
     print("Single-take time:", result["timing"], "absolute quality:", result["quality"]["gpu"]["strict"])
     require(result["parity_frames"] == 48, "device parity failed; see report")

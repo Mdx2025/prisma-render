@@ -12,6 +12,8 @@ from statistics import median
 import json
 import math
 
+from cohorts import RESERVED, FOLLOWUP, PITCH, MASK
+
 ROOT = Path(__file__).resolve().parent / "results"
 METHODS = ("mcp", "live", "session")
 
@@ -29,31 +31,61 @@ def lines(name):
     return [json.loads(s) for s in (ROOT / (name + ".jsonl")).read_bytes().splitlines()]
 
 
-def original_frames():
-    """Compare pre- and post-motion controls with the same baseline PNG bytes."""
-    cases = {"Field", "Wish", "Lens", "Bloom", "Tide"}
+def square_hashes(name, rows):
+    """Check each worker pair before considering any previous run."""
+    cases = ("Lens", "Field", "Bloom", "Wish", "Tide")
+    jobs = [[f"build/originals/{case}.json", f"build/originals/{case}-lit.json"] for case in cases]
+    check(rows and rows[0]["event"] == "host" and rows[0]["host"], name + ": missing host")
+    p = rows[0]["parameters"]
+    check(p["job"] == jobs and p["width"] == 1080 and p["spp"] == 192
+          and p["format"] == "png" and p["workers"] == 16 and p["runs"] == 1
+          and p["warmup"] == 0 and p["base"] != p["candidate"], name + ": incorrect control settings")
+    frames = [r for r in rows if r["event"] == "frame"]
+    reports = [r for r in rows if r["event"] == "median"]
+    check(len(frames) == 2*len(cases) and len(reports) == len(cases)
+          and {r["case"] for r in reports if r["identical"] is True} == set(cases),
+          name + ": incomplete pair or changed image")
     hashes = {}
-    for name in ("square", "square-final"):
-        rows = lines(name)
-        p = rows[0]["parameters"]
-        check(rows[0]["event"] == "host" and p["width"] == 1080 and p["spp"] == 192
-              and p["format"] == "png" and p["workers"] == 16 and p["runs"] == 1
-              and p["warmup"] == 0, name + ": incorrect control settings")
-        frames = [r for r in rows if r["event"] == "frame"]
-        reports = [r for r in rows if r["event"] == "median"]
-        check(len(frames) == 2*len(cases) and len(reports) == len(cases)
-              and {r["case"] for r in reports if r["identical"] is True} == cases,
-              name + ": incomplete pair or changed image")
-        for case in cases:
-            pair = [r for r in frames if r["case"] == case]
-            check({r["tag"] for r in pair} == {"base", "candidate"}, "missing arm: " + case)
-            for r in pair:
-                digest = r["sha256"]
-                check(r["trial"] == 0 and len(bytes.fromhex(digest)) == 32
-                      and hashes.setdefault(case, digest) == digest,
-                      name + ": mismatched PNG digest for " + case)
+    for case in cases:
+        pair = [r for r in frames if r["case"] == case]
+        check({r["tag"] for r in pair} == {"base", "candidate"}, "missing arm: " + case)
+        for r in pair:
+            digest = r["sha256"]
+            check(r["trial"] == 0 and len(bytes.fromhex(digest)) == 32
+                  and hashes.setdefault(case, digest) == digest,
+                  name + ": mismatched PNG digest for " + case)
     check(len(set(hashes.values())) == len(cases), "duplicated original")
-    return sorted(hashes)
+    return rows[0]["host"], hashes
+
+
+def channel_errors(study, first, second):
+    """Bind the decoded-channel comparison to the two paired runs."""
+    channels = 1080 * 1080 * 3
+    check(study["hosts"] == [first[0], second[0]] and first[0] != second[0]
+          and study["width"] == study["height"] == 1080
+          and study["cases"].keys() == first[1].keys() == second[1].keys(), "different square controls")
+    changed = 0
+    for case, row in study["cases"].items():
+        check(row["png"] == [first[1][case], second[1][case]] and len(row["rgb"]) == 2
+              and all(len(bytes.fromhex(d)) == 32 for d in row["rgb"]), "wrong square input")
+        hist = row["absolute_channel_errors"]
+        check(all(k == str(int(k)) and 0 <= int(k) <= 255 and type(n) is int and n > 0
+                  for k, n in hist.items()) and sum(hist.values()) == channels, "wrong channel counts")
+        mse = sum(int(k)**2 * n for k, n in hist.items()) / channels
+        check((row["rgb"][0] == row["rgb"][1]) == (mse == 0)
+              and math.isclose(math.sqrt(mse), row["rmse"]), "inconsistent decoded error")
+        changed += channels - hist.get("0", 0)
+    return changed
+
+
+def original_frames():
+    """Compare to historical PNGs only in their original build environment."""
+    reference = square_hashes("square", lines("square"))
+    for name in ("square-final", "square-release"):
+        check(square_hashes(name, lines(name)) == reference, name + ": changed host or control image")
+    other = square_hashes("square-alternate", lines("square-alternate"))
+    channel_errors(document("square-pixels"), reference, other)
+    return sorted(reference[1])
 
 
 def editing(name="agents"):
@@ -174,45 +206,91 @@ def language(projection, report):
     return dict(rates=table, reduction=gain, best=best, target=passed)
 
 
-def fitting():
-    tests = document("bottles")
+def fitting(tests=None):
+    if tests is None:
+        tests = document("bottles")
     synth = [tests[case] for case in ("flask", "vial")]
-    real = [r for r in tests.values() if "boundaries_pass" in r]
-    check(len(real) == 3, "expected three development photographs")
+    annotation = json.loads((ROOT.parent / "annotations.json").read_bytes())
+    labels = annotation["bottles"]
+    real = {k: r for k, r in tests.items() if "boundaries_pass" in r}
+    check(len(real) == 3 and set(real) == {Path(k).stem for k in labels}, "wrong development photographs")
+    check(len({bytes.fromhex(r["input_sha256"]) for r in real.values()}) == 3 and
+          all(len(r["input_sha256"]) == 64 for r in real.values()), "duplicate or missing source image")
+    for name, marks in labels.items():
+        r = real[Path(name).stem]
+        check(r["input_sha256"] == annotation["source_sha256"][name], "changed development photograph")
+        if "error" in r:
+            check(r["boundaries_pass"] is False, "counted a rejected photo")
+            continue
+        obs = r["observed"]
+        keys = ("top", "cap_end", "liquid_line", "bottom")
+        errors = [abs(obs[k] / obs["image_height"] - m) for k, m in zip(keys, marks)]
+        check(len(errors) == 4 and errors == r["boundary_errors"] and
+              r["boundaries_pass"] is all(e <= t for e, t in zip(errors, (.03, .03, .05, .03))),
+              "incorrect photo boundaries")
     def edits(obj):
         return (obj["glb_identical"] and obj["undo_identical"] and abs(obj["seat_error_mm"]) <= .1
                 and obj["level_delta_mm"] == 5 and obj["clearance_mm"] >= 0)
     def visible(row):
-        for angle, threshold in [("0", .90), ("45", .85)]:
+        for angle in ("0", "45"):
             parts = row["iou"][angle]
             check(set(parts) == {"cap", "shell", "fill"}, "missing projected part")
-            if min(parts.values()) < threshold:
-                return False
-        return True
+            check(all(0 <= x <= 1 for x in parts.values()), "invalid projected overlap")
+        score = min(row["iou"]["0"].values()) >= .90 and min(row["iou"]["45"].values()) >= .85
+        check(row["shape_pass"] is score, "wrong synthetic result")
+        return score
     passed = sum(visible(r) and edits(r) for r in synth)
-    photos = sum(bool(r["boundaries_pass"] and edits(r)) for r in real)
+    photos = sum(bool(r["boundaries_pass"] and edits(r)) for r in real.values())
     return dict(synthetic=passed, photos=photos, pilot=passed == 2 and photos >= 2)
 
 
 def holdout(name, side, count):
-    a = document(name)
+    cases = FOLLOWUP if name == "followup" else RESERVED
+    return check_holdout(document(name), document(side), cases, count)
+
+
+def check_holdout(a, b, cases, count):
+    family = {i: key for key, group in cases.items() for i in group}
+    check(len(a["results"]) == 2*count and a["pitch"] == PITCH and a["mask_threshold"] == MASK
+          and a["material_votes"] is None, "wrong cohort, camera, mask or unmeasured vote")
+    tasks = {"container": {"lid", "finish", "camera"}, "mug": {"turn", "finish", "camera"},
+             "carton": {"depth", "finish", "duplicate"}}
     ids = {}
     for route in ("existing", "parts"):
         rows = [r for r in a["results"] if r["route"] == route]
         ids[route] = {r["id"] for r in rows}
         check(len(rows) == len(ids[route]) == a["count"] == count, "unbalanced holdout")
+        check(ids[route] == family.keys(), "changed case identifiers")
         for r in rows:
-            check(r["joint"] == (r["shape"] and r["edited"]), "joint result split across objects")
-            if "edits" in r:
-                check(len(r["edits"]) == 3 and r["edited"] == all(r["edits"].values()), "edits")
+            kind = family[r["id"]]
+            check(r["family"] == kind, "changed family")
+            check(r["joint"] is (r["shape"] and r["edited"]), "joint result split across objects")
+            if "error" in r:
+                check(r["shape"] is False and r["edited"] is False, "counted a rejection")
+                continue
+            check(r["edits"].keys() == tasks[kind] and all(type(v) is bool for v in r["edits"].values())
+                  and r["edited"] is all(r["edits"].values()), "wrong edit outcomes")
+            views = r["iou"]
+            check(views.keys() == {"0", "45", "90"} and all(0 <= x <= 1 for x in views.values())
+                  and len(bytes.fromhex(r["recipe_sha256"])) == 32, "bad overlap or recipe digest")
+            passed = views["45"] >= .85 and (kind == "container" or views["90"] >= .85)
+            check(r["views_pass"] is passed, "wrong view result")
+            # The baseline lathe has no separate cap, even with high silhouette overlap.
+            complete = kind != "container" or route == "parts"
+            if kind == "mug":
+                complete = r["handle_pixels"] >= max(80, .35*r["reference_handle_pixels"])
+            check(r["shape"] is (complete and passed), "incorrect opening, cap or shape result")
         for k in ("shape", "edited", "joint"):
             check(sum(r[k] for r in rows) == a["totals"][route][k], "wrong holdout total")
     check(ids["existing"] == ids["parts"], "different products")
-    b = document(side)
     check(b["assisted"] and b["scored_view"] == 45 and b["inputs"] == [0, 90], "wrong side test")
     boxes = [r for r in a["results"] if r["route"] == "parts" and r["family"] == "carton"]
     check({r["id"] for r in boxes} == {r["id"] for r in b["boxes"]} and
           len(b["boxes"]) == 4, "wrong carton set")
+    for box in b["boxes"]:
+        check(box["edits"].keys() == tasks["carton"] and 0 <= box["iou_45"] <= 1
+              and len(set(box["reference_sha256"])) == len(box["reference_sha256"]) == 2
+              and box["observed"]["depth_source"] == "front_side", "wrong assisted measurements")
     assisted = sum(row["iou_45"] >= .85 and all(row["edits"].values()) for row in b["boxes"])
     return dict(products=count, **a["totals"], with_side=assisted, material_votes=a["material_votes"])
 
@@ -473,6 +551,78 @@ def full_hd(name, variant="", *, recording=None, noise=None, edges=32):
                 all_under_10=max(times) < 10, quality_qualified=None)
 
 
+def matched_take(name, report):
+    """Recalculate the 48 pose and 47 transition summaries, not the pixels."""
+    key = "t4-48-" + name + "-overlap"
+    run = document(key)
+    clock = full_hd(name, "-overlap")
+    frames = run["groups"]["B"][0]["frames"]
+    check(report["case"] == name and report["overlap"] is True and report["temporal"] is False
+          and report["timing"] is clock["timing"] and report["adapter"] == frames[0]["adapter"]
+          and all(report[k] == run[k] for k in ("width", "height", "worker", "shader", "noise", "edge_samples"))
+          and (report["spp"], report["reference_spp"], report["seed"], report["reference_seed"]) == (192, 256, 0, 229)
+          and report["capture_sha256"] == document(key + "-time")["report_sha256"], "wrong full take")
+    covered = {arm: [] for arm in ("fixed", "adaptive", "reference")}
+    for block in report["blocks"]:
+        first, count = block["first"], block["count"]
+        check(type(first) is int and type(count) is int and 0 <= first and count >= 2 and first+count <= 48
+              and block["modes"] and set(block["modes"]) <= covered.keys()
+              and len(bytes.fromhex(block["sha256"])) == 32, "invalid block")
+        for arm in block["modes"]:
+            covered[arm].extend(range(first, first+count))
+    check(all(sorted(poses) == list(range(48)) for poses in covered.values()), "missing or overlapping blocks")
+    rows = report["rows"]
+    check(len(rows) == 48 and all(len({r["images"][arm] for r in rows}) == 48 for arm in covered),
+          "incomplete or repeated CPU images")
+    failed = []
+    for i, (row, event) in enumerate(zip(rows, frames)):
+        samples = row["samples_taken"]
+        check(row["frame"] == i and row["images"]["gpu"] == event["sha256"]
+              and all(len(bytes.fromhex(row["images"][k])) == 32 for k in covered)
+              and samples["gpu"] == event["samples_taken"] and set(samples) == {"gpu", "adaptive"}
+              and all(type(n) is int and 0 < n <= 1920*1080*192 for n in samples.values()), "mismatched pose")
+        p = row["parity"]
+        check(0 <= p["rmse"] <= p["peak"] <= 255 and 0 <= p["within_two"] <= 1
+              and p["passed"] is (p["rmse"] <= 1 and p["within_two"] >= .995), "wrong device parity")
+        # Both absolute errors use the same reference. Their difference
+        # cannot exceed the distance between the adaptive CPU and GPU images.
+        a, b = row["adaptive"]["rmse"], row["gpu"]["rmse"]
+        check(abs(a-b) - 1e-9 <= p["rmse"] <= a+b + 1e-9, "inconsistent reference or device errors")
+        if not p["passed"]:
+            failed.append(i)
+    check(report["parity_frames"] == 48-len(failed), "wrong parity count")
+    # The shorter tests preceded this comparison. Their raw PNGs and measured
+    # differences must still match, even across separately timed launches.
+    for source in (("prefix6", "tail-field") if name == "field" else ("glass6",)):
+        for prior in document("t4-parity-" + source)["checks"]:
+            row = rows[prior["frame"]]
+            check(row["images"]["adaptive"] == prior["cpu"] and row["images"]["gpu"] == prior["gpu"]
+                  and all(row["parity"][k] == prior[k] for k in row["parity"]), "changed parity control")
+    quality = report["quality"]
+    for arm in ("fixed", "adaptive", "gpu"):
+        q = quality[arm]
+        measurements = [r[arm] for r in rows]
+        check(all(("residual_change" in r) == (i > 0) for i, r in enumerate(measurements)),
+              "missing or unexpected transition")
+        check(all(0 <= r["rmse"] <= r["peak"] <= 255 and 0 <= r["within_two"] <= 1
+                  and 0 <= r["edge_mae"] < math.inf and 0 <= r.get("residual_change", 0) <= 510
+                  for r in measurements), "invalid RGB8 observation")
+        for k in ("rmse", "edge_mae", "residual_change"):
+            series = sorted(r[k] for r in measurements if k in r)
+            check(q[k] == dict(median=median(series), p95=series[math.ceil(.95*len(series))-1],
+                               maximum=max(series)), "incorrect frame statistics")
+        ratios = [r["edge_ratio"] for r in measurements]
+        check(0 <= min(ratios) == q["edge_ratio_min"] and max(ratios) == q["edge_ratio_max"] < math.inf
+              and q["peak_rmse_frame"] == max(range(48), key=lambda i: measurements[i]["rmse"]),
+              "incorrect contrast or peak")
+        strict_quality(q)
+        if arm != "fixed":
+            check(q["within_5_percent"] is within_margin(quality["fixed"], q), "wrong error margin")
+    return dict(frames=48, transitions=47, missed_parity=failed, timing=report["timing"],
+                within_5_percent=quality["gpu"]["within_5_percent"], strict=quality["gpu"]["strict"],
+                peak_rmse_frame=quality["gpu"]["peak_rmse_frame"])
+
+
 def research():
     water, mist, rig = map(lines, ("pour", "cloud", "face"))
     check([x["frame"] for x in water] == list(range(120)) and
@@ -548,6 +698,7 @@ def main():
                           offline_model=language_controls(),
                           research=research(), cpu_controls=controls, full_hd=gates,
                           low_budget=faster, overlapped=overlap, calibrated_glass=calibrated, sweeps=sweeps, parity=pixels,
+                          matched_takes={k: matched_take(k, document("sequence-" + k)) for k in gates},
                           warm_profiles_ms=profiles, precision=precision), indent=2, allow_nan=False), flush=True)
     if args.require_timing and not all(r["timing"] for r in gates.values()):
         raise SystemExit("Full HD timing gate not met")

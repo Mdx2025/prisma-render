@@ -14,6 +14,8 @@ sys.path.insert(0, str(BENCH))
 from receipts import brief, capture_indices
 from schedule import read_take
 from sequence import controls as cpu_blocks, score
+from assess import channel_errors, check_holdout, document, fitting, lines, matched_take, original_frames, square_hashes
+from cohorts import RESERVED, FOLLOWUP
 from budgets import compare_glass
 from takes import exclusive_end
 from animation import frame_count
@@ -35,9 +37,85 @@ def reject(root, data, controls):
     raise AssertionError("accepted an invalid camera, seed, budget or receipt")
 
 
+def rejected(fn, *args):
+    try:
+        fn(*args)
+    except ValueError:
+        return
+    raise AssertionError("accepted an altered benchmark observation")
+
+
+assert original_frames() == ["Bloom", "Field", "Lens", "Tide", "Wish"]
+study = document("square-pixels")
+hosts = [square_hashes(name, lines(name)) for name in ("square-release", "square-alternate")]
+assert channel_errors(study, *hosts) == 85
+rejected(channel_errors, study, *reversed(hosts))
+study["cases"]["Lens"]["absolute_channel_errors"]["0"] += 1
+rejected(channel_errors, study, *hosts)
+altered = lines("square-release")
+jobs = altered[0]["parameters"]["job"]
+jobs[0][1] = jobs[-1][1]
+rejected(square_hashes, "square-release", altered)
+for change in (dict(sha256="0"*64), dict(tag="candidate")):
+    altered = lines("square-release")
+    next(r for r in altered if r["event"] == "frame" and r["tag"] == "base").update(change)
+    rejected(square_hashes, "square-release", altered)
+
+
+pilot = document("bottles")
+assert fitting(pilot) == dict(synthetic=2, photos=2, pilot=True)
+for case, replacement in (
+    ("Grappa_Tradizione_Nonino_41_deg", dict(boundaries_pass=True)),
+    ("Homemade_limoncello", dict(boundary_errors=[0]*4)),
+    ("YlangYlangEssentialOil", dict(input_sha256="1"*64)),
+    ("flask", dict(shape_pass=False)),
+):
+    tampered = deepcopy(pilot)
+    tampered[case].update(replacement)
+    rejected(fitting, tampered)
+
+for case, extra, ids, count in (("holdout", "assisted", RESERVED, 12),
+                                ("followup", "followup-side", FOLLOWUP, 11)):
+    singles, assisted = document(case), document(extra)
+    check_holdout(singles, assisted, ids, count)
+    bad = deepcopy(singles)
+    bad["results"][0]["iou"]["45"] = 0
+    rejected(check_holdout, bad, assisted, ids, count)
+    bad = deepcopy(singles)
+    bad["material_votes"] = 12
+    rejected(check_holdout, bad, assisted, ids, count)
+    bad = deepcopy(assisted)
+    bad["boxes"][0]["edits"].clear()
+    rejected(check_holdout, singles, bad, ids, count)
+print("PASS photograph identity, boundaries, editing cohorts and assisted controls")
+
+
 for first_frame in range(48):
     for count in range(1, 49-first_frame):
         assert frame_count(first_frame/24, exclusive_end(first_frame, count), 24.) == count
+
+
+for scene in ("field", "perfume"):
+    recorded = document("sequence-" + scene)
+    summary = matched_take(scene, recorded)
+    assert summary["transitions"] == 47 and len(summary["missed_parity"]) == 48 - recorded["parity_frames"]
+    for change in (
+        lambda r: r["blocks"].pop(),
+        lambda r: r["rows"][4]["gpu"].pop("residual_change"),
+        lambda r: r["rows"][9]["images"].update(gpu="0"*64),
+        lambda r: r["rows"][7]["samples_taken"].update(gpu=0),
+        lambda r: r["rows"][8]["fixed"].update(within_two=1.1),
+        lambda r: r["rows"][9]["gpu"].update(peak=0),
+        lambda r: r["quality"]["fixed"]["edge_mae"].update(p95=0),
+        lambda r: r["rows"][5]["parity"].update(passed=not r["rows"][5]["parity"]["passed"]),
+    ):
+        altered = deepcopy(recorded)
+        change(altered)
+        try:
+            matched_take(scene, altered)
+        except ValueError:
+            continue
+        raise AssertionError("accepted a broken full-take receipt")
 
 
 assert list(capture_indices(24, 4, 0, 48, False)) == [24, 25, 26, 27]
@@ -153,6 +231,16 @@ with TemporaryDirectory() as tmp:
     assert [r["frame"] for r in rows] == [24, 25, 26, 27]
     assert all(("residual_change" in r["adaptive"]) == (r["frame"] > 24) for r in rows)
     original = json.loads(full.read_bytes())
+    bad = deepcopy(original)
+    bad["takes"][1]["frames"][0]["samples_taken"] += 1000
+    full.write_text(json.dumps(bad))
+    try:
+        load([full])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("accepted a changed adaptive sample count")
+    full.write_text(json.dumps(original))
     for base in original["takes"][:2]:
         measured = dict(scores[base["mode"]])
         measured.pop("within_5_percent", None)

@@ -95,10 +95,12 @@
     "glb_identical": true,
     "undo_identical": true,
     "clearance_mm": 0.1999999999999993,
-    "level_delta_mm": 5
+    "level_delta_mm": 5,
+    "input_sha256": "b7d7ca671366cdebedaf2e9053eaee7a97d60d1264979ef35960490f21d73fde"
   },
   "Grappa_Tradizione_Nonino_41_deg": {
     "error": "{\"ok\":false,\"error\":\"no distinct cap boundary: try a clearer front photograph\"}",
+    "input_sha256": "f740484544ced1e3bf1432780f937f52465e0e17c06aa2a571b5b0cc42988c09",
     "boundaries_pass": false
   },
   "Homemade_limoncello": {
@@ -124,6 +126,7 @@
     "undo_identical": true,
     "clearance_mm": 0.15810810810810771,
     "level_delta_mm": 5,
+    "input_sha256": "906ec7fa4dafd6128ecde186b87da0a7508d5f818ac916ec7c47c4d5fa7c8a7f",
     "boundary_errors": [
       0.0014749679075738119,
       0.0012618741976893472,
@@ -155,6 +158,7 @@
     "undo_identical": true,
     "clearance_mm": 0.1999999999999993,
     "level_delta_mm": 5,
+    "input_sha256": "3d44f14307b080638385e9f3a0a4bac5e1a14c773bb87c083083530324a8dea9",
     "boundary_errors": [
       0.0006875000000000075,
       0.010312500000000002,

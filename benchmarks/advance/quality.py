@@ -21,8 +21,9 @@ def decode(path, width):
     return decode_png(path.read_bytes(), width)
 
 
-def decode_png(data, width):
+def decode_png(data, width, height=None):
     """Read the RGB8, filter 0 PNGs produced by Studio, checking every CRC."""
+    height = width if height is None else height
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("invalid PNG")
     at, parts = 8, []
@@ -32,14 +33,14 @@ def decode_png(data, width):
         check = struct.unpack_from(">I", data, at + size + 8)[0]
         if zlib.crc32(kind + block) != check:
             raise ValueError("invalid checksum")
-        if kind == b"IHDR" and block != struct.pack(">IIBBBBB", width, width, 8, 2, 0, 0, 0):
-            raise ValueError("expected square Studio RGB8")
+        if kind == b"IHDR" and block != struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0):
+            raise ValueError("unexpected Studio RGB8 dimensions or format")
         if kind == b"IDAT":
             parts.append(block)
         at += size + 12
     raw = zlib.decompress(b"".join(parts))
     step = 1 + width * 3
-    if len(raw) != step * width or any(raw[::step]):
+    if len(raw) != step * height or any(raw[::step]):
         raise ValueError("unexpected PNG scanlines")
     return b"".join(raw[i + 1 : i + step] for i in range(0, len(raw), step))
 

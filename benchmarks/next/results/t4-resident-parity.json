@@ -1,0 +1,291 @@
+{
+  "case": "field",
+  "width": 192,
+  "height": 108,
+  "samples": 24,
+  "noise": 0,
+  "first": 24,
+  "frames": 3,
+  "slices": 2,
+  "fps": 24,
+  "worker": "5b106947b15610a8e63355d9e5e69f37d18a6286fd28363e2989cd606784c564",
+  "shader": "f258c99f965592a312491bf7125d9bec35d4260f0a1ae7e6385ed0f8bb84a9dd",
+  "host": "79ca55e9db1880011383b3639777323e2e9f2b319d6eb56e47361a840b85b557",
+  "replay": false,
+  "pairs": 1,
+  "resident": {
+    "resident.wgsl": "34bc81ed81e1b696bf48e91492b5e634e6e121139571fecd2709b68ef601b27f",
+    "resident.mjs": "cbb20956acfe5b0a279229580d74be442bf5f3114a2f28e404d8bfe8f4c34c2f"
+  },
+  "measured_shader": "f258c99f965592a312491bf7125d9bec35d4260f0a1ae7e6385ed0f8bb84a9dd",
+  "cpu_parity": [
+    {
+      "rmse": 0.008018753738744803,
+      "within_two": 1.0,
+      "peak": 1,
+      "passed": true
+    },
+    {
+      "rmse": 0.008965239227331983,
+      "within_two": 1.0,
+      "peak": 1,
+      "passed": true
+    },
+    {
+      "rmse": 0.005670115145331431,
+      "within_two": 1.0,
+      "peak": 1,
+      "passed": true
+    }
+  ],
+  "summary": {
+    "B": {
+      "process_median_s": 17.9516133799998,
+      "warm_median_ms": 808.6995,
+      "pass_median_ms": 76.021
+    }
+  },
+  "groups": {
+    "A": [],
+    "B": [
+      {
+        "label": "B0",
+        "batch": 16,
+        "query_passes": 1,
+        "wall_s": 17.9516133799998,
+        "frames": [
+          {
+            "ok": true,
+            "event": "frame",
+            "frame": 0,
+            "time": 1.0,
+            "bytes": 34831,
+            "backend": "vulkan",
+            "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+            "fallback": false,
+            "storage_limit_bytes": 2147483644,
+            "buffer_limit_bytes": 1099511627776,
+            "compute_submissions": 2,
+            "compute_dispatches": 11,
+            "queue_waits": 1,
+            "batch_size": 16,
+            "gpu_profile": {
+              "upload_host_ms": 87.232,
+              "record_submit_host_ms": 6.453,
+              "periodic_wait_host_ms": 171.38,
+              "copy_and_wait_host_ms": 106.468,
+              "upload_scene_bytes": 113064912,
+              "gpu_to_host_bytes": 331780,
+              "compute_pass_gpu_ms": 243.204
+            },
+            "resident": true,
+            "pages": 1,
+            "page_bytes": 995328,
+            "scene_bytes": 61584024,
+            "reused_scene": false,
+            "scene_upload_bytes": 51480888,
+            "readback_bytes": 331776,
+            "compute_readback_ms": 378.869,
+            "stages": {
+              "cpu_sample_ms": 0.0,
+              "ingest_ms": 0.257,
+              "resolve_ms": 0.0,
+              "temporal_ms": 8.207,
+              "display_ms": 1.028,
+              "packet_ms": 341.614,
+              "update_native_ms": 118.28,
+              "encode_ms": 1.472,
+              "write_ms": 0.298
+            },
+            "device": "gpu",
+            "reused": false,
+            "update_ms": 119.124,
+            "render_ms": 15842.344,
+            "total_ms": 15966.681,
+            "sha256": "a3be65e648f0b990cb2f53ef94624ffd382b493221c286141ce19a61fc41a884"
+          },
+          {
+            "ok": true,
+            "event": "frame",
+            "frame": 1,
+            "time": 1.0416666666666667,
+            "bytes": 34761,
+            "backend": "vulkan",
+            "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+            "fallback": false,
+            "storage_limit_bytes": 2147483644,
+            "buffer_limit_bytes": 1099511627776,
+            "compute_submissions": 2,
+            "compute_dispatches": 11,
+            "queue_waits": 1,
+            "batch_size": 16,
+            "gpu_profile": {
+              "upload_host_ms": 78.345,
+              "record_submit_host_ms": 0.861,
+              "periodic_wait_host_ms": 39.619,
+              "copy_and_wait_host_ms": 41.643,
+              "upload_scene_bytes": 102961776,
+              "gpu_to_host_bytes": 331780,
+              "compute_pass_gpu_ms": 76.021
+            },
+            "resident": true,
+            "pages": 1,
+            "page_bytes": 995328,
+            "scene_bytes": 61584024,
+            "reused_scene": false,
+            "scene_upload_bytes": 51480888,
+            "readback_bytes": 331776,
+            "compute_readback_ms": 161.401,
+            "stages": {
+              "cpu_sample_ms": 0.0,
+              "ingest_ms": 0.236,
+              "resolve_ms": 0.0,
+              "temporal_ms": 8.158,
+              "display_ms": 1.013,
+              "packet_ms": 319.573,
+              "update_native_ms": 108.095,
+              "encode_ms": 1.567,
+              "write_ms": 0.383
+            },
+            "device": "gpu",
+            "reused": false,
+            "update_ms": 108.945,
+            "render_ms": 721.922,
+            "total_ms": 836.443,
+            "sha256": "22e7268c6829e3ccfba23c95c58a309b5ac86a38f5a1b7c1ed2f48b7a3588a47"
+          },
+          {
+            "ok": true,
+            "event": "frame",
+            "frame": 2,
+            "time": 1.0833333333333333,
+            "bytes": 35029,
+            "backend": "vulkan",
+            "adapter": "NVIDIA: 580.82.07 580.82.7.0",
+            "fallback": false,
+            "storage_limit_bytes": 2147483644,
+            "buffer_limit_bytes": 1099511627776,
+            "compute_submissions": 2,
+            "compute_dispatches": 11,
+            "queue_waits": 1,
+            "batch_size": 16,
+            "gpu_profile": {
+              "upload_host_ms": 77.795,
+              "record_submit_host_ms": 0.844,
+              "periodic_wait_host_ms": 40.16,
+              "copy_and_wait_host_ms": 41.107,
+              "upload_scene_bytes": 102961776,
+              "gpu_to_host_bytes": 331780,
+              "compute_pass_gpu_ms": 76.021
+            },
+            "resident": true,
+            "pages": 1,
+            "page_bytes": 995328,
+            "scene_bytes": 61584024,
+            "reused_scene": false,
+            "scene_upload_bytes": 51480888,
+            "readback_bytes": 331776,
+            "compute_readback_ms": 160.774,
+            "stages": {
+              "cpu_sample_ms": 0.0,
+              "ingest_ms": 0.239,
+              "resolve_ms": 0.0,
+              "temporal_ms": 11.983,
+              "display_ms": 1.789,
+              "packet_ms": 300.626,
+              "update_native_ms": 99.555,
+              "encode_ms": 2.049,
+              "write_ms": 0.42
+            },
+            "device": "gpu",
+            "reused": false,
+            "update_ms": 100.442,
+            "render_ms": 672.962,
+            "total_ms": 780.956,
+            "sha256": "02b955625b8ddce86b94e04b9b2f006fa589af8dfcec6baa7a0d6832939396cb"
+          }
+        ]
+      }
+    ]
+  },
+  "cpu": {
+    "label": "cpu",
+    "batch": 0,
+    "query_passes": 0,
+    "wall_s": 5.3342493619998095,
+    "frames": [
+      {
+        "ok": true,
+        "event": "frame",
+        "frame": 0,
+        "time": 1.0,
+        "bytes": 34827,
+        "stages": {
+          "cpu_sample_ms": 2493.98,
+          "ingest_ms": 0.0,
+          "resolve_ms": 66.17,
+          "temporal_ms": 13.188,
+          "display_ms": 1.897,
+          "packet_ms": 0,
+          "update_native_ms": 183.842,
+          "encode_ms": 2.239,
+          "write_ms": 0.402
+        },
+        "device": "cpu",
+        "reused": false,
+        "update_ms": 184.827,
+        "render_ms": 2626.482,
+        "total_ms": 2814.296,
+        "sha256": "beffd17b70515fd27b03ff2be351b47d23ca46f9f77ed057449497ceae769fde"
+      },
+      {
+        "ok": true,
+        "event": "frame",
+        "frame": 1,
+        "time": 1.0416666666666667,
+        "bytes": 34762,
+        "stages": {
+          "cpu_sample_ms": 1092.631,
+          "ingest_ms": 0.0,
+          "resolve_ms": 35.203,
+          "temporal_ms": 7.638,
+          "display_ms": 1.028,
+          "packet_ms": 0,
+          "update_native_ms": 130.418,
+          "encode_ms": 2.208,
+          "write_ms": 0.411
+        },
+        "device": "cpu",
+        "reused": false,
+        "update_ms": 131.36,
+        "render_ms": 1138.655,
+        "total_ms": 1272.943,
+        "sha256": "04b7eb646402619aed90f1bb263438660757210a511c726956bc44596a4652b4"
+      },
+      {
+        "ok": true,
+        "event": "frame",
+        "frame": 2,
+        "time": 1.0833333333333333,
+        "bytes": 35028,
+        "stages": {
+          "cpu_sample_ms": 1036.64,
+          "ingest_ms": 0.0,
+          "resolve_ms": 35.363,
+          "temporal_ms": 7.736,
+          "display_ms": 1.102,
+          "packet_ms": 0,
+          "update_native_ms": 109.484,
+          "encode_ms": 1.694,
+          "write_ms": 0.543
+        },
+        "device": "cpu",
+        "reused": false,
+        "update_ms": 110.449,
+        "render_ms": 1082.993,
+        "total_ms": 1195.976,
+        "sha256": "bfa12dd2f7e3fd314361bbc8b93494f6998cef68e8f2f80056e176287ae986a0"
+      }
+    ]
+  }
+}

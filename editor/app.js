@@ -2,6 +2,7 @@
 // picking, gizmos, scene tree, OpenPBR inspector and timeline.
 import { api, ApiError } from './src/api.js';
 import { OrbitCamera, makeProjector, unionBoxes, b64ToBytes, qconj, qrot, add, sub, len, linearToHex, hexToLinear, clamp } from './src/math.js';
+import { bottleDialog } from './src/bottle.js';
 import { Gizmo, drawBox, drawTriad } from './src/gizmo.js';
 import { GlRenderer } from './src/gl.js';
 import { probeWebGPU, GpuRenderer } from './src/gpu.js';
@@ -92,6 +93,30 @@ function viewSize() {
 function camSnapshot() {
   const { w, h } = viewSize();
   return S.cam.snapshot(w / h);
+}
+const gates = { square: [512, 512], hd: [1280, 720], fhd: [1920, 1080] };
+function imageSize(photo, moving = false) {
+  const { w, h, dpr } = viewSize();
+  const fixed = gates[$('#render-gate').value];
+  if (photo && fixed) return { width: fixed[0], height: fixed[1] };
+  const limit = photo ? 512 : moving ? 256 : 1024;
+  const step = photo ? 32 : 16;
+  const size = clamp(Math.round(Math.max(w, h) * Math.min(dpr, photo ? 1 : 1.25) / step) * step, 128, limit);
+  const [x, y] = fixed || [w, h];
+  const side = n => Math.max(photo ? 64 : 32, Math.round(size * n / Math.max(x, y)));
+  return { width: side(x), height: side(y) };
+}
+function setGate() {
+  const gate = $('#render-gate').value;
+  ui.vp.dataset.shape = gate === 'hd' || gate === 'fhd' ? 'wide' : gate;
+  const fixed = gates[gate];
+  const label = fixed ? fixed.join(' × ') : 'the current viewport';
+  $('#render-btn').title = 'Render ' + label + ' with the selected device';
+  closeCompare();
+  hideFrame();
+  ui.frame.hidden = true; // Do not centre a stale frame inside the new gate.
+  markDirty();
+  schedulePreview();
 }
 function markDirty() {
   S.dirty = true;
@@ -322,18 +347,17 @@ function schedulePreview(delay = 160) {
 }
 async function requestPreview(moving = false) {
   if (S.mode !== 'fast' || (S.dragging && !moving)) return;
-  const { w, h, dpr } = viewSize();
-  const width = clamp(Math.round(Math.max(w, h) * Math.min(dpr, 1.25) / 16) * 16, 128, moving ? 256 : 1024);
+  const { width, height } = imageSize(false, moving);
   const seq = ++S.previewSeq;
   try {
     // First a 1 spp frame for responsiveness, then a 4 spp refinement while idle.
     for (const spp of moving ? [1] : [1, 4]) {
-      const r = await api.preview({ width, spp, camera: camSnapshot() });
+      const r = await api.preview({ width, height, spp, camera: camSnapshot() });
       if (seq !== S.previewSeq || S.mode !== 'fast' || (S.dragging && !moving)) return;
       S.frameUrl = 'data:image/png;base64,' + r.png_base64;
       ui.frame.src = S.frameUrl;
       ui.frame.hidden = false;
-      $('#vp-info').textContent = `worker frame ${r.width}px ${r.spp} spp ${r.render_ms.toFixed(0)} ms`;
+      $('#vp-info').textContent = `worker frame ${r.width}×${r.height} ${r.spp} spp ${r.render_ms.toFixed(0)} ms`;
     }
   } catch (err) {
     if (seq === S.previewSeq) toast(err.message);
@@ -647,8 +671,16 @@ function vecRow(label, values, onCommit, step) {
 }
 
 async function commitEdit(body) {
+  const previousNotice = toastTimer;
   try {
     const r = await api.edit(body);
+    // A corrected value can be accepted while its earlier rejection is
+    // still visible. Leave any newer message from another action alone.
+    if (body.target === 'bottle' && toastTimer === previousNotice) {
+      clearTimeout(toastTimer);
+      ui.toast.className = 'toast';
+      ui.toast.textContent = '';
+    }
     updateTelemetry(r);
     if (r.gpu_only && r.gpu_only.length) toast(`${r.gpu_only.join(', ')}: WebGPU PBR only, not read by the CPU worker`, 'info');
     await refresh();
@@ -658,13 +690,71 @@ async function commitEdit(body) {
   }
 }
 
+function bottlePanel(b) {
+  const mm = value => fmt(value) + ' mm';
+  const section = el('section', { class: 'insp-sec vessel', 'aria-label': 'Bottle adjustments' },
+    el('h3', { text: 'Bottle' }));
+  const adjust = change => {
+    closeCompare();
+    commitEdit({ target: 'bottle', version: S.state.version, ...change });
+  };
+  for (const [id, label, value, text, change] of [
+    ['cap', 'Cap height', b.cap_mm, '−20%', { cap_scale: 0.8 }],
+    ['fill', 'Fill level', b.level_mm, '+5 mm', { level_mm: b.level_mm + 5 }],
+  ]) {
+    const input = el('input', { id: id + '-value', type: 'number', step: 'any', value: fmt(value),
+      inputmode: 'decimal', 'aria-label': label + ' in millimetres' });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Escape') input.value = fmt(value);
+      if (e.key === 'Escape' || e.key === 'Enter') input.blur();
+    });
+    input.addEventListener('change', () => {
+      const next = input.valueAsNumber;
+      // Restore the last confirmed value until this revision is accepted.
+      input.value = fmt(value);
+      if (Number.isFinite(next) && next !== Number(fmt(value))) {
+        adjust(id === 'cap' ? { cap_mm: next } : { level_mm: next });
+      }
+    });
+    section.append(el('div', { class: 'vessel__row' },
+      el('label', { for: input.id, text: label }),
+      el('span', { class: 'num vessel__mm' }, input, el('i', { text: 'mm' })),
+      el('button', { class: 'btn', type: 'button', id: id + '-adjust', text,
+        'aria-label': label + ' ' + text, onclick: () => adjust(change) })));
+  }
+  section.append(el('div', { class: 'vessel__row' },
+    el('span', { text: 'Cap base' }), el('output', { id: 'seat-value', text: mm(b.bottom_mm) })));
+  section.append(el('div', { class: 'vessel__row' },
+    el('span', { text: 'Camera' }), el('span', {}),
+    el('button', { class: 'btn', id: 'turn-45', type: 'button', text: 'Turn 45°', 'aria-label': 'Orbit camera by 45°',
+      onclick: () => {
+        S.cam.yaw += Math.PI / 4;
+        closeCompare();
+        hideFrame();
+        markDirty();
+        schedulePreview();
+      } })));
+  if (b.source) {
+    const { observed: o, assumed: a, supplied } = b.source;
+    const rows = supplied || o;
+    section.append(el('p', { class: 'note', text:
+      (supplied ? 'Guided in ' + b.source.source_height : 'Observed in ' + o.image_height) + ' rows: cap edge at ' +
+      rows.cap_end + ', liquid at ' + rows.liquid_line + '.' }),
+      el('p', { class: 'note', text:
+        'Source scale ' + mm(a.height_mm) + '. Assumed: round body, ' + mm(a.radial_wall_mm) + ' wall and estimated glass finish.' }));
+  }
+  return section;
+}
+
 function renderInspector(force = false) {
   const st = S.state;
   if (!st) return;
   if (!S.selected) {
     S.inspectorKey = null;
     $('#insp-meta').textContent = 'No selection';
-    ui.inspector.replaceChildren(el('p', { class: 'empty', text: 'Click an object in the viewport or pick a part in the scene tree.' }), sceneSummary());
+    const start = st.bottle ? bottlePanel(st.bottle)
+      : el('p', { class: 'empty', text: 'Click an object in the viewport or pick a part in the scene tree.' });
+    ui.inspector.replaceChildren(start, sceneSummary());
     return;
   }
   const key = S.selected;
@@ -692,7 +782,9 @@ function renderInspector(force = false) {
     }
   }
   if (p.repeat > 1) tsec.append(el('p', { class: 'note', text: `Repeat x${p.repeat}: edits move the whole pattern.` }));
-  const nodes = [head, tsec];
+  const nodes = [head];
+  if (st.bottle && (key === st.bottle.group || p.parent === st.bottle.group)) nodes.push(bottlePanel(st.bottle));
+  nodes.push(tsec);
   if (p.material && st.materials[p.material]) nodes.push(materialSection(p.material));
   ui.inspector.replaceChildren(...nodes);
 }
@@ -859,6 +951,7 @@ function renderUI(sceneChanged) {
   }
   sel.value = st.scene.id;
   const canExport = st.scene.kind === 'studio';
+  $('#fit-btn').disabled = false;
   $('#export-select').disabled = !canExport;
   $('#export-select').title = canExport ? 'Download the edited native scene or model' : 'Export requires a native Studio scene';
   $('#t-pid').textContent = String(st.worker.pid);
@@ -901,13 +994,7 @@ async function loadScene(path) {
   busy('Loading scene');
   try {
     await api.load(path);
-    S.meshes.clear();
-    S.gpuMeshesReady = false;
-    S.state = null;
-    S.frameUrl = null;
-    ui.frame.hidden = true;
-    closeCompare();
-    await refresh();
+    await activateScene();
   } catch (err) {
     toast(err.message);
     if (S.state) $('#scene-select').value = S.state.scene.id;
@@ -932,19 +1019,18 @@ function frameSelection() {
 async function renderPhotoreal() {
   const btn = $('#render-btn');
   btn.disabled = true;
-  $('#render-spp').disabled = $('#render-device').disabled = true;
+  $('#render-gate').disabled = $('#render-spp').disabled = $('#render-device').disabled = true;
   const device = $('#render-device').value;
   const spp = Number($('#render-spp').value);
-  busy(`Photoreal · ${device.toUpperCase()} · ${spp} spp`);
-  const { w, h, dpr } = viewSize();
-  const width = clamp(Math.round(Math.max(w, h) * Math.min(dpr, 1) / 32) * 32, 128, 512);
+  const { width, height } = imageSize(true);
+  busy(`Photoreal · ${width} × ${height} · ${device.toUpperCase()} · ${spp} spp`);
   try {
-    const r = await api.photoreal({ width, spp, device, camera: camSnapshot() });
+    const r = await api.photoreal({ width, height, spp, device, camera: camSnapshot() });
     const actual = r.device.toUpperCase();
     const detail = r.device_fallback || r.adapter;
     if (r.device_fallback) toast(`Auto → CPU: ${r.device_fallback}`, 'info');
     $('#compare-img').src = 'data:image/png;base64,' + r.png_base64;
-    $('#compare-meta').textContent = `${actual} | ${r.width}px | ${r.spp} spp | ${Math.round(r.render_ms)} ms${detail ? ' | ' + detail : ''}`;
+    $('#compare-meta').textContent = `${actual} | ${r.width} × ${r.height} | ${r.spp} spp | ${Math.round(r.render_ms)} ms${detail ? ' | ' + detail : ''}`;
     $('#compare-meta').title = `PID ${r.worker_pid} | BVH ${r.bvh} | ${r.scene_rebuilt ? 'rebuilt' : 'no rebuild'}`;
     $('#compare').hidden = false;
     setSplit(55);
@@ -953,7 +1039,7 @@ async function renderPhotoreal() {
     toast(err.message);
   } finally {
     btn.disabled = false;
-    $('#render-spp').disabled = $('#render-device').disabled = false;
+    $('#render-gate').disabled = $('#render-spp').disabled = $('#render-device').disabled = false;
     busy(null);
   }
 }
@@ -1006,20 +1092,48 @@ $('#export-select').addEventListener('change', async e => {
     toast(err.message);
   }
 });
+async function activateScene() {
+  // Do not leave a previous CPU frame under the new selection overlay.
+  clearTimeout(S.previewTimer);
+  S.previewSeq++;
+  S.frameUrl = null;
+  ui.frame.hidden = true;
+  closeCompare();
+  S.meshes.clear();
+  S.gpuMeshesReady = false;
+  S.state = null;
+  await refresh();
+}
+let fitVersion;
+const openBottle = bottleDialog(async (png, height, guides) => {
+  await api.fitBottle(png, height, fitVersion, guides);
+  await activateScene();
+  select(S.state.bottle.group);
+  S.expanded.add(S.state.bottle.group);
+  renderTree();
+  ui.inspector.scrollTop = 0;
+  $('[data-tab-btn="inspector"]').click();
+});
+function fitPhoto(file) {
+  timeline++;
+  togglePlay(false);
+  if (!S.state) return toast('Wait for the current scene to load.');
+  fitVersion = S.state.version;
+  openBottle(file);
+}
+$('#fit-btn').addEventListener('click', () => fitPhoto());
 $('#import-btn').addEventListener('click', () => $('#import-file').click());
 $('#import-file').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
+  if (file.type === 'image/png' || file.type === 'image/jpeg') return fitPhoto(file);
   timeline++;
   togglePlay(false);
   busy(`Importing ${file.name}`);
   try {
     await api.upload(file);
-    S.meshes.clear();
-    S.gpuMeshesReady = false;
-    S.state = null;
-    await refresh();
+    await activateScene();
   } catch (err) {
     toast(err.message);
   } finally {
@@ -1035,6 +1149,7 @@ function setGizmo(mode) {
 for (const b of document.querySelectorAll('#gizmo-seg button')) b.addEventListener('click', () => setGizmo(b.dataset.gizmo));
 $('#undo-btn').addEventListener('click', () => history('undo'));
 $('#redo-btn').addEventListener('click', () => history('redo'));
+$('#render-gate').addEventListener('change', setGate);
 $('#render-btn').addEventListener('click', renderPhotoreal);
 $('#frame-btn').addEventListener('click', frameSelection);
 $('#reset-btn').addEventListener('click', () => {
@@ -1055,6 +1170,7 @@ for (const b of document.querySelectorAll('[data-tab-btn]')) {
   });
 }
 window.addEventListener('keydown', e => {
+  if ($('#fit-dialog').open) return;
   const typing = e.target.closest?.('input, select, textarea') && e.target.type !== 'range';
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); history(e.shiftKey ? 'redo' : 'undo'); return; }
@@ -1068,7 +1184,12 @@ window.addEventListener('keydown', e => {
   else if (k === 'escape') { select(null); closeCompare(); }
   else if (k === ' ' && !e.target.closest('button')) { e.preventDefault(); togglePlay(); }
 });
-new ResizeObserver(() => { markDirty(); hideFrame(); schedulePreview(250); }).observe(ui.vp);
+new ResizeObserver(() => {
+  if ($('#render-gate').value === 'view') closeCompare();
+  markDirty();
+  hideFrame();
+  schedulePreview(250);
+}).observe(ui.vp);
 
 // ------------------------------------------------------------------ deep links
 // ?select=<part>&tab=inspector&gizmo=rotate&mode=fast&render=photoreal

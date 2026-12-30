@@ -1,5 +1,5 @@
 // Photoreal path integrator. Packet layout: studio/photo_gpu.hpp.
-struct Batch { width: u32, first: u32, end: u32, pixelBase: u32, pixelEnd: u32, page: u32, stride: u32, bits: u32 }
+struct Batch { width: u32, first: u32, end: u32, pixelBase: u32, pixelEnd: u32, page: u32, stride: u32, bits: u32, height: u32 }
 @group(0) @binding(0) var<storage, read> scene: array<u32>;
 @group(0) @binding(1) var<uniform> batch: Batch;
 @group(0) @binding(2) var<storage, read_write> sums: array<vec4f>;
@@ -127,7 +127,17 @@ fn hash32(value: u32) -> u32 {
 }
 fn u01(h: u32) -> f32 { return f32(h >> 8u)*(1.0/16777216.0); }
 // Extended PGP1 packets carry sampling flags before the first node.
-fn flags() -> u32 { return select(0u,scene[48u],scene[NODE] > 48u); }
+// Overrides are optional. Paged films and changing features use the packet.
+// The resident runner may specialize an otherwise identical pipeline when
+// an entire packet can rule out expensive paths, never approximate a hit.
+override packetFlags: u32 = 0xffffffffu;
+override allowGlass: bool = true;
+override allowTextures: bool = true;
+override allowEnvironment: bool = true;
+fn flags() -> u32 {
+  if (packetFlags != 0xffffffffu) { return packetFlags; }
+  return select(0u,scene[48u],scene[NODE] > 48u);
+}
 fn spread(a: u32) -> u32 {
   var x = (a | (a << 8u)) & 0x00ff00ffu;
   x = (x | (x << 4u)) & 0x0f0f0f0fu;
@@ -260,7 +270,10 @@ fn meshHit(ray: Ray, initial: Hit, anyHit: bool, begin: u32, end: u32, body: u32
     let hi = max(x,y);
     let enter = max(max(lo.x,lo.y),max(lo.z,0.0));
     let exitT = min(min(hi.x,hi.y),min(hi.z,hit.t));
-    if (enter > exitT) { // Keep boxes at hit.t: they may hold a tied triangle.
+    // A supplied upper bound (e.g. a floor touching the object) is
+    // exclusive, as in Mesh::traceBinary. Once a triangle was hit,
+    // keep boxes at that distance for the deterministic triangle tie.
+    if (enter > exitT || (hit.id == miss && enter >= hit.t)) {
       i = select(i+1u,first,count == 0u);
       continue;
     }
@@ -361,7 +374,7 @@ fn plane(ray: Ray) -> Ground {
   let x = -dot(ray.o,front)-scalar(FRONT+3u);
   let dx = -dot(ray.d,front);
   if (ray.o.y > 0 && ray.d.y < -1e-6) {
-    let d = -ray.o.y/ray.d.y;
+    let d = div32(-ray.o.y,ray.d.y);
     if ((curve == 0 || x+d*dx <= 0) && validGround(ray,d,hit.t,radius,front,curve)) {
       hit.t = d;
     }
@@ -508,6 +521,12 @@ fn texel(id: u32, uv: vec2f) -> vec3f {
                 blend3(loadVec(row1+4u*i),loadVec(row1+4u*next),fract(q.x)),fract(q.y));
 }
 fn applyTexture(slot: u32, ink: Ink, normal: vec3f, p: vec3f, axes: mat3x3f) -> Surface {
+  if (!allowTextures) {
+    var plain = ink;
+    plain.color = min(ink.color,vec3f(1));
+    plain.rough = saturate(ink.rough);
+    return Surface(plain,unit(normal+vec3f(0)));
+  }
   let tx = scene[TEXTURE]+slot*16u;
   let u = loadVec(tx);
   let v = loadVec(tx+4u);
@@ -759,7 +778,7 @@ fn skyTexel(texels: u32, x: u32, y: i32) -> vec3f {
 fn sky(d: vec3f) -> Sky {
   let gain = scalar(UP+3u);
   let e = scene[ENV];
-  if (e == 0u) { return Sky(vec3f(.16*gain),0); }
+  if (!allowEnvironment || e == 0u) { return Sky(vec3f(.16*gain),0); }
   let w = scene[e];
   let h = scene[e+1u];
   let texels = e+5u+h+w*h+scene[e+3u]*h;
@@ -952,7 +971,7 @@ fn direct(o: vec3f, g: vec3f, bsdf: BSDF, s: PathSamples, fog: bool, cone: vec4f
       if (c <= 1e-6) { continue; }
       q = LightRay(d,t,b.rgb,sq(t)/(b.width*b.height*c*f32(n)));
     } else if (k == 1u) {
-      if (scene[ENV] == 0u || scalar(UP+3u) <= 0) { continue; }
+      if (!allowEnvironment || scene[ENV] == 0u || scalar(UP+3u) <= 0) { continue; }
       let e = sampleSky(lightSample(s,7u,fog),lightSample(s,8u,fog),lightSample(s,9u,fog));
       q = LightRay(e.xyz,1e14,vec3f(0),e.w);
     } else if (k == 2u) {
@@ -1155,7 +1174,10 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
     let s = pathSamples(pixel,step,depth);
     let ground = plane(ray);
     let h = intersect(ray,ground.t,false,s.depth);
-    let light = emitter(ray,min(h.t,ground.t));
+    var light = Emitter(min(h.t,ground.t),0,miss);
+    if (depth > 0u || (flags() & 131072u) == 0u) {
+      light = emitter(ray,light.t);
+    }
     let t = light.t;
     if (depth == 0u) { first = t; }
     if (level > 0u) {
@@ -1251,7 +1273,7 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
       if (fixedDot(nn,nn) < 1e-8) { nn = ng; }
       var n = normalOf(h,nn);
       if (fixedDot(n,g) < 0) { n = -n; }
-      if (m.ior > 1) {
+      if (allowGlass && m.ior > 1) {
         if (fixedDot(n,ray.d) >= 0) { n = g; }
         let nested = (flags() & 128u) != 0u;
         var next = select(air,vec4f((1-m.color)*2,m.ior),front);
@@ -1373,7 +1395,8 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
 fn camera(index: u32, pixel: u32, step: u32) -> Ray {
   let width = batch.width;
   let u = div32(fixedFloat(f32(index%width)+cameraSample(pixel,step,0u)),f32(width));
-  let v = div32(fixedFloat(f32(index/width)+cameraSample(pixel,step,1u)),f32(width));
+  let v = div32(fixedFloat(f32(index/width)+cameraSample(pixel,step,1u)),f32(batch.height));
+  let aspect = div32(f32(width),f32(batch.height));
   let right = loadVec(RIGHT);
   let up = loadVec(UP);
   var offset = vec3f(0);
@@ -1384,13 +1407,17 @@ fn camera(index: u32, pixel: u32, step: u32) -> Ray {
     let lens = circle(phi);
     offset = fixedV((fixedV(right*lens.x)+fixedV(up*lens.y))*r);
   }
-  let film = fixedV((fixedV(right*(2*u-1))+fixedV(up*(1-2*v)))*scalar(FORWARD+3u));
+  let film = fixedV((fixedV(right*fixedFloat((2*u-1)*aspect))+fixedV(up*(1-2*v)))*scalar(FORWARD+3u));
   return Ray(fixedV(loadVec(EYE)+offset),unit(fixedV(loadVec(FORWARD)+film)-offset));
 }
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let index = batch.pixelBase+id.x;
   if (index >= batch.pixelEnd) { return; }
+  tracePixel(index);
+}
+
+fn tracePixel(index: u32) {
   var pixel = hash32(index);
   if ((flags() & 1u) != 0u) {
     let cell = spread(index%batch.width) | (spread(index/batch.width) << 1u);
@@ -1403,7 +1430,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let dst = (index-batch.page)*select(1u,3u,guided);
   var total = vec4f(0);
   var guides: Features;
-  if (batch.first != 0u) {
+  // Adaptive sampling starts a fresh exposure for each shutter interval.
+  let localStart = select(0u, batch.stride - 1u, (flags() & 65536u) != 0u);
+  if (batch.first > localStart) {
     total = sums[dst];
     if ((flags() & 65536u) != 0u && (bitcast<u32>(total.w) & 0x80000000u) != 0u) { return; }
     if (guided) { guides = Features(sums[dst+1u].xyz,sums[dst+2u].xyz); }

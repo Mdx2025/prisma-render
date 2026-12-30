@@ -1,0 +1,39 @@
+{
+  "case": "clock",
+  "a": "fhdclock",
+  "b": "resclock",
+  "checks": [
+    {
+      "frame": 24,
+      "rmse": 0.0279537251726636,
+      "within_two": 0.9999836033950618,
+      "peak": 17,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 25,
+      "rmse": 0.04033759925404891,
+      "within_two": 0.9999844071502058,
+      "peak": 36,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 26,
+      "rmse": 0.03680992287156684,
+      "within_two": 0.9999784593621399,
+      "peak": 17,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 27,
+      "rmse": 0.036691822879970734,
+      "within_two": 0.9999831211419753,
+      "peak": 18,
+      "sample_delta": 0,
+      "passed": true
+    }
+  ]
+}

@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 from animation import CameraPath, frame_count
 from create import lighting, orbit
+from components import FAMILIES, fit_parts
 from model import count, number, require
 from vision import Reference, coverage, fit, frame, review
 
@@ -19,13 +20,21 @@ def arguments(parser):
     parser.add_argument("--side", help="right silhouette")
     parser.add_argument("--revolve", action="store_true",
                         help="assume a rotationally symmetric product from one front view")
+    parser.add_argument("--bottle", action="store_true",
+                        help="fit separate cap, hollow glass and liquid from one studio image")
+    parser.add_argument("--family", choices=FAMILIES, help="fit a single opaque product with editable parts")
+    parser.add_argument("--elevation", type=float, help="known camera pitch for --family")
+    parser.add_argument("--guides", type=int, nargs=2, metavar=("CAP", "FILL"),
+                        help="bottle only: two supplied row indices, counting from zero at the top")
+    parser.add_argument("--depth-ratio", type=float, help="assumed depth / width of a carton")
+    parser.add_argument("--image-height", type=int, help="image rows; --height is the product height in mm")
     parser.add_argument("--top", help="overhead silhouette, requires --side")
-    parser.add_argument("--threshold", type=int, default=32)
+    parser.add_argument("--threshold", type=int, help="edge contrast (bottle: 10, otherwise 32)")
     parser.add_argument("--height", type=float, default=150, help="height in mm")
     parser.add_argument(
         "--min-iou", type=float, default=0, help="require this IoU in every fit view"
     )
-    parser.add_argument("--finish", choices=("matte", "lacquer", "metal"), default="lacquer")
+    parser.add_argument("--finish", choices=("matte", "lacquer", "metal"))
     parser.add_argument("--device", choices=("cpu", "auto", "gpu"), default="cpu")
     parser.add_argument("--width", type=int, default=384)
     parser.add_argument("--spp", type=int, default=16)
@@ -75,28 +84,54 @@ def assemble(session, args):
     count(args.fps, 1, 120)
     number(args.min_iou, 0, 1)
     require(not args.revolve or not (args.side or args.top), "revolve takes a single front view")
+    guides = getattr(args, "guides", None)
+    require(args.bottle or guides is None, "guides require --bottle")
+    require(not args.bottle or not (args.side or args.top or args.finish or args.revolve),
+            "bottle takes one photograph and selects its own finishes")
+    if args.family:
+        require(not (args.revolve or args.bottle or args.finish),
+                "family selects its own geometry and finishes")
+        require(not (args.family == "mug" and args.studio_contour), "preserve the handle opening")
+    else:
+        require(args.elevation is None and args.depth_ratio is None, "use --family to set template options")
+    if args.image_height is not None:
+        count(args.image_height, 1, args.width)
+    threshold = args.threshold if args.threshold is not None else (10 if args.bottle else 32)
     refs = [
-        Reference(p, args.threshold, studio_contour=args.studio_contour) if p else None
+        Reference(p, threshold, studio_contour=args.studio_contour or args.bottle,
+                  keep_rgb=args.bottle or bool(args.family), isolate=bool(args.family)) if p else None
         for p in (args.source, args.side, args.top)
     ]
     require(refs[0] is not None, "missing front reference")
-    scene, _, fit_report = fit(
-        session, refs[0], args.height, "lathe" if args.revolve else "auto",
-        side=refs[1], top=refs[2], smooth_product_minimum=args.min_iou,
-    )
-    if args.revolve:
-        fit_report.update(selected=dict(mode="lathe"), selection="requested rotational symmetry")
+    finish = args.finish or "lacquer"
+    if args.family:
+        scene, fit_report = fit_parts(session, refs[0], args.height, args.family,
+                                     elevation=args.elevation or 0, depth=args.depth_ratio,
+                                     side=refs[1], top=refs[2])
+        finish = args.family
+    elif args.bottle:
+        from bottle import fit_bottle
+
+        scene, fit_report = fit_bottle(session, refs[0], args.height, guides)
+        finish = "bottle"
+    else:
+        scene, _, fit_report = fit(
+            session, refs[0], args.height, "lathe" if args.revolve else "auto",
+            side=refs[1], top=refs[2], smooth_product_minimum=args.min_iou,
+        )
+        if args.revolve:
+            fit_report.update(selected=dict(mode="lathe"), selection="requested rotational symmetry")
+        material = dict(scene["materials"]["finish"])
+        material.update(
+            dict(
+                matte=dict(rough=0.66),
+                lacquer=dict(rough=0.29, coat=0.32),
+                metal=dict(rough=0.22, metal=0.92),
+            )[finish]
+        )
+        scene = dict(scene, materials={"finish": material})
     minimum = min(v for k, v in fit_report.items() if k.endswith("silhouette_iou"))
     require(minimum >= args.min_iou, f"worst silhouette IoU {minimum:.4f} below requested minimum")
-    material = dict(scene["materials"]["finish"])
-    material.update(
-        dict(
-            matte=dict(rough=0.66),
-            lacquer=dict(rough=0.29, coat=0.32),
-            metal=dict(rough=0.22, metal=0.92),
-        )[args.finish]
-    )
-    scene = dict(scene, materials={"finish": material})
     seconds = args.frames / args.fps if args.frames else 3
     # The CLI counts half-open times as exact decimal inputs. Rounding a
     # quotient up by one ULP must not invent an extra frame.
@@ -111,6 +146,10 @@ def assemble(session, args):
     rig.pop("hdri", None)
     rig.update(gain=0.32, detail=True, floor_radius=min(99000, 12 * span))
     settings = dict(device=args.device, width=args.width, spp=args.spp, photo=rig)
+    if args.image_height is not None:
+        settings["height"] = args.image_height
+        if args.image_height < args.width:
+            rig["hide_panels"] = True
     dest.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as staging:
         kit = Path(staging) / "kit"
@@ -125,6 +164,16 @@ def assemble(session, args):
         dump("camera.json", track)
         still = session.frame(dict(settings, out=str(kit / "hero.png")))
         still["path"] = "hero.png"
+        if args.bottle:
+            from bottle import adjust
+
+            original = session.model.data
+            for key, doc in [("before", original), ("after", adjust(original, {"cap_scale": .8}))]:
+                turned = adjust(doc, {"turn": 45})
+                dump(key + "-45.json", turned)
+                session.update(turned)
+                session.frame(dict(settings, out=str(kit / (key + "-45.png"))))
+            session.update(original)
         take = dict(start=0, end=seconds, fps=args.fps, shutter=0.5, slices=math.gcd(4, args.spp))
         if args.frames:
             events = io.StringIO()
@@ -144,7 +193,7 @@ def assemble(session, args):
             "report.json",
             dict(
                 fit=fit_report,
-                finish=args.finish,
+                finish=finish,
                 framing=attempts,
                 shot=shot,
                 still=still,

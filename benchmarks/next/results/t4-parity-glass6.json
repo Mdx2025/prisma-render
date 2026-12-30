@@ -1,0 +1,55 @@
+{
+  "case": "perfume",
+  "width": 1920,
+  "height": 1080,
+  "mode": "adaptive",
+  "cpu_worker": "5b106947b15610a8e63355d9e5e69f37d18a6286fd28363e2989cd606784c564",
+  "gpu_worker": "5b106947b15610a8e63355d9e5e69f37d18a6286fd28363e2989cd606784c564",
+  "resident": true,
+  "checks": [
+    {
+      "frame": 24,
+      "cpu": "9df10cad61d24799071070530f6fabab24a36125cdde2be69a90aca5a8867552",
+      "gpu": "96307e6e2600284bc17ad9a8692935088ddb6cafd308b0c8eb2c688a8a619cad",
+      "passed": false,
+      "rmse": 1.0326362424933087,
+      "edge_mae": 1.024312390275044,
+      "edge_ratio": 0.9864012294192949,
+      "within_two": 0.995,
+      "peak": 58
+    },
+    {
+      "frame": 25,
+      "cpu": "feba1b422883e53a8c60cb9f316493d9ee24c4ad0e8f8f0bcff4ab149a60cfae",
+      "gpu": "a4c8e057afc2a9822a2337d2cb36f89a1a050f8816414a1cb99292be45992685",
+      "passed": false,
+      "rmse": 1.029364234797702,
+      "edge_mae": 1.0272530031221887,
+      "edge_ratio": 0.9859877708688647,
+      "within_two": 0.9950212191358024,
+      "peak": 54
+    },
+    {
+      "frame": 26,
+      "cpu": "dc2ba602d6648430460df13f3aed1a367b73704c20881c15cfdba6eebfea2f07",
+      "gpu": "dd23f8959b16c0e41cc7ab5a3c6c6cb74524683babea19664238f059bbfc633d",
+      "passed": false,
+      "rmse": 1.0191123847379824,
+      "edge_mae": 0.9974308194615426,
+      "edge_ratio": 0.9873521556072774,
+      "within_two": 0.9950144675925926,
+      "peak": 87
+    },
+    {
+      "frame": 27,
+      "cpu": "85caf836e9905137d2425fff53ebb0aa107f789689a7dd8dc367f03775605fe3",
+      "gpu": "8e2d632c4e445bf1e3933a8acf9bb5c8d7909c1a9b6b6af31a031a3e5853da42",
+      "passed": false,
+      "rmse": 1.0146876609985538,
+      "edge_mae": 1.0075713143161824,
+      "edge_ratio": 0.9873796957940459,
+      "within_two": 0.995048225308642,
+      "peak": 120
+    }
+  ]
+}

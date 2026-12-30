@@ -10,9 +10,9 @@ struct Develop {
     float distance = 0, variance = 0;
     int object = -1;
   };
-  int w;
+  int w, height;
   std::vector<Guide> guides;
-  explicit Develop(int width) : w(width), guides(w * w) {}
+  Develop(int width, int rows) : w(width), height(rows), guides(w * height) {}
   // `spread` is the variance of each pixel mean. With `albedo`, light is
   // filtered apart from surface colour, so printed and veined detail survives.
   void filter(std::vector<V> &colors, const std::vector<float> &spread, std::vector<V> albedo,
@@ -21,11 +21,11 @@ struct Develop {
       albedo[i] = vmax(albedo[i], .02f);
       colors[i] = colors[i] / albedo[i];
     }
-    detail::parallelRows(w, workers, [&](int y) {
+    detail::parallelRows(height, workers, [&](int y) {
       for (int x = 0; x < w; ++x) {
         int i = y * w + x;
         auto &a = guides[i];
-        Ray ray = pinhole.ray((x + .5f) / w, (y + .5f) / w, {0, 0});
+        Ray ray = pinhole.ray((x + .5f) / w, (y + .5f) / height, {0, 0});
         V ground;
         auto h = set.scene.trace(*set.world, ray, set.plane(ray, &ground), 0);
         a.distance = h.t;
@@ -41,7 +41,7 @@ struct Develop {
     });
     std::vector<V> buffer(colors.size());
     for (int step : {1, 2, 4}) {
-      detail::parallelRows(w, workers, [&](int y) {
+      detail::parallelRows(height, workers, [&](int y) {
         for (int x = 0; x < w; ++x) {
           int i = y * w + x;
           const auto &a = guides[i];
@@ -50,7 +50,7 @@ struct Develop {
           for (int v = -2; v <= 2; ++v)
             for (int u = -2; u <= 2; ++u) {
               int X = x + u * step, Y = y + v * step;
-              if ((!u && !v) || X < 0 || X >= w || Y < 0 || Y >= w)
+              if ((!u && !v) || X < 0 || X >= w || Y < 0 || Y >= height)
                 continue;
               int j = Y * w + X;
               const auto &b = guides[j];

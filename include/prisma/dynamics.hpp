@@ -233,15 +233,18 @@ class Liquid {
   }
   V grad(V d) const { return d * (-6 * sq(max(0.f, 1 - dot(d, d)))); }
 
-public:
-  std::vector<V> p;
-  Liquid(int n, float pitch, V initial) : h(pitch * 1.85f), spacing(pitch) {
-    check(n >= 2 && n <= 48 && pitch >= 1 && pitch <= 1000 && dot(initial, initial) <= 3.e10f,
-          "invalid liquid lattice");
+  explicit Liquid(float pitch) : h(pitch * 1.85f), spacing(pitch) {
+    check(pitch >= 1 && pitch <= 1000, "invalid liquid pitch");
     for (int k = -1; k <= 1; k++)
       for (int j = -1; j <= 1; j++)
         for (int i = -1; i <= 1; i++)
           rest += kernel(V(i, j, k) * (pitch / h));
+  }
+
+public:
+  std::vector<V> p;
+  Liquid(int n, float pitch, V initial) : Liquid(pitch) {
+    check(n >= 2 && n <= 48 && dot(initial, initial) <= 3.e10f, "invalid liquid lattice");
     for (int k = 0; k < n; k++)
       for (int j = 0; j < n; j++)
         for (int i = 0; i < n; i++) {
@@ -363,7 +366,28 @@ public:
     if (!heat.empty())
       exchangeHeat(dt, floor, nearby);
   }
-  Mesh mesh(int resolution, float kernelRadius = 1.26f) const {
+  // Finite feeds use the same solver, not a second lattice that disappears
+  // into the tank. Counts/velocities remain paired on every emission.
+  static Liquid empty(float pitch) { return Liquid(pitch); }
+  void layer(int n, V center, V speed, int parity = -1) {
+    check(n >= 2 && n <= 48 && parity >= -1 && parity < 2 && heat.empty() &&
+          p.size() + (parity < 0 ? n * n : (n * n + 1 - parity) / 2) <= 48 * 48 * 48 &&
+          dot(center, center) <= 3.e10f && dot(speed, speed) <= 3.e10f, "invalid feed layer");
+    for (int z = 0; z < n; ++z)
+      for (int x = 0; x < n; ++x) {
+        if (parity >= 0 && (x + z) % 2 != parity)
+          continue;
+        p.push_back(center + V(x - .5f * (n - 1), 0, z - .5f * (n - 1)) * spacing);
+        velocity.push_back(speed);
+      }
+  }
+  double nominalVolume() const { return double(p.size()) * spacing * spacing * spacing; }
+
+  Mesh mesh(int resolution, float kernelRadius = 1.26f, float tankWidth = 0,
+            float floor = 0, float density = 1, bool triangulate = false) const {
+    check(density > 0 && density <= 4, "invalid liquid isovalue");
+    check(!p.empty(), "cannot mesh an empty liquid");
+    check(tankWidth >= 0 && tankWidth <= 201000 && abs(floor) <= 100000, "invalid mesh bounds");
     check(kernelRadius >= 1 && kernelRadius <= 2.5f, "invalid liquid surface radius");
     const float radius = kernelRadius * spacing;
     Box box;
@@ -373,10 +397,74 @@ public:
     }
     // For broad reconstruction kernels normalize the iso-value by volume.
     float scale = kernelRadius / 1.26f;
-    sculpt::Grid surface(box, resolution, .38f * scale * scale * scale);
+    sculpt::Grid surface(box, resolution, .38f * scale * scale * scale * density);
     for (V v : p)
       surface.splat(v, radius);
-    return surface.surface();
+    if (tankWidth > 0)
+      surface.intersect([&](V v) {
+        return max(floor - v.y, max(abs(v.x), abs(v.z)) - .5f * tankWidth);
+      });
+    return surface.surface(triangulate);
+  }
+};
+
+// A time-indexed, finite nozzle. A layer enters at t=0 and every period
+// thereafter. Volume in the unopened reservoir is kept out of the solver.
+class Pour {
+  Liquid liquid;
+  int side, layers, period, tick = 0, released = 0;
+  float pitch, floor, width;
+  V nozzle, velocity;
+
+public:
+  Pour(int n, float pitch, float base, float width, V nozzle, V velocity, int layers, int period)
+      : liquid(Liquid::empty(pitch)), side(n), layers(layers), period(period),
+        pitch(pitch), floor(base), width(width), nozzle(nozzle), velocity(velocity) {
+    check(side >= 2 && side <= 48 && layers > 0 && layers <= (48 * 48 * 48) / (side * side) &&
+              period > 0 && period <= 72000 && width >= side * pitch && width <= 200000 &&
+              abs(floor) <= 100000 && nozzle.y >= floor + .5f * pitch && velocity.y < 0 &&
+              max(abs(nozzle.x), abs(nozzle.z)) <= .5f * (width - side * pitch),
+          "invalid pour geometry or feed");
+    liquid.layer(side, nozzle, velocity);
+    ++released;
+  }
+  void advance(V acceleration, const std::vector<Ball> &objects = {}, float viscosity = 0) {
+    // Interleave the nozzle's two checkerboards in time so the feed
+    // doesn't turn into isolated horizontal sheets as it accelerates.
+    bool feed = released < layers && (tick + 1) % period == 0;
+    for (int sub = 0; sub < 2; ++sub) {
+      liquid.advance(1.f / 240, acceleration, floor, .5f * (width - pitch), objects, .5f * viscosity);
+      if (feed)
+        liquid.layer(side, nozzle, velocity, sub);
+    }
+    ++tick;
+    released += feed;
+  }
+  const std::vector<V> &particles() const { return liquid.p; }
+  double inFlightAndTank() const { return liquid.nominalVolume(); }
+  double reserve() const { return double(layers - released) * side * side * pitch * pitch * pitch; }
+  Mesh mesh(int resolution, float radius = 1.26f, bool matchVolume = false) const {
+    // An optional rendering constraint, not feedback into pressure/velocity.
+    // Never stretch the mesh or scale a disconnected drop past a wall.
+    float low = .0001f, high = 2, iso = 1;
+    double goal = inFlightAndTank();
+    for (int i = 0; i < 11; ++i) {
+      auto m = liquid.mesh(resolution, radius, width, floor, iso, true);
+      if (!matchVolume)
+        return m;
+      double sum = 0;
+      for (auto f : m.faces)
+        sum += dot(m.points[f.a].p, cross(m.points[f.b].p, m.points[f.c].p));
+      double volume = sum / 6;
+      if (abs(volume - goal) <= .008 * goal)
+        return m;
+      if (volume > goal)
+        low = iso;
+      else
+        high = iso;
+      iso = low * 10 < high ? sqrtf(low * high) : (low + high) * .5f;
+    }
+    throw std::invalid_argument("cannot match liquid volume; change radius or resolution");
   }
 };
 } // namespace prisma::dynamics

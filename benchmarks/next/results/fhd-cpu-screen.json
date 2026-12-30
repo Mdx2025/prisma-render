@@ -1,0 +1,111 @@
+{
+  "case": "field",
+  "width": 1920,
+  "height": 1080,
+  "fps": 24,
+  "frame_count": 3,
+  "slices": 2,
+  "shutter": 0.42,
+  "workers": 16,
+  "platform": "Linux-6.18.66-cloudflare-microvm-2026.12.2-x86_64-with-glibc2.41",
+  "worker_sha256": "157f432346fa351125959a7733b294948f15482721a270369bbf7b4b7165978f",
+  "takes": [
+    {
+      "mode": "adaptive",
+      "repeat": 0,
+      "device": "cpu",
+      "spp": 192,
+      "temporal": true,
+      "seed": 0,
+      "denoise": true,
+      "noise": 0.06,
+      "seconds": {
+        "median": 205.30755,
+        "p95": 206.057652,
+        "maximum": 206.057652
+      },
+      "wall_s": 607.3413039879999,
+      "under_10": 0,
+      "frames": [
+        {
+          "ok": true,
+          "event": "frame",
+          "frame": 0,
+          "time": 0.0,
+          "bytes": 1068888,
+          "stages": {
+            "cpu_sample_ms": 203252.87,
+            "ingest_ms": 0.0,
+            "resolve_ms": 1850.746,
+            "temporal_ms": 470.225,
+            "display_ms": 45.5,
+            "packet_ms": 0,
+            "update_native_ms": 75.269,
+            "encode_ms": 98.166,
+            "write_ms": 1.418
+          },
+          "samples_taken": 177231152,
+          "mean_spp": 85.47,
+          "device": "cpu",
+          "reused": false,
+          "update_ms": 76.586,
+          "render_ms": 205880.131,
+          "total_ms": 206057.652,
+          "sha256": "f12e2897395ed0bfdf1c3fda4c0ac92a2607266016f255175a5f4f2eb13b5913"
+        },
+        {
+          "ok": true,
+          "event": "frame",
+          "frame": 1,
+          "time": 0.041666666666666664,
+          "bytes": 1063863,
+          "stages": {
+            "cpu_sample_ms": 203085.975,
+            "ingest_ms": 0.0,
+            "resolve_ms": 1557.151,
+            "temporal_ms": 389.618,
+            "display_ms": 37.566,
+            "packet_ms": 0,
+            "update_native_ms": 125.129,
+            "encode_ms": 76.742,
+            "write_ms": 1.153
+          },
+          "samples_taken": 177233440,
+          "mean_spp": 85.471,
+          "device": "cpu",
+          "reused": false,
+          "update_ms": 126.809,
+          "render_ms": 205101.569,
+          "total_ms": 205307.55,
+          "sha256": "515460b255f585282b05de5787c4d7d3bfdf71bdd8d63418beba7740c4d465a0"
+        },
+        {
+          "ok": true,
+          "event": "frame",
+          "frame": 2,
+          "time": 0.08333333333333333,
+          "bytes": 1061320,
+          "stages": {
+            "cpu_sample_ms": 193697.962,
+            "ingest_ms": 0.0,
+            "resolve_ms": 1572.155,
+            "temporal_ms": 344.864,
+            "display_ms": 43.8,
+            "packet_ms": 0,
+            "update_native_ms": 115.023,
+            "encode_ms": 77.015,
+            "write_ms": 1.368
+          },
+          "samples_taken": 177216688,
+          "mean_spp": 85.463,
+          "device": "cpu",
+          "reused": false,
+          "update_ms": 116.728,
+          "render_ms": 195683.768,
+          "total_ms": 195879.572,
+          "sha256": "ac3a9c533f1bb372aabe374d6f413b8ddeb945655b1eba53c1a7cb1200675ed7"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "units": "fractions of whole image height, y from top; visible cap top, cap seat, liquid line, glass bottom; independent visual annotation from 700px QA previews, before fitting. Development only. Limits approx 0.03 for top, cap, bottom; 0.05 liquid; no inferred level allowed. No labels fed into the fitter.",
+  "bottles": {
+    "Homemade_limoncello.jpg": [
+      0.031,
+      0.077,
+      0.37,
+      0.969
+    ],
+    "Grappa_Tradizione_Nonino_41_deg.jpg": [
+      0.021,
+      0.057,
+      0.343,
+      0.982
+    ],
+    "YlangYlangEssentialOil.png": [
+      0.171,
+      0.26,
+      0.423,
+      0.803
+    ]
+  },
+  "source_sha256": {
+    "Homemade_limoncello.jpg": "906ec7fa4dafd6128ecde186b87da0a7508d5f818ac916ec7c47c4d5fa7c8a7f",
+    "Grappa_Tradizione_Nonino_41_deg.jpg": "f740484544ced1e3bf1432780f937f52465e0e17c06aa2a571b5b0cc42988c09",
+    "YlangYlangEssentialOil.png": "3d44f14307b080638385e9f3a0a4bac5e1a14c773bb87c083083530324a8dea9"
+  }
+}

@@ -5,6 +5,8 @@ Designed to sit alongside the existing transactional JSONL channel without break
 any current ./prisma command.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import IntEnum
 import struct

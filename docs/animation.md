@@ -51,6 +51,35 @@ looks stepped. The denoiser runs once using guides from the last slice; it can
 affect blur edges. Static results can differ at rounding boundaries because
 multiple slices add the same samples in a different floating-point order.
 
+## Camera gate and error budget
+
+The square default is unchanged. Add `--width 1920 --height 1080` for
+Full HD. The field of view is vertical: the horizontal gate grows with
+the aspect ratio; square pixels remain square. This is not a stretched
+or cropped square render. Clocks, depth of field and shutter times still use
+the original scene units. Width **and** height matter for the work estimate,
+memory check, calibrated profiles and resume receipts.
+
+In the Photoreal settings try `"noise": 0.06, "edge_samples": 64` with
+`--spp 192 --slices 2`. Each pose has its own convergence mask and at most
+96 samples per pixel. The minimum on detected edges is divided across
+the slices. Sampling starts with up to 16 per pose, so a budget of 16 or
+less per slice cannot save samples. The film averages the **means** of
+the poses with equal weights, not all rays together. Otherwise a difficult
+pose would be overexposed relative to an easy one. Check `samples_taken`
+and `mean_spp` on the frame record, not just the requested ceiling. A
+positive error budget changes the pixels. Keep a fixed-budget reference
+and measure edges and frame-to-frame residuals as well as RGB error.
+
+Add `--profile` to report stages in milliseconds. `total_ms` is elapsed
+time through PNG output, not the sum of the counters. Some counters are
+nested, especially host waits and GPU execution. Measure a whole take
+separately, including worker setup and shader compilation. See
+[GPU film options](compute.md#resident-film) and the
+[benchmarks](../benchmarks/next/README.md) before picking a device.
+
+## Moving camera
+
 Use `--camera path.json` with a JSON list of keyframes such as:
 
 ```json
@@ -96,6 +125,17 @@ not reliable correspondences. Watch for ghosting near fast silhouettes,
 glass and thin spokes. `moving_pixels` and `reprojected_pixels` measure
 motion and accepted history, not a guarantee against flicker. Temporal
 takes cannot be split or resumed.
+
+For **fixed-topology deformation**, add `--vertex-history` to
+`--temporal`. This opt-in mode follows the three vertices of a hit triangle
+on native cloth, membranes and magnetic surfaces. It requires the same
+simulation settings (except time), vertex order, part slot and material.
+It does not assume that two exported meshes, displaced surfaces or liquid
+isosurfaces are related. `mapped_pixels` counts proposed vertex matches
+before visibility and temporal rejection, not accepted samples. A
+variance-based blend limits how much a moving highlight can borrow.
+Compare against rigid history with the same shutter and sampling:
+improved temporal stability can still cost contrast at fine edges.
 
 For a **recoverable CPU take**, pass `--resume` on the *first* invocation
 and every retry. A new manifest fingerprints the recipe, assets, Studio

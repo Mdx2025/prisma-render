@@ -29,7 +29,7 @@ def png(size, rgb, height=None):
     )
 
 
-def exr(width, rgb):
+def exr(width, rgb, height=None):
     """Uncompressed scanline OpenEXR v2, FLOAT channels in B, G, R order."""
 
     def attr(key, kind, data):
@@ -39,7 +39,9 @@ def exr(width, rgb):
         b"".join(c + b"\0" + struct.pack("<i4xii", 2, 1, 1) for c in (b"B", b"G", b"R"))
         + b"\0"
     )
-    window = struct.pack("<4i", 0, 0, width - 1, width - 1)
+    height = width if height is None else height
+    require(height > 0 and width > 0 and len(rgb) == 12 * width * height, "invalid EXR dimensions")
+    window = struct.pack("<4i", 0, 0, width - 1, height - 1)
     header = b"".join(
         (
             struct.pack("<II", 20000630, 2),
@@ -55,11 +57,11 @@ def exr(width, rgb):
         )
     )
     stride = 12 * width
-    start = len(header) + 8 * width
+    start = len(header) + 8 * height
     data = bytearray(header)
-    for y in range(width):
+    for y in range(height):
         data.extend(struct.pack("<Q", start + y * (stride + 8)))
-    for y in range(width):
+    for y in range(height):
         data.extend(struct.pack("<ii", y, stride))
         row = memoryview(rgb)[y * stride : (y + 1) * stride].cast("f")
         for channel in (2, 1, 0):

@@ -232,6 +232,13 @@ inline Mesh bufferShape(Reader &r) {
   return m;
 }
 
+inline std::vector<prisma::geometry::Section> latheSections(Reader &r) {
+  std::vector<prisma::geometry::Section> profile(r.count(512));
+  for (auto &s : profile)
+    s = {r.number(), r.number()};
+  return profile;
+}
+
 // Private, numeric interchange with the Python front end. Never evaluate scene text.
 inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoints = nullptr) {
   namespace g = prisma::geometry;
@@ -259,7 +266,7 @@ inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoin
       s = {r.number(), r.number(), r.number(), r.number(), r.number()};
     return sculpt::loft(profile, sides);
   }
-  if (kind == "sculpt" || kind == "cloth" || kind == "liquid" || kind == "ferrofluid" || kind == "membrane")
+  if (kind == "sculpt" || kind == "cloth" || kind == "liquid" || kind == "pour" || kind == "ferrofluid" || kind == "membrane")
     return simulation(kind, sides, r, checkpoints);
   if (kind == "indexed") {
     int n = r.count(), f = r.count();
@@ -314,9 +321,7 @@ inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoin
     return g::drilledPlate(nx, nz, pitch, height, radius, sides);
   }
   if (kind == "lathe") {
-    std::vector<g::Section> profile(r.count());
-    for (auto &s : profile)
-      s = {r.number(), r.number()};
+    auto profile = latheSections(r);
     bool closed = r.count(1), smooth = r.count(1);
     if (smooth)
       return g::lathe(g::curve(profile, closed), sides, closed, true, g::sharpCorner);

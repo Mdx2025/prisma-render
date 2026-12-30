@@ -1,7 +1,7 @@
 // Native Dawn runner for the Studio Photoreal packet. Stdout is JSON, newline,
 // then little-endian float32 RGB sums and luminance-squared sum for each pixel.
 import { readFileSync } from 'node:fs';
-import { Adaptive } from './adaptive.mjs';
+import { Adaptive, Exposure } from './adaptive.mjs';
 import { once } from 'node:events';
 import { elapsed, isSoftware } from './kernel.mjs';
 
@@ -37,7 +37,10 @@ async function main() {
     throw Error('Software adapter: use --allow-software for validation only');
   }
   const [width, spp] = args.slice(0, 2).map(Number);
-  if (!Number.isInteger(width) || width < 1 || width > 8192 ||
+  const flag = args.indexOf('--height');
+  const height = flag < 0 ? width : Number(args[flag+1]);
+  if (!Number.isInteger(height) || height < 1 || height > 8192 ||
+      !Number.isInteger(width) || width < 1 || width > 8192 ||
       !Number.isInteger(spp) || spp < 1 || spp > 256) throw Error('Invalid Photoreal GPU budget');
   const streaming = args.includes('--stream');
   const slices = streaming ? Number(args[args.indexOf('--stream')+1]) : 1;
@@ -46,7 +49,10 @@ async function main() {
   const pageKiB = Number(process.env.PRISMA_WEBGPU_PAGE_KIB ?? 65536);
   if (!Number.isInteger(pageKiB) || pageKiB < 1 || pageKiB > 65536)
     throw Error('PRISMA_WEBGPU_PAGE_KIB must be an integer from 1 to 65536');
-  const pixels = width * width;
+  const pixels = width * height;
+  const batchSize = Number(process.env.PRISMA_WEBGPU_BATCH ?? 16);
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 64)
+    throw Error('PRISMA_WEBGPU_BATCH must be an integer from 1 to 64');
   // Some software drivers fail after a long series of submissions. Diagnostic
   // band jobs keep global pixel indices (and hence sampling) in a fresh device.
   let firstPixel = 0, endPixel = pixels;
@@ -59,7 +65,10 @@ async function main() {
         firstPixel < 0 || firstPixel >= endPixel || endPixel > pixels)
       throw Error('Invalid software validation band');
   }
-  const device = await adapter.requestDevice({ requiredLimits: {
+  const profile = !fallback && args.includes('--profile');
+  const timestamps = profile && adapter.features.has('timestamp-query');
+  const device = await adapter.requestDevice({
+    requiredFeatures: timestamps ? ['timestamp-query'] : [], requiredLimits: {
     maxStorageBufferBindingSize: limit, maxBufferSize: limit,
   } });
   let failure;
@@ -68,17 +77,31 @@ async function main() {
   try {
     const { GPUBufferUsage: usage, GPUMapMode } = api.globals;
     const { queue } = device;
+    const clock = timestamps ? new PassClock(device, usage, GPUMapMode) : null;
+    let uploadMs = 0, recordMs = 0, waitMs = 0, readMs = 0, uploadBytes = 0, copyBytes = 0;
     device.pushErrorScope('validation');
     const code = readFileSync(new URL('photo.wgsl', import.meta.url), 'utf8');
+    if (args.includes('--resident')) {
+      if (!streaming || band >= 0)
+        throw Error('Resident resolution needs a full take');
+      const { runResident } = await import('./resident.mjs');
+      return await runResident({ device, usage, mode: GPUMapMode, profile, meta, code, width, height,
+        batchSize, spp, slices, clock, stream: packets(true,limit), limit, write, uploadScene,
+        check: () => { if (failure) throw failure; } });
+    }
     const module = device.createShaderModule({ code });
     const messages = (await module.getCompilationInfo()).messages.filter(m => m.type === 'error');
     if (messages.length) throw Error(messages.map(m => `${m.lineNum}:${m.linePos}: ${m.message}`).join('\n'));
     const pipeline = await device.createComputePipelineAsync({
       layout: 'auto', compute: { module, entryPoint: 'main' },
     });
-    const params = device.createBuffer({ size: 32, usage: usage.UNIFORM | usage.COPY_DST });
-    let scene, sums, readback, group, rowBytes, pagePixels, scratch, previous;
-    let slice = 0, compute = 0;
+    // Commands submitted together must not share a mutable uniform: otherwise
+    // every dispatch observes the last pixel range in the batch.
+    const pitch = Math.max(64, device.limits.minUniformBufferOffsetAlignment);
+    const params = device.createBuffer({ size: batchSize*pitch, usage: usage.UNIFORM | usage.COPY_DST });
+    const slots = new Uint32Array(params.size/4);
+    let scene, sums, readback, groups, rowBytes, pagePixels, scratch, previous, exposure;
+    let slice = 0, compute = 0, submissions = 0, waits = 0, dispatches = 0;
     for await (const bytes of packets(streaming, limit)) {
       if (bytes.readUInt32LE(8) > 48 && bytes.length < 208) throw Error('Incomplete PGP1 options');
       const guided = bytes.readUInt32LE(8) > 48 && (bytes.readUInt32LE(192) & 2);
@@ -95,44 +118,61 @@ async function main() {
         if (slices > 1 && pagePixels < pixels) scratch = Buffer.allocUnsafe(pixels*stride);
       }
       if (rowBytes !== stride) throw Error('Changed denoiser guides in sequence');
-      if (!slice) compute = 0;
+      if (!slice) {
+        compute = submissions = waits = dispatches = 0;
+        uploadMs = recordMs = waitMs = readMs = uploadBytes = copyBytes = 0;
+      }
       const start = performance.now();
       if (!scene || scene.size !== bytes.length) {
         scene?.destroy();
         scene = device.createBuffer({ size: bytes.length, usage: usage.STORAGE | usage.COPY_DST });
-        group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0),
-          entries: [scene, params, sums].map((buffer, binding) => ({ binding, resource: { buffer } })),
-        });
+        groups = Array.from({ length: batchSize }, (_, i) => device.createBindGroup({
+          layout: pipeline.getBindGroupLayout(0),
+          entries: [{ binding: 0, resource: { buffer: scene } },
+                    { binding: 1, resource: { buffer: params, offset: i*pitch, size: 36 } },
+                    { binding: 2, resource: { buffer: sums } }],
+        }));
         previous = null;
       }
       // The small camera header always travels. On a changing pose retain
       // byte-identical blocks of geometry, tables, materials and textures.
       const upload = uploadScene(queue, scene, bytes, previous);
+      uploadBytes += upload;
+      if (profile) uploadMs += performance.now() - start;
       if (streaming) previous = bytes;
-      const uniform = new Uint32Array([width,0,0,0,0,0,slices,Math.ceil(Math.log2(spp))]);
+      const uniform = new Uint32Array([width,0,0,0,0,0,slices,Math.ceil(Math.log2(spp)),height]);
       const last = slice+1 === slices;
-      let submitted = 0;
+      let encoder, pending = 0;
+      function flush() {
+        if (!pending) return;
+        queue.writeBuffer(params, 0, slots.buffer, 0, pending*pitch);
+        queue.submit([encoder.finish()]);
+        submissions++;
+        pending = 0;
+      }
       const adaptive = bytes.readUInt32LE(8) > 48 && (bytes.readUInt32LE(192) & 65536)
-        ? new Adaptive(width, spp, stride, bytes) : null;
-      if (adaptive && slices !== 1) throw Error('noise needs a single shutter slice');
+        ? new Adaptive(width, spp, stride, bytes, height, slices) : null;
+      if (!slice) exposure = adaptive && slices > 1 ? new Exposure(pixels, stride) : null;
+      if (slices > 1 && !!exposure !== !!adaptive) throw Error('Changed shutter sampling mode');
       // With a single uniform exposure, each page is final as soon as it
       // comes back. Stage it in Python instead of allocating a second 3 GiB
       // frame here. Only a successful footer commits the staged readback.
       if (band >= 0 && adaptive) throw Error('Adaptive sampling needs all neighbouring pixels');
       const direct = band >= 0 || streaming && args.includes('--pages') && slices === 1 && !adaptive && pixels > pagePixels;
-      const output = last && !direct ? (scratch ?? Buffer.allocUnsafe(pixels*stride)) : scratch;
+      const output = (last || adaptive) && !direct ? (scratch ?? Buffer.allocUnsafe(pixels*stride)) : scratch;
       const info = { ...meta, pages: Math.ceil((endPixel-firstPixel)/pagePixels),
         ...(band >= 0 ? { first_pixel: firstPixel, end_pixel: endPixel } : {}), page_bytes: pagePixels*stride,
         scene_bytes: scene.size, reused_scene: Boolean(previous) && upload === 192, scene_upload_bytes: upload };
       if (direct) await write(JSON.stringify({ ...info, readback_bytes: (endPixel-firstPixel)*stride,
         staged_pages: true }) + '\n');
-      let begin = slice, until = adaptive ? Math.min(16,spp) : spp;
+      let begin = slice, until = adaptive ? Math.min(16*slices,spp) : spp;
       for (;;) {
         for (let page = firstPixel; page < endPixel; page += pagePixels) {
           const stop = Math.min(page+pagePixels,endPixel);
           uniform[5] = page;
-          if (begin > 0 && adaptive) queue.writeBuffer(sums,0,output.subarray(page*stride,stop*stride));
-          else if (scratch && slice) queue.writeBuffer(sums,0,scratch.subarray(page*stride,stop*stride));
+          if (begin > slice && adaptive) queue.writeBuffer(sums,0,output.subarray(page*stride,stop*stride));
+          else if (!adaptive && scratch && slice) queue.writeBuffer(sums,0,scratch.subarray(page*stride,stop*stride));
+          let recording = profile && performance.now();
           for (let base = page; base < stop; base += 16384) {
             const end = Math.min(base+16384,stop);
             uniform[3] = base;
@@ -140,51 +180,91 @@ async function main() {
             for (let first = begin; first < until; first += 4*slices) {
               uniform[1] = first;
               uniform[2] = Math.min(first+4*slices,until);
-              queue.writeBuffer(params, 0, uniform);
-              const encoder = device.createCommandEncoder();
-              const pass = encoder.beginComputePass();
+              if (!pending) encoder = device.createCommandEncoder();
+              slots.set(uniform, pending*pitch/4);
+              const pass = encoder.beginComputePass(clock?.stamp());
               pass.setPipeline(pipeline);
-              pass.setBindGroup(0, group);
+              pass.setBindGroup(0, groups[pending]);
               pass.dispatchWorkgroups(Math.ceil((end-base)/64));
               pass.end();
-              queue.submit([encoder.finish()]);
-              if (++submitted % 16 === 0) await queue.onSubmittedWorkDone();
-              if (failure) throw failure;
+              dispatches++;
+              if (++pending === batchSize) {
+                flush();
+                // Bound queued work, especially on software devices with watchdogs.
+                const wait = submissions % (fallback ? 1 : 4) === 0;
+                const resolve = clock && clock.remaining() < 2*batchSize;
+                if (wait || resolve) {
+                  const tick = profile && performance.now();
+                  if (profile) recordMs += tick - recording;
+                  if (resolve) await clock.drain();
+                  else await queue.onSubmittedWorkDone();
+                  if (profile) {
+                    recording = performance.now();
+                    waitMs += recording - tick;
+                  }
+                  waits++;
+                }
+                if (failure) throw failure;
+              }
             }
           }
+          flush();
+          if (profile) recordMs += performance.now() - recording;
+          if (clock && clock.remaining() < 2*batchSize) await clock.drain();
           if (output || direct) {
+            const beginCopy = profile && performance.now();
             const length = (stop-page)*stride;
             const encoder = device.createCommandEncoder();
             encoder.copyBufferToBuffer(sums, 0, readback, 0, length);
             queue.submit([encoder.finish()]);
             await readback.mapAsync(GPUMapMode.READ,0,length);
+            copyBytes += length;
             const data = new Uint8Array(readback.getMappedRange(0,length));
             if (direct) {
               const copy = Buffer.from(data);
               readback.unmap();
+              if (profile) readMs += performance.now() - beginCopy;
               await write(copy);
             } else {
               output.set(data,page*stride);
               readback.unmap();
+              if (profile) readMs += performance.now() - beginCopy;
             }
           }
         }
-        if (!adaptive || until === spp || !adaptive.extend(output,until)) break;
-        begin = until;
+        if (!adaptive || until === spp || !adaptive.extend(output,until/slices)) break;
+        begin = until+slice;
         until = Math.min(2*until,spp);
       }
-      const counts = adaptive?.finish(output,spp);
-      if (!last) await queue.onSubmittedWorkDone();
+      let counts = adaptive?.finish(output,spp/slices);
+      if (exposure) counts = exposure.add(output, adaptive, slices, last);
+      const taken = exposure?.samples ?? adaptive?.samples;
+      if (!last) {
+        await queue.onSubmittedWorkDone();
+        waits++;
+      }
+      const queueStats = { compute_submissions: submissions, compute_dispatches: dispatches,
+                           queue_waits: waits, batch_size: batchSize };
+      if (clock && last) await clock.drain();
+      if (profile && last) {
+        const ms = t => Math.round(t*1000)/1000;
+        queueStats.gpu_profile = {
+          upload_host_ms: ms(uploadMs), record_submit_host_ms: ms(recordMs),
+          periodic_wait_host_ms: ms(waitMs), copy_and_wait_host_ms: ms(readMs),
+          compute_pass_gpu_ms: clock ? clock.finish() : null,
+          upload_scene_bytes: uploadBytes, gpu_to_host_bytes: copyBytes,
+        };
+      }
       const error = await device.popErrorScope();
       if (failure || error) throw failure || error;
       // Never charge an inter-slice wait for the next CPU pose to the GPU.
       compute += elapsed(start);
       const compute_readback_ms = fallback || !last ? null : Math.round(compute*1000)/1000;
       if (direct) {
-        await write(JSON.stringify({ complete: true, compute_readback_ms }) + '\n');
+        await write(JSON.stringify({ complete: true, ...queueStats, compute_readback_ms }) + '\n');
       } else {
-        await write(JSON.stringify({ ...info, readback_bytes: last ? output.length+(counts?.length ?? 0) : 0,
-          ...(adaptive ? { samples_taken: adaptive.samples, mean_spp: adaptive.samples/pixels } : {}),
+        await write(JSON.stringify({ ...info, ...queueStats, readback_bytes: last ? output.length+(counts?.length ?? 0) : 0,
+          ...(adaptive && last ? { samples_taken: taken, mean_spp: taken/pixels } : {}),
           compute_readback_ms }) + '\n');
       }
       if (last && !direct) {
@@ -199,6 +279,47 @@ async function main() {
     if (slice) throw Error('Incomplete shutter');
   } finally {
     device.destroy();
+  }
+}
+
+// Optional pass timestamps: measure shader work separately from the host
+// waits it overlaps. Query resolution is bounded and off in benchmark runs.
+class PassClock {
+  constructor(device, usage, mode) {
+    this.device = device;
+    this.mode = mode;
+    this.count = 2048;
+    this.cursor = 0;
+    this.ns = 0n;
+    this.queries = device.createQuerySet({ type: 'timestamp', count: this.count });
+    this.result = device.createBuffer({ size: 8*this.count, usage: usage.QUERY_RESOLVE | usage.COPY_SRC });
+    this.copy = device.createBuffer({ size: 8*this.count, usage: usage.MAP_READ | usage.COPY_DST });
+  }
+  remaining() { return this.count - this.cursor; }
+  stamp() {
+    return { timestampWrites: { querySet: this.queries, beginningOfPassWriteIndex: this.cursor++,
+                                endOfPassWriteIndex: this.cursor++ } };
+  }
+  async drain() {
+    if (!this.cursor) return;
+    const encoder = this.device.createCommandEncoder();
+    encoder.resolveQuerySet(this.queries, 0, this.cursor, this.result, 0);
+    encoder.copyBufferToBuffer(this.result, 0, this.copy, 0, 8*this.cursor);
+    this.device.queue.submit([encoder.finish()]);
+    await this.copy.mapAsync(this.mode.READ, 0, 8*this.cursor);
+    const values = new BigUint64Array(this.copy.getMappedRange(0,8*this.cursor));
+    for (let i = 0; i < values.length; i += 2) {
+      if (values[i+1] < values[i]) this.invalid = true;
+      else this.ns += values[i+1] - values[i];
+    }
+    this.copy.unmap();
+    this.cursor = 0;
+  }
+  finish() {
+    const value = this.invalid || !this.ns ? null : Number(this.ns/1000n)/1000;
+    this.ns = 0n;
+    this.invalid = false;
+    return value;
   }
 }
 

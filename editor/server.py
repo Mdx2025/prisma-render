@@ -70,9 +70,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(data)
+        try:
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # Switching tabs or closing a viewport can cancel an in-flight
+            # preview. A partial response cannot be replaced by a JSON error.
+            self.close_connection = True
 
     def _error(self, status, message):
         self._send(status, {"ok": False, "error": message, "worker_pid": self.bridge.pid})
@@ -163,6 +168,22 @@ class Handler(BaseHTTPRequestHandler):
         if n < 0 or n > MAX_BODY:
             return self._error(413, "request body too large")
         raw = self.rfile.read(n) if n else b"{}"
+        if path == "/api/scene/bottle" and ctype == "application/octet-stream":
+            params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            try:
+                required = {"height_mm", "version"}
+                guided = required | {"cap", "fill"}
+                if set(params) not in (required, guided, guided | {"threshold"}) or any(len(v) != 1 for v in params.values()):
+                    raise ValueError
+                height, version = float(params["height_mm"][0]), int(params["version"][0])
+                guides = [int(params[k][0]) for k in ("cap", "fill")] if "cap" in params else None
+                threshold = int(params.get("threshold", ["10"])[0])
+            except ValueError:
+                return self._error(400, "supply height_mm, version and optionally both guide rows")
+            try:
+                return self._send(200, _with(self.bridge, self.bridge.fit_bottle(raw, height, version, guides, threshold)))
+            except EditorError as exc:
+                return self._error(exc.status, str(exc))
         if ctype != "application/json":
             return self._error(415, "expected application/json")
         try:

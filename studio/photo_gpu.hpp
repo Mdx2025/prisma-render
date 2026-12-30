@@ -149,7 +149,7 @@ struct PhotoPacket {
                            uint32_t(!set.scene.lamps.empty()) << 10 | uint32_t(bool(set.haze)) << 11 |
                            uint32_t(world.instanced()) << 12 | uint32_t(!set.glowing.panels.empty()) << 13 |
                            uint32_t(bool(set.bands)) << 14 | uint32_t(!set.guide.cells.empty()) << 15 |
-                           uint32_t(set.noise > 0) << 16;
+                           uint32_t(set.noise > 0) << 16 | uint32_t(set.hidePanels) << 17;
     if (set.energy || set.metalEdge || flags || set.seed) {
       uint4(flags, set.seed, 0, std::bit_cast<uint32_t>(set.metalEdge));
       if (imported || set.sampleClamp != 10 || flags >= 64) {

@@ -1,0 +1,170 @@
+{
+  "flask": {
+    "observed": {
+      "image_height": 512,
+      "top": 40,
+      "cap_end": 102,
+      "liquid_line": 240,
+      "bottom": 473,
+      "cap_rgb": [
+        57.0,
+        64.5,
+        67.0
+      ],
+      "liquid_rgb": [
+        178.0,
+        142.0,
+        122.0
+      ]
+    },
+    "seat_error_mm": 2.842170943040401e-14,
+    "glb_identical": true,
+    "undo_identical": true,
+    "clearance_mm": 0.19999999999999574,
+    "level_delta_mm": 5,
+    "iou": {
+      "0": {
+        "shell": 0.9481571881864779,
+        "cap": 0.9106699751861043,
+        "fill": 0.9551759133964818
+      },
+      "45": {
+        "shell": 0.9481571881864779,
+        "cap": 0.9106699751861043,
+        "fill": 0.9551759133964818
+      }
+    },
+    "shape_pass": true
+  },
+  "vial": {
+    "observed": {
+      "image_height": 512,
+      "top": 40,
+      "cap_end": 138,
+      "liquid_line": 317,
+      "bottom": 473,
+      "cap_rgb": [
+        53.5,
+        60.5,
+        63.0
+      ],
+      "liquid_rgb": [
+        136.0,
+        157.0,
+        172.0
+      ]
+    },
+    "seat_error_mm": 1.4210854715202004e-14,
+    "glb_identical": true,
+    "undo_identical": true,
+    "clearance_mm": 0.1999999999999993,
+    "level_delta_mm": 5,
+    "iou": {
+      "0": {
+        "shell": 0.9563633816628143,
+        "cap": 0.9943452380952381,
+        "fill": 0.9335774058577406
+      },
+      "45": {
+        "shell": 0.9563633816628143,
+        "cap": 0.9943452380952381,
+        "fill": 0.9336645746164575
+      }
+    },
+    "shape_pass": true
+  },
+  "front": {
+    "observed": {
+      "image_height": 540,
+      "top": 56,
+      "cap_end": 129,
+      "liquid_line": 257,
+      "bottom": 494,
+      "cap_rgb": [
+        22.0,
+        17.0,
+        14.0
+      ],
+      "liquid_rgb": [
+        141.0,
+        82.0,
+        52.0
+      ]
+    },
+    "seat_error_mm": 1.4210854715202004e-14,
+    "glb_identical": true,
+    "undo_identical": true,
+    "clearance_mm": 0.1999999999999993,
+    "level_delta_mm": 5,
+    "input_sha256": "b7d7ca671366cdebedaf2e9053eaee7a97d60d1264979ef35960490f21d73fde"
+  },
+  "Grappa_Tradizione_Nonino_41_deg": {
+    "error": "{\"ok\":false,\"error\":\"no distinct cap boundary: try a clearer front photograph\"}",
+    "input_sha256": "f740484544ced1e3bf1432780f937f52465e0e17c06aa2a571b5b0cc42988c09",
+    "boundaries_pass": false
+  },
+  "Homemade_limoncello": {
+    "observed": {
+      "image_height": 779,
+      "top": 23,
+      "cap_end": 59,
+      "liquid_line": 292,
+      "bottom": 762,
+      "cap_rgb": [
+        151.75,
+        130.5,
+        63.5
+      ],
+      "liquid_rgb": [
+        207.0,
+        209.5,
+        9.0
+      ]
+    },
+    "seat_error_mm": 0.0,
+    "glb_identical": true,
+    "undo_identical": true,
+    "clearance_mm": 0.15810810810810771,
+    "level_delta_mm": 5,
+    "input_sha256": "906ec7fa4dafd6128ecde186b87da0a7508d5f818ac916ec7c47c4d5fa7c8a7f",
+    "boundary_errors": [
+      0.0014749679075738119,
+      0.0012618741976893472,
+      0.004839537869062882,
+      0.009177150192554606
+    ],
+    "boundaries_pass": true
+  },
+  "YlangYlangEssentialOil": {
+    "observed": {
+      "image_height": 640,
+      "top": 109,
+      "cap_end": 173,
+      "liquid_line": 269,
+      "bottom": 514,
+      "cap_rgb": [
+        159.5,
+        156,
+        152
+      ],
+      "liquid_rgb": [
+        206,
+        184,
+        101
+      ]
+    },
+    "seat_error_mm": 0.0,
+    "glb_identical": true,
+    "undo_identical": true,
+    "clearance_mm": 0.1999999999999993,
+    "level_delta_mm": 5,
+    "input_sha256": "3d44f14307b080638385e9f3a0a4bac5e1a14c773bb87c083083530324a8dea9",
+    "boundary_errors": [
+      0.0006875000000000075,
+      0.010312500000000002,
+      0.0026875000000000093,
+      0.00012499999999993072
+    ],
+    "boundaries_pass": true
+  }
+}

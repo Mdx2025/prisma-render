@@ -240,3 +240,57 @@ build/test-transport: tests/transport.cpp $(wildcard studio/*.hpp studio/vendor/
 check-advance: build/studio build/test-transport
 	./build/test-transport
 	python3 tests/check_advance.py
+
+.PHONY: check-next
+check-next: build/studio
+	python3 tests/check_sessions.py
+	python3 tests/check_components.py
+	python3 tests/check_ballots.py
+	python3 tests/check_usage.py
+	python3 tests/check_predictions.py
+	python3 tests/check_receipts.py
+	python3 tests/check_rect.py
+	python3 tests/check_deformation.py
+
+build/check-pour: benchmarks/next/pour.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-pour
+check-pour: build/check-pour build/studio
+	./build/check-pour > build/pour.jsonl
+	python3 tests/check_pour.py
+
+build/check-cloud: benchmarks/next/cloud.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-cloud
+check-cloud: build/check-cloud
+	./build/check-cloud > build/cloud.jsonl
+
+build/plume: examples/plume/main.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/test-plume: tests/plume.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude $< -o $@
+
+.PHONY: check-plume
+check-plume: check-cloud build/plume build/test-plume
+	./build/test-plume
+	./build/plume 12 48 > build/plume.ppm
+	./build/plume 12 48 4 0 11 > build/plume.stream
+	python3 -c 'from pathlib import Path as P; a=P("build/plume.ppm").read_bytes(); b=P("build/plume.stream").read_bytes(); assert b.endswith(a) and len(b)==2*len(a) and b!=a+a'
+
+SOL := examples/portrait/sol.hpp examples/portrait/lighting.hpp
+build/sol: examples/portrait/sol.cpp $(SOL) $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/test-eyelids: tests/eyelids.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-face
+check-face: build/sol build/test-eyelids
+	./build/test-eyelids
+	./build/sol build/sol.ppm 13 128 4 -30 left 3
+
+build/face-track: benchmarks/next/face.cpp $(SOL) $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@

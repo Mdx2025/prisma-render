@@ -1,0 +1,221 @@
+{
+  "case": "field",
+  "width": 1920,
+  "height": 1080,
+  "fps": 24,
+  "first": 44,
+  "frame_count": 4,
+  "slices": 2,
+  "shutter": 0.42,
+  "workers": 12,
+  "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+  "worker_sha256": "5b106947b15610a8e63355d9e5e69f37d18a6286fd28363e2989cd606784c564",
+  "takes": [
+    {
+      "mode": "fixed",
+      "repeat": 0,
+      "device": "cpu",
+      "spp": 192,
+      "temporal": false,
+      "seed": 0,
+      "denoise": true,
+      "noise": 0,
+      "edge_samples": 0,
+      "seconds": {
+        "median": 120.59892149999999,
+        "p95": 135.82663699999998,
+        "maximum": 135.82663699999998
+      },
+      "wall_s": 493.4083742839284,
+      "under_10": 0,
+      "quality": {
+        "rmse": {
+          "median": 6.359063066773517,
+          "p95": 6.360089970905632,
+          "maximum": 6.360089970905632
+        },
+        "edge_mae": {
+          "median": 19.25498114162619,
+          "p95": 19.28887449488556,
+          "maximum": 19.28887449488556
+        },
+        "residual_change": {
+          "median": 7.797096110388125,
+          "p95": 8.02903401719213,
+          "maximum": 8.02903401719213
+        },
+        "edge_ratio_min": 0.3521018337676157,
+        "edge_ratio_max": 0.36428352027937144,
+        "peak_rmse_frame": 2,
+        "strict": false
+      },
+      "pngs": [
+        "9e2653df40638144a2e6e3a7c3721d1ccd7b75e1a7342ee1dbf7fbdada5195eb",
+        "2571af258106e6d902a0c61044baff38bb1db2c464e5302dfccca00ab63843b9",
+        "6d5ba834ac43b42e0a59bc986f20f63d4cbea73ab80639259d29f7c3ddea98c1",
+        "63c7a624d78db0f6477bd20503e2615a53aa8c607feb073ab8a70fedb00ba3ca"
+      ],
+      "total_ms": [
+        116321.31,
+        119279.961,
+        121917.882,
+        135826.637
+      ],
+      "frame_rmse": [
+        6.339613,
+        6.359703,
+        6.36009,
+        6.358423
+      ]
+    },
+    {
+      "mode": "adaptive",
+      "repeat": 0,
+      "device": "cpu",
+      "spp": 192,
+      "temporal": false,
+      "seed": 0,
+      "denoise": true,
+      "noise": 0.16,
+      "edge_samples": 32,
+      "seconds": {
+        "median": 64.3376165,
+        "p95": 66.77309600000001,
+        "maximum": 66.77309600000001
+      },
+      "wall_s": 257.22019070293754,
+      "under_10": 0,
+      "quality": {
+        "rmse": {
+          "median": 6.336882566584109,
+          "p95": 6.342685590018408,
+          "maximum": 6.342685590018408
+        },
+        "edge_mae": {
+          "median": 19.160646676931343,
+          "p95": 19.197850325015864,
+          "maximum": 19.197850325015864
+        },
+        "residual_change": {
+          "median": 7.837340067759326,
+          "p95": 8.06282917151115,
+          "maximum": 8.06282917151115
+        },
+        "edge_ratio_min": 0.3566117179427834,
+        "edge_ratio_max": 0.36843545823658924,
+        "peak_rmse_frame": 1,
+        "strict": false
+      },
+      "within_5_percent": true,
+      "pngs": [
+        "49fe7772b0de26f17c4d6c1aef54d4a6da12c6cf3bef88bfaa04f059e7f31bb0",
+        "fe1cc849def05f476f10df8d58d2d447987d92ea1867e20e384a5d012f68f15b",
+        "de2f08d9056c14bfef232f1967cec3262cef4330bfe3cab7fe27647126aba879",
+        "0601ce9440a68b58d7af4278a18cf0fe57f6f308bd4bec61adc755b9ab91bda9"
+      ],
+      "total_ms": [
+        63597.425,
+        65077.808,
+        66773.096,
+        61727.314
+      ],
+      "frame_rmse": [
+        6.316025,
+        6.342686,
+        6.33913,
+        6.334635
+      ]
+    },
+    {
+      "mode": "reference",
+      "repeat": 0,
+      "device": "cpu",
+      "spp": 256,
+      "temporal": false,
+      "seed": 229,
+      "denoise": false,
+      "noise": 0,
+      "edge_samples": 0,
+      "seconds": {
+        "median": 502.0130755,
+        "p95": 547.142194,
+        "maximum": 547.142194
+      },
+      "wall_s": 2010.4466868061572,
+      "under_10": 0,
+      "pngs": [
+        "b21f694a6dea41e89520b7c42c56bb7832f6320a36c351d438107c464d6b4f9c",
+        "a9192dd3f2825ec04b4a1cb40b1d28be03575dad1ddee03e9a3fe0e9548accf2",
+        "b86459d5941fb419b2538ef5fd69878fc066dbca245dda3220fc571aafab6ca5",
+        "f22edb3d624e572dbf35046a38df0e765c63a172ed1fbf64db6b74870f6de6fe"
+      ],
+      "total_ms": [
+        459199.426,
+        547142.194,
+        464201.688,
+        539824.463
+      ]
+    },
+    {
+      "mode": "repeat",
+      "repeat": 0,
+      "device": "cpu",
+      "spp": 256,
+      "temporal": false,
+      "seed": 719,
+      "denoise": false,
+      "noise": 0,
+      "edge_samples": 0,
+      "seconds": {
+        "median": 568.5771225000001,
+        "p95": 599.000072,
+        "maximum": 599.000072
+      },
+      "wall_s": 2228.8619895088486,
+      "under_10": 0,
+      "quality": {
+        "rmse": {
+          "median": 7.683675070260314,
+          "p95": 7.691435599701927,
+          "maximum": 7.691435599701927
+        },
+        "edge_mae": {
+          "median": 14.756346022848568,
+          "p95": 14.77746902590077,
+          "maximum": 14.77746902590077
+        },
+        "residual_change": {
+          "median": 9.686319032290797,
+          "p95": 9.921673021744445,
+          "maximum": 9.921673021744445
+        },
+        "edge_ratio_min": 0.6227773851712302,
+        "edge_ratio_max": 0.624659555088791,
+        "peak_rmse_frame": 3,
+        "strict": false
+      },
+      "pngs": [
+        "1b8697fb442d025193a8843d1ccae1cf20ff74a30e08f7d8e1d54258e04c1b55",
+        "be97ea3a87fb30ca7fc853fbb809c4f6663f129c6476cc27858685547e749ee9",
+        "e1519ccdaa275a0b3b28b553b5a2bae18cf777cb673567744827e560a5eb7dd6",
+        "7cb74852e7b731fa6c353a46cb50dfce9647173b1345ddcd38a70a246ccc55f7"
+      ],
+      "total_ms": [
+        599000.072,
+        557217.308,
+        579936.937,
+        492656.712
+      ],
+      "frame_rmse": [
+        7.649153,
+        7.681789,
+        7.685561,
+        7.691436
+      ]
+    }
+  ],
+  "reference_host": {
+    "platform": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43",
+    "workers": 12
+  }
+}

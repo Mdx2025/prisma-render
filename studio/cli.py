@@ -246,11 +246,15 @@ class Session:
         return list(photo.settings(options, self.model.materials, self.model.imported))
 
     def action(self, cmd):
-        fields(cmd, "", "set time inspect export render preview save animate")
+        fields(cmd, "", "set time inspect export render preview save animate adjust")
         require(
             cmd and (len(cmd) == 1 or set(cmd) == {"set", "time"}),
             "one action per request",
         )
+        if "adjust" in cmd:
+            from bottle import adjust
+
+            return self.update(adjust(self.model.data, cmd["adjust"], request=self.request), self.time)
         if "set" in cmd or "time" in cmd:
             data = self.model.data
             if "set" in cmd:
@@ -288,12 +292,20 @@ class Session:
         draft = "preview" in cmd
         return self.frame(cmd["preview" if draft else "render"], draft=draft)
 
+    def profile(self, meta, packet_ms=0):
+        if meta.get("fallback"):
+            return None
+        sampling, ingest, resolve, history, display = map(float, self.request("photo-profile"))
+        return dict(cpu_sample_ms=round(sampling, 3), ingest_ms=round(ingest, 3),
+                    resolve_ms=round(resolve, 3), temporal_ms=round(history, 3),
+                    display_ms=round(display, 3), packet_ms=round(packet_ms, 3))
+
     def frame(self, opts, *, draft=False, view=None):
         """Use the same render policy for files and in-memory editor views."""
         fields(
             opts,
             "out" if view is None else "",
-            "width spp workers depth webgpu allow_software progressive vapor photo device auto_profile",
+            "width height spp workers depth profile webgpu allow_software progressive vapor photo device auto_profile",
         )
         legacy_gpu = opts.get("webgpu", False)
         mode = opts.get("device", "cpu")
@@ -311,6 +323,7 @@ class Session:
         # Import can select daylight Photoreal even without an explicit photo.
         fast_gpu = legacy_gpu or (mode != "cpu" and "photo" not in opts)
         w = count(opts.get("width", 512 if draft else 2048), 1, 16384)
+        h = count(opts.get("height", w), 1, 8192 if "photo" in opts else 4096)
         spp = count(opts.get("spp", 1 if draft else 16))
         workers = count(opts.get("workers", 0), 0, 128)
         depth = count(opts.get("depth", 1 if draft or legacy_gpu else 2), 0, 2)
@@ -322,6 +335,8 @@ class Session:
             )
             require(spp <= 256 and w <= 8192, "invalid Photoreal budget")
             extra = self.photo(opts["photo"])
+        profile = opts.get("profile", False)
+        require(type(profile) is bool and (not profile or extra), "profile requires Photoreal")
         path = opts["out"] if view is None else "editor.png"
         require(
             isinstance(path, str) and path.endswith((".png", ".ppm", ".exr")),
@@ -360,21 +375,27 @@ class Session:
 
         def gpu_render():
             if extra:
-                device.check_memory(w, opts["photo"], linear, True)
+                device.check_memory(w, opts["photo"], linear, True, height=h)
                 args = ["node", device.PHOTO_RUNNER, str(w), str(spp)]
+                if profile:
+                    args.append("--profile")
+                prepare = now()
                 packet = self.request(tokens(["photo-gpu", *camera, *extra]))
+                packet_ms = elapsed(prepare)
                 require(len(packet) >= 192, "incomplete Photoreal packet")
             else:
                 args = ["node", ROOT / "examples/compute/studio.mjs", str(w), str(spp)]
                 packet = self.request(tokens(["gpu", *camera]))
+            if w != h:
+                args.extend(["--height", str(h)])
             if allow:
                 args.append("--allow-software")
             if "progressive" in opts:
                 Path(folder).parent.mkdir(parents=True, exist_ok=True)
                 args.extend(["--progressive", folder])
-            size = w*w*device.stride(opts["photo"], linear) if extra else 0
+            size = w*h*device.stride(opts["photo"], linear) if extra else 0
             if size > device.STREAM_BYTES:
-                stream = device.PhotoStream(w, spp, 1, allow)
+                stream = device.PhotoStream(w, spp, 1, allow, h, profile)
                 try:
                     body, meta = stream.push(packet, size)
                 finally:
@@ -392,31 +413,35 @@ class Session:
             if meta["fallback"]:
                 meta["compute_readback_ms"] = None
             if "auto_profile" in opts:
-                profile = opts["auto_profile"]
+                calibration = opts["auto_profile"]
                 require((meta.get("backend"), meta.get("adapter")) ==
-                        (profile.get("backend"), profile.get("adapter")),
+                        (calibration.get("backend"), calibration.get("adapter")),
                         "adapter changed after calibration")
             if extra:
-                develop = device.develop(opts["photo"], w, spp, linear, camera, extra, body)
+                develop = device.develop(opts["photo"], w, spp, linear, camera, extra, body, h)
                 body = self.request(tokens(develop), body)
+                if profile:
+                    meta["stages"] = self.profile(meta, packet_ms)
                 meta.update(integrator="photoreal", bounces=opts["photo"].get("bounces", 7),
                             denoise=bool(opts["photo"].get("denoise")) and not linear)
-            require(len(body) == w * w * (12 if linear else 3), "incomplete WebGPU pixels")
+            require(len(body) == w * h * (12 if linear else 3), "incomplete WebGPU pixels")
             return body, meta
 
         def cpu_render():
             meta = {"backend": "cpu"}
             if extra:
-                device.check_memory(w, opts["photo"], linear, False)
+                device.check_memory(w, opts["photo"], linear, False, height=h)
                 meta = {"backend": "photoreal", "bounces": opts["photo"].get("bounces", 7)}
             body = self.request(tokens([
-                ("photo-" if extra else "") + ("linear" if linear else "pixels"),
+                *device.gate(w, h), ("photo-" if extra else "") + ("linear" if linear else "pixels"),
                 w, spp, workers, depth, *camera, *extra,
             ]))
+            if profile:
+                meta["stages"] = self.profile(meta)
             if extra and opts["photo"].get("noise"):
                 taken = int(self.request("photo-budget")[0])
-                require(0 < taken <= w*w*spp, "invalid sample count")
-                meta.update(samples_taken=taken, mean_spp=round(taken / (w*w), 3))
+                require(0 < taken <= w*h*spp, "invalid sample count")
+                meta.update(samples_taken=taken, mean_spp=round(taken / (w*h), 3))
             return body, meta
 
         unsupported = ""
@@ -436,14 +461,14 @@ class Session:
                     and view is None and "vapor" not in opts and not workers and spp <= 256,
                     "an auto profile needs Photoreal, PNG/PPM, auto, no vapor or workers")
             choice = routing.calibrated_choice(
-                self, dict(width=w, spp=spp, photo=opts["photo"]), opts["auto_profile"], unsupported)
+                self, dict(width=w, height=h, spp=spp, photo=opts["photo"]), opts["auto_profile"], unsupported)
         elif legacy_gpu:
-            require(w <= 2048 and not unsupported,
-                    "WebGPU needs width <= 2048, depth 1 and no worker override")
+            require(max(w, h) <= 2048 and not unsupported,
+                    "WebGPU needs both dimensions <= 2048, depth 1 and no worker override")
             choice = device.Choice("gpu")
             mode = "gpu"
         else:
-            choice = device.select(mode, w, spp, unsupported=unsupported, allow_software=allow,
+            choice = device.select(mode, w, spp, height=h, unsupported=unsupported, allow_software=allow,
                                    photoreal=bool(extra))
         if not extra and choice.device == "gpu":
             depth = 1  # Fast WebGPU has one reflected split.
@@ -456,20 +481,27 @@ class Session:
 
         rgb, meta = device.render(mode, choice, fallback_cpu, gpu_render)
         render_ms = elapsed(start)
-        require(len(rgb) == w * w * (12 if linear else 3), "incomplete pixels")
+        require(len(rgb) == w * h * (12 if linear else 3), "incomplete pixels")
+        encoding = now()
         body = (
-            export.exr(w, rgb)
+            export.exr(w, rgb, h)
             if linear
             else (
-                export.png(w, rgb)
+                export.png(w, rgb, h)
                 if path.endswith(".png")
-                else f"P6\n{w} {w}\n255\n".encode() + rgb
+                else f"P6\n{w} {h}\n255\n".encode() + rgb
             )
         )
+        encoded = elapsed(encoding)
+        writing = now()
+        result = save(path, body) if view is None else {"png": body}
+        if profile and meta.get("stages"):
+            meta["stages"].update(encode_ms=encoded, write_ms=elapsed(writing))
         return dict(
-            **(save(path, body) if view is None else {"png": body}),
+            **result,
             requested_device=mode,
             width=w,
+            height=h,
             spp=spp,
             **({} if extra else {"depth": depth}),
             **meta,
@@ -480,13 +512,16 @@ class Session:
     def animate(self, opts, *, pilot=None):
         begin = now()
         fields(opts, "out photo start end fps width spp",
-               "shutter slices workers camera vapor device allow_software resume shard shards temporal auto_profile")
+               "height profile resident shutter slices workers camera vapor device allow_software resume shard shards temporal vertex_history auto_profile")
+        profiling = opts.get("profile", False)
+        require(type(profiling) is bool, "profile must be boolean")
         start, end = (number(opts[k], 0, 3600) for k in ("start", "end"))
         require(start < end, "start must be before end")
         fps = number(opts["fps"], 0.001, 1000)
         shutter = number(opts.get("shutter", 0.5), 0, 1)
         slices = count(opts.get("slices", 8))
-        w = count(opts["width"], 1, 16384)
+        w = count(opts["width"], 1, 8192)
+        h = count(opts.get("height", w), 1, 8192)
         spp = count(opts["spp"])
         workers = count(opts.get("workers", 0), 0, 128)
         require(spp % slices == 0, "spp must be divisible by slices")
@@ -505,12 +540,23 @@ class Session:
         resume = opts.get("resume", False)
         require(type(allow) is bool and (not allow or mode == "gpu"),
                 "allow_software requires --device gpu")
+        resident = opts.get("resident", False)
+        require(type(resident) is bool, "resident must be boolean")
+        if resident:
+            cfg = opts["photo"]
+            require(mode == "gpu" and cfg.get("denoise") and cfg.get("detail")
+                    and not cfg.get("oidn") and spp > 1,
+                    "resident needs gpu, denoise and detail, no OIDN, and at least two samples")
+            require(w*h <= 2560*1080, "resident film exceeds 2560 x 1080 pixels; use paged WebGPU")
         require(type(resume) is bool and not (resume and allow), "invalid resume mode")
         require(not resume or mode == "cpu", "resume requires fixed CPU rendering")
         require(spp <= 256 and w <= 8192, "invalid Photoreal budget")
         shards = count(opts.get("shards", 1), 1, 65536)
         shard = count(opts.get("shard", 0), 0, shards - 1)
         temporal = opts.get("temporal", False)
+        vertices = opts.get("vertex_history", False)
+        require(type(vertices) is bool and (not vertices or temporal), "vertex history requires temporal")
+        history_start = "photo-history 2" if vertices else "photo-history 1"
         require(type(temporal) is bool and not (temporal and (resume or shards > 1)),
                 "temporal needs adjacent frames in one uninterrupted take")
         frames = frame_count(start, end, fps)
@@ -523,7 +569,7 @@ class Session:
                     "a take profile needs auto without workers, resume or shards")
             choice = routing.calibrated_choice(self, opts, opts["auto_profile"], unsupported)
         else:
-            choice = device.select(mode, w, spp, unsupported=unsupported,
+            choice = device.select(mode, w, spp, height=h, unsupported=unsupported,
                                    allow_software=allow, photoreal=True)
         folder.mkdir(parents=True, exist_ok=True)
         if resume:
@@ -548,12 +594,12 @@ class Session:
         software = False
         history = {}
         if temporal:
-            self.request("photo-history 1")
+            self.request(history_start)
         try:
             for frame in (pilot[0] if pilot else range(shard, frames, shards)):
                 center = start + frame / fps
                 started = now()
-                update_ms = render_ms = 0
+                update_ms = render_ms = native_ms = encode_ms = 0
                 if frame in done:
                     used.add(done[frame])
                     skipped += 1
@@ -561,17 +607,29 @@ class Session:
                            device=done[frame], path=str(folder / f"frame-{frame:04d}.png"))
                     continue
 
-                def expose(gpu):
-                    nonlocal update_ms, render_ms, pending, stream
-                    device.check_memory(w, opts["photo"], False, gpu, temporal)
+                def check_receipt(metadata):
+                    require(metadata.get("resident", False) is resident, "unexpected GPU film type")
+                    if "auto_profile" in opts:
+                        profile = opts["auto_profile"]
+                        require((metadata.get("backend"), metadata.get("adapter")) ==
+                                (profile.get("backend"), profile.get("adapter")),
+                                "adapter changed after calibration")
+
+                def expose(gpu, pool=None):
+                    nonlocal update_ms, native_ms, render_ms, pending, stream
+                    device.check_memory(w, opts["photo"], False, gpu, temporal, h, slices)
                     if temporal and not gpu and choice.device == "gpu":
-                        self.request("photo-history 1")  # discard any failed-device history
+                        self.request(history_start)  # discard any failed-device history
                     if gpu and not stream:
-                        stream = device.PhotoStream(w, spp, slices, allow)
+                        stream = device.PhotoStream(w, spp, slices, allow, h, profiling, resident)
                     meta = {}
+                    packet_ms = overlap = 0
+                    inflight = None
                     for i, t in enumerate(slice_times(center, shutter / fps, slices)):
                         if not static:
-                            update_ms += self.update(data, t, skip_unchanged=True)["update_ms"]
+                            update = self.update(data, t, skip_unchanged=True)
+                            update_ms += update["update_ms"]
+                            native_ms += update.get("native_ms", 0)
                         lens = self.model.camera.copy()
                         if camera:
                             pose = camera.sample(t)
@@ -582,28 +640,58 @@ class Session:
                         if gpu:
                             view = [*lens, *vapor]
                             packet = self.request(tokens(["photo-gpu", *view, *extra]))
+                            packet_ms += elapsed(started_render)
                             cfg = opts["photo"]
-                            expected = w*w*device.stride(cfg) if i+1 == slices else 0
-                            body, meta = stream.push(packet, expected)
-                            if "auto_profile" in opts:
-                                profile = opts["auto_profile"]
-                                require((meta.get("backend"), meta.get("adapter")) ==
-                                        (profile.get("backend"), profile.get("adapter")),
-                                        "adapter changed after calibration")
+                            stride = 16 if resident else device.stride(cfg)
+                            expected = w*h*stride if i+1 == slices else 0
+                            # Only the main thread touches the native session. While
+                            # Dawn owns one immutable packet it can prepare the next
+                            # pose. Join before any subsequent write to the GPU pipe.
+                            if inflight is not None:
+                                check_receipt(inflight.result()[1])
+                                inflight = None
+                            if pool is not None and not expected and len(packet) <= (128 << 20):
+                                inflight = pool.submit(stream.push, packet, 0)
+                                overlap += 1
+                            else:
+                                body, meta = stream.push(packet, expected)
+                                check_receipt(meta)
+                            del packet
                             if expected:
-                                args = device.develop(cfg, w, spp, False, view, extra, body)
+                                if resident:
+                                    meta["overlapped_slices"] = overlap
+                                    args = [*device.gate(w, h), "photo-resolved", w, spp, *view, *extra]
+                                else:
+                                    args = device.develop(cfg, w, spp, False, view, extra, body, h, slices)
                                 rgb = self.request(tokens(args), body)
                         else:
                             pending = True
-                            rgb = self.request(tokens(["photo-slice", i, slices, w, spp, workers, 2,
+                            rgb = self.request(tokens([*device.gate(w, h), "photo-slice", i, slices,
+                                                       w, spp, workers, 2,
                                                        *lens, *vapor, *extra]))
                             if i+1 < slices:
                                 require(rgb == ["slice"], "expected shutter slice acknowledgement")
                             else:
                                 pending = False
                         render_ms += elapsed(started_render)
-                    require(isinstance(rgb, bytes) and len(rgb) == w*w*3, "incomplete shutter pixels")
+                    if profiling:
+                        meta["stages"] = self.profile(meta, packet_ms)
+                    if opts["photo"].get("noise"):
+                        taken = meta.get("samples_taken") if gpu else int(self.request("photo-budget")[0])
+                        require(type(taken) is int and 0 < taken <= w*h*spp, "invalid shutter sample count")
+                        meta.update(samples_taken=taken, mean_spp=round(taken / (w*h), 3))
+                    require(isinstance(rgb, bytes) and len(rgb) == w*h*3, "incomplete shutter pixels")
                     return rgb, meta
+
+                def expose_gpu():
+                    # Join on every exit (including a failed scene update). The
+                    # stream's watchdog still guards each upload separately.
+                    if (resident and slices > 1 and os.environ.get("PRISMA_WEBGPU_OVERLAP", "1") == "1"
+                            and (device.available_memory() or 0) >= (1 << 30)):
+                        from concurrent.futures import ThreadPoolExecutor
+                        with ThreadPoolExecutor(max_workers=1) as pool:
+                            return expose(True, pool)
+                    return expose(True)
 
                 if cached is not None:
                     if pilot:
@@ -612,14 +700,16 @@ class Session:
                         png, meta = cached
                     reused += 1
                 else:
-                    rgb, meta = device.render(mode, choice, lambda: expose(False), lambda: expose(True))
+                    rgb, meta = device.render(mode, choice, lambda: expose(False), expose_gpu)
                     if choice.device == "gpu" and meta["device"] == "cpu":
                         # No slice from a failed device may enter the CPU frame.
                         choice = device.Choice("cpu", meta["device_fallback"])
                         if stream:
                             stream.close()
                             stream = None
-                    png = None if pilot else export.png(w, rgb)
+                    encoding = now()
+                    png = None if pilot else export.png(w, rgb, h)
+                    encode_ms = elapsed(encoding)
                     rendered += 1
                     if reusable:
                         cached = (rgb if pilot else png), meta
@@ -630,6 +720,7 @@ class Session:
                     total_update += update_ms
                     total_render += render_ms
                     continue
+                writing = now()
                 dest = folder / f"frame-{frame:04d}.png"
                 if resume and dest.exists():
                     require(dest.is_file() and not dest.is_symlink() and dest.read_bytes() == png,
@@ -640,6 +731,12 @@ class Session:
                 if resume:
                     receipt = dict(key=key, index=frame, sha256=sha256(png).hexdigest(), device=meta["device"])
                     save(str(dest.with_suffix(".json")), json.dumps(receipt).encode())
+                if profiling and not software:
+                    # A reused PNG incurred no rendering or filter work.
+                    stages = {} if reusable and reused else dict(meta["stages"])
+                    stages.update(update_native_ms=round(native_ms, 3), encode_ms=encode_ms,
+                                  write_ms=elapsed(writing))
+                    meta = dict(meta, stages=stages)
                 output(ok=True, event="frame", frame=frame, time=center, **result, **meta,
                        reused=bool(reusable and reused), update_ms=round(update_ms, 3),
                        render_ms=None if software else round(render_ms, 3),
@@ -653,16 +750,18 @@ class Session:
                 if pending:
                     self.request("photo-cancel")
                 if temporal:
-                    accepted, moving = self.request("photo-history 0")
+                    accepted, moving, *tracked = self.request("photo-history 0")
                     history = dict(temporal=True, reprojected_pixels=int(accepted),
                                    moving_pixels=int(moving))
+                    if vertices:
+                        history.update(vertex_history=True, mapped_pixels=int(tracked[0]))
             finally:
                 restored = self.update(data, prior_time, skip_unchanged=True)
         return dict(
             event="animation", backend="photoreal", requested_device=mode,
             device=next(iter(used)) if len(used) == 1 else "mixed", software=software,
             device_fallback=choice.reason, rendered=rendered, reused=reused, resumed=skipped,
-            shard=shard, shards=shards, out=path, frames=rendered+reused+skipped, width=w, spp=spp,
+            shard=shard, shards=shards, out=path, frames=rendered+reused+skipped, width=w, height=h, spp=spp,
             start=start, end=end, fps=fps, shutter=shutter, slices=slices,
             update_ms=round(total_update, 3), render_ms=None if software else round(total_render, 3),
             **history, restore_ms=restored["update_ms"], total_ms=None if software else elapsed(begin),
@@ -674,7 +773,7 @@ def benchmark(session, args):
     count(args.runs, 2, 100)
     options = {
         k: v for k, v in vars(args).items()
-        if k in ("width", "spp", "workers", "depth", "device") and v is not None
+        if k in ("width", "height", "spp", "workers", "depth", "device") and v is not None
     }
     if args.photo:
         options["photo"] = read(args.photo)
@@ -695,7 +794,7 @@ def benchmark(session, args):
     require(len(hashes) == 1, "non-deterministic output")
     return dict(
         **{k: shot[k] for k in ("requested_device", "device", "backend", "adapter",
-                                "device_fallback", "width", "spp", "depth", "bounces") if k in shot},
+                                "device_fallback", "width", "height", "spp", "depth", "bounces") if k in shot},
         workers=(options.get("workers") or "auto") if shot["device"] == "cpu" else None,
         ms=timings,
         median_ms=round(median(timings), 3),
@@ -736,6 +835,8 @@ def main():
     ):
         p = jobs.add_parser(name, allow_abbrev=False)
         p.add_argument("scene")
+        if name == "live":
+            p.add_argument("--sessions", action="store_true", help="use versioned document JSON Lines")
         if name == "diff":
             p.add_argument("other")
         if name == "set":
@@ -747,6 +848,10 @@ def main():
             p.add_argument("--out", required=True)
         if name in ("preview", "render", "export", "inspect", "live", "benchmark"):
             p.add_argument("--time", type=float, default=0)
+        if name in ("preview", "render", "benchmark", "calibrate", "animate", "calibrate-take"):
+            p.add_argument("--height", type=int, help="pixel rows (default: width); vertical field of view")
+        if name in ("preview", "render", "animate"):
+            p.add_argument("--profile", action="store_true", help="report Photoreal frame stages")
         if name == "calibrate":
             p.add_argument("--time", type=float, default=0)
             p.add_argument("--out", required=True, help="new auto profile JSON")
@@ -765,6 +870,8 @@ def main():
             for key in ("width", "spp"):
                 p.add_argument("--" + key, type=int, required=True)
             if name == "animate":
+                p.add_argument("--resident", action="store_true", default=None,
+                               help="keep sample selection, exposure and spatial filtering on the GPU")
                 p.add_argument("--device", choices=("auto", "cpu", "gpu"))
                 p.add_argument("--allow-software", action="store_true")
                 p.add_argument("--auto-profile", metavar="PROFILE.json",
@@ -775,6 +882,7 @@ def main():
                 p.add_argument("--workers", type=int)
             else:
                 p.add_argument("--runs", type=int, default=3)
+            p.add_argument("--vertex-history", action="store_true", help="with --temporal, follow native mesh vertices")
             p.add_argument("--temporal", action="store_true", help="reproject rigid motion and filter illumination")
             p.add_argument("--shutter", type=float)
             p.add_argument("--slices", type=int)
@@ -837,8 +945,16 @@ def main():
         [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     ) as worker:
         session = Session(worker, folder)
-        status = session.update(data, getattr(args, "time", 0))
         job = args.job
+        docs = None
+        if job == "live" and args.sessions:
+            from sessions import Documents
+
+            require(args.time == 0, "sessions start at time zero")
+            docs = Documents()
+            status = docs.request(session, dict(op="open", scene=data))
+        else:
+            status = session.update(data, getattr(args, "time", 0))
         if job == "live":
             output(ok=True, **status)
             while True:
@@ -850,7 +966,9 @@ def main():
                         while line and not line.endswith(b"\n"):
                             line = sys.stdin.buffer.readline(LIMIT + 1)
                         raise ValueError(f"input exceeds {LIMIT >> 30} GiB")
-                    output(ok=True, **session.action(parse(line)))
+                    cmd = parse(line)
+                    reply = session.action(cmd) if docs is None else docs.request(session, cmd, local=True)
+                    output(ok=True, **(dict(content=reply) if isinstance(reply, list) else reply))
                 except ERRORS as e:
                     output(ok=False, error=str(e))
             return
@@ -872,6 +990,8 @@ def main():
         elif job == "calibrate":
             cfg = dict(width=count(args.width, 1, 8192), spp=count(args.spp, 1, 256),
                        photo=read(args.photo))
+            if args.height is not None:
+                cfg["height"] = count(args.height, 1, 8192)
             session.photo(cfg["photo"])
             profile = routing.calibrate(session, cfg, args.runs)
             status.update(save(args.out, json.dumps(profile, indent=2).encode()))
@@ -916,6 +1036,7 @@ def main():
                 in (
                     "out",
                     "width",
+                    "height",
                     "spp",
                     "workers",
                     "depth",
@@ -924,6 +1045,7 @@ def main():
                     "device",
                     "allow_software",
                     "progressive",
+                    "profile",
                     "vapor",
                     "photo",
                 )

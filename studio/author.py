@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 import sys
 
+from components import FAMILIES
 from model import read, require
 
 COMMANDS = {
@@ -23,6 +24,7 @@ def commands(jobs):
             name, allow_abbrev=False, help=COMMANDS[name], description=COMMANDS[name]
         )
         if name == "mcp":
+            p.add_argument("--sessions", action="store_true", help="enable versioned local documents")
             continue
         p.add_argument(
             "source",
@@ -44,10 +46,13 @@ def commands(jobs):
             p.add_argument("--lighting", help="save a separate, fitted Photoreal rig")
         if name == "fit":
             p.add_argument("--height", type=float, default=150)
-            p.add_argument("--mode", choices=("lathe", "loft", "hull", "inflate", "auto"), default="lathe")
+            p.add_argument("--mode", choices=("lathe", "loft", "hull", "inflate", "auto", "bottle", *FAMILIES), default="lathe")
             p.add_argument("--depth-ratio", type=float)
+            p.add_argument("--guides", type=int, nargs=2, metavar=("CAP", "FILL"),
+                           help="bottle only: two supplied row indices, counting from zero at the top")
+            p.add_argument("--elevation", type=float, help="known camera pitch above horizontal in degrees")
         if name != "create":
-            p.add_argument("--threshold", type=int, default=32)
+            p.add_argument("--threshold", type=int, default=None if name == "fit" else 32)
             p.add_argument("--side", help="second silhouette from 90 degrees to camera right")
         if name in ("fit", "review"):
             p.add_argument("--top", help="overhead mask, +X right and -Z up")
@@ -76,7 +81,7 @@ def studies():
 
 
 def study(name):
-    require(name in studies(), "choose a study: " + ", ".join(studies()))
+    require(isinstance(name, str) and name in studies(), "choose a study: " + ", ".join(studies()))
     from examples.create.studies import build
 
     # Normalize tuples just as if the scene had arrived on stdin.
@@ -90,15 +95,28 @@ def run(args, binary, session_type):
     if args.job == "mcp":
         from agent_stdio import serve
 
-        return serve(binary, session_type)
+        return serve(binary, session_type, args.sessions)
     if args.job == "product":
         from product import assemble
 
         with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
             product = assemble(session_type(worker), args)
         return output(ok=True, **product)
+
+    bottle = getattr(args, "mode", None) == "bottle"
+    family = getattr(args, "mode", None) in FAMILIES
+    require(bottle or getattr(args, "guides", None) is None, "guides require bottle mode")
+    if family:
+        require(not args.time, "fit a static component template before animating")
+        require(not (args.mode == "mug" and args.studio_contour), "preserve the handle opening")
+    elif args.job == "fit":
+        require(args.elevation is None, "elevation needs a component template")
+    if bottle:
+        require(not (args.side or args.top or args.depth_ratio is not None or args.time),
+                "bottle needs one front image, no depth override or motion")
     def reference(path):
-        return Reference(path, args.threshold, studio_contour=args.studio_contour)
+        threshold = (10 if bottle else 32) if args.threshold is None else args.threshold
+        return Reference(path, threshold, studio_contour=bottle or args.studio_contour, keep_rgb=bottle or family, isolate=family)
 
     ref = None
     side = reference(args.side) if getattr(args, "side", None) else None
@@ -113,7 +131,19 @@ def run(args, binary, session_type):
             ref = reference(args.reference)
     with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
         session = session_type(worker)
-        if args.job == "fit":
+        if family:
+            from components import fit_parts
+
+            data, diagnostics = fit_parts(session, ref, args.height, args.mode,
+                                          elevation=args.elevation or 0, depth=args.depth_ratio,
+                                          side=side, top=top)
+            result = dict(session.stats, **diagnostics)
+        elif bottle:
+            from bottle import fit_bottle
+
+            data, diagnostics = fit_bottle(session, ref, args.height, args.guides)
+            result = dict(session.stats, **diagnostics)
+        elif args.job == "fit":
             data, result, diagnostics = fit(
                 session, ref, args.height, args.mode, args.depth_ratio, side, top, args.time
             )

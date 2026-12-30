@@ -25,9 +25,12 @@ def workload(obj, time):
     if kind == "ferrofluid":
         return 2 * (1 + tick(obj, time)) * obj.get("resolution", 96) ** 2
     if kind == "liquid":
-        return (1 + tick(obj, time)) * obj.get("lattice", 5) ** 3 * 180 + obj.get(
-            "resolution", 48
-        ) ** 3
+        n = obj.get("lattice", 5)
+        layers = obj.get("inlet", {}).get("layers", n)
+        surfaces = 11 if obj.get("inlet", {}).get("match_volume") else 1
+        substeps = 2 if "inlet" in obj else 1
+        return ((1 + tick(obj, time)) * n * n * layers * 180 * substeps
+                + surfaces * obj.get("resolution", 48) ** 3)
     return 0
 
 
@@ -102,7 +105,7 @@ def record(obj, time):
         fields(
             obj,
             "shape material floor width pitch",
-            COMMON + FORCES + " lattice velocity resolution viscosity surface_radius thermal",
+            COMMON + FORCES + " lattice velocity resolution viscosity surface_radius thermal inlet",
         )
         size = count(obj.get("resolution", 48), 8, 512)
     ticks = tick(obj, time)
@@ -153,6 +156,24 @@ def record(obj, time):
                      number(obj.get("drag", .05), 0, 1)])
         if "thickness" in obj:
             args.append(number(obj["thickness"], .001, 1000))
+    if kind == "liquid" and "inlet" in obj:
+        require("thermal" not in obj, "inlet and thermal require different particle histories")
+        inlet = obj["inlet"]
+        fields(inlet, "center layers every_ticks", "match_volume")
+        match = inlet.get("match_volume", False)
+        require(type(match) is bool, "expected boolean match_volume")
+        n = obj.get("lattice", 5)
+        pitch = obj["pitch"]
+        xyz = vector(inlet["center"])
+        require(max(abs(xyz[0]), abs(xyz[2])) <= (width-n*pitch)/2
+                and xyz[1] >= obj["floor"] + pitch/2, "inlet outside tank")
+        require(obj.get("velocity", [0, 0, 0])[1] < 0, "inlet needs downward velocity")
+        args[0] = "pour"
+        args.extend([number(obj.get("viscosity", 0), 0, 1),
+                     number(obj.get("surface_radius", 1.26), 1, 2.5),
+                     *xyz, count(inlet["layers"], 1, 48**3 // (n*n)),
+                     count(inlet["every_ticks"], 1, 72000), int(match)])
+        return tokens(args)
     if kind == "liquid" and obj.keys() & {"viscosity", "surface_radius", "thermal"}:
         args.append(number(obj.get("viscosity", 0), 0, 1))
         if "surface_radius" in obj or "thermal" in obj:

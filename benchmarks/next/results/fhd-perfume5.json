@@ -1,0 +1,163 @@
+{
+  "case": "perfume",
+  "width": 1920,
+  "height": 1080,
+  "fps": 24,
+  "first": 24,
+  "frame_count": 4,
+  "slices": 2,
+  "shutter": 0.42,
+  "workers": 12,
+  "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+  "worker_sha256": "5b106947b15610a8e63355d9e5e69f37d18a6286fd28363e2989cd606784c564",
+  "takes": [
+    {
+      "mode": "adaptive",
+      "repeat": 0,
+      "device": "cpu",
+      "spp": 192,
+      "temporal": false,
+      "seed": 0,
+      "denoise": true,
+      "noise": 0.12,
+      "edge_samples": 32,
+      "seconds": {
+        "median": 107.708533,
+        "p95": 113.18537300000001,
+        "maximum": 113.18537300000001
+      },
+      "wall_s": 435.5168371973559,
+      "under_10": 0,
+      "quality": {
+        "rmse": {
+          "median": 2.82421311723159,
+          "p95": 2.8382007596283128,
+          "maximum": 2.8382007596283128
+        },
+        "edge_mae": {
+          "median": 15.02802469820199,
+          "p95": 15.093514419049898,
+          "maximum": 15.093514419049898
+        },
+        "residual_change": {
+          "median": 1.9309711782825825,
+          "p95": 1.9399619298054924,
+          "maximum": 1.9399619298054924
+        },
+        "edge_ratio_min": 0.6090892467050351,
+        "edge_ratio_max": 0.6173714791917749,
+        "peak_rmse_frame": 2,
+        "strict": false
+      },
+      "pngs": [
+        "0d396d205748e1da6bd3359538c22db69fb06acdea57c5537d182807930fbf03",
+        "f365b601eec97b79015d828f61106e6d1bb635cc7fa2b3932a2c177a14feda6a",
+        "aa8cd80585172766579b93904a95975087ccda2b7f90ccb2afbfa138d90e4250",
+        "bf088057da62dbcb3d1c24547837c4e82518a9ea77533cb790c1fa964ef3c6a2"
+      ],
+      "total_ms": [
+        107415.065,
+        108002.001,
+        106911.79,
+        113185.373
+      ],
+      "frame_rmse": [
+        2.788118,
+        2.815874,
+        2.838201,
+        2.832552
+      ]
+    },
+    {
+      "mode": "reference",
+      "repeat": 0,
+      "device": "cpu",
+      "spp": 256,
+      "temporal": false,
+      "seed": 229,
+      "denoise": false,
+      "noise": 0,
+      "edge_samples": 0,
+      "seconds": {
+        "median": 190.834082,
+        "p95": 203.341769,
+        "maximum": 203.341769
+      },
+      "wall_s": 768.8779369662516,
+      "under_10": 0,
+      "pngs": [
+        "ecb4e62d1414d5891593920e53b39f07fa7385fc3e935cd07136e2fd00278564",
+        "f09c2561aa8ef8749f2bbe0763c673d50f022ddf9ae108e2afdac1a36310fdd8",
+        "4b7b0a14203ba971923976ca47270a22fbd6880e996c950c46c54e636dc14a0f",
+        "65ae59634dbedde64b43be21ba7c1b08537458be1d6a367bd384aa54e3b97c98"
+      ],
+      "total_ms": [
+        183865.42,
+        186600.773,
+        203341.769,
+        195067.391
+      ]
+    },
+    {
+      "mode": "repeat",
+      "repeat": 0,
+      "device": "cpu",
+      "spp": 256,
+      "temporal": false,
+      "seed": 719,
+      "denoise": false,
+      "noise": 0,
+      "edge_samples": 0,
+      "seconds": {
+        "median": 203.964978,
+        "p95": 208.926587,
+        "maximum": 208.926587
+      },
+      "wall_s": 795.4081729720347,
+      "under_10": 0,
+      "quality": {
+        "rmse": {
+          "median": 3.270424211059547,
+          "p95": 3.295053124981541,
+          "maximum": 3.295053124981541
+        },
+        "edge_mae": {
+          "median": 11.009577636701273,
+          "p95": 11.066441306689002,
+          "maximum": 11.066441306689002
+        },
+        "residual_change": {
+          "median": 2.2798073825191656,
+          "p95": 2.2801848308096258,
+          "maximum": 2.2801848308096258
+        },
+        "edge_ratio_min": 0.7885805351774258,
+        "edge_ratio_max": 0.7947740424400194,
+        "peak_rmse_frame": 3,
+        "strict": false
+      },
+      "pngs": [
+        "83be92aa1cf0b0387208a1765c548914be6af4325e8648c9013d9fd0d444791b",
+        "6978e6a0c08f25b9693a81f8b2284b764305024b6c27ddce76ed4367b49c1e44",
+        "6af73edfa9ece662b1d6963d8e60cadbebe4cf231008adb20de3fb18f792955b",
+        "572e106ee28c9328e619cdf2b19948930012eb9ea040c609ff90fb3516f6aaa7"
+      ],
+      "total_ms": [
+        199296.578,
+        208633.378,
+        208926.587,
+        178548.729
+      ],
+      "frame_rmse": [
+        3.258076,
+        3.264622,
+        3.276227,
+        3.295053
+      ]
+    }
+  ],
+  "reference_host": {
+    "platform": "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+    "workers": 12
+  }
+}

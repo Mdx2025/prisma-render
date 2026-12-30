@@ -23,7 +23,7 @@ def fingerprint(session, opts, adapter):
     """Do not reuse results after a change of model, asset, build or adapter."""
     cfg = dict(
         photo=opts["photo"],
-        width=opts["width"],
+        width=opts["width"], height=opts.get("height", opts["width"]),
         spp=opts["spp"],
         time=float(session.time),
         adapter=asdict(adapter),
@@ -32,13 +32,14 @@ def fingerprint(session, opts, adapter):
         cpu=platform.processor(),
         threads=os.cpu_count(),
         timeout_s=device.render_timeout(),
+        batch_size=os.environ.get("PRISMA_WEBGPU_BATCH", "16"),
         page_kib=os.environ.get("PRISMA_WEBGPU_PAGE_KIB", "65536"),
     )
     if "start" in opts:
         cfg.update(start=opts["start"], end=opts["end"], fps=opts["fps"],
                    temporal=opts.get("temporal", False), slices=opts.get("slices", 8),
                    shutter=opts.get("shutter", .5), camera=opts.get("camera"),
-                   vapor=opts.get("vapor"))
+                   vapor=opts.get("vapor"), vertex_history=opts.get("vertex_history", False))
     digest = sha256(frame_key(session.model, cfg, ROOT / "build/studio").encode())
     for name in ("kernel.mjs", "adaptive.mjs", "photo.mjs", "photo.wgsl", "pnpm-lock.yaml"):
         digest.update(sha256((device.PHOTO_RUNNER.parent / name).read_bytes()).digest())
@@ -99,7 +100,7 @@ def calibrate(session, options, runs):
     indices = pilot_indices(options) if "start" in options else [0]
     timings = {"cpu": [], "gpu": []}
     hashes = {"cpu": {}, "gpu": {}}
-    size = options["width"] ** 2 * 3
+    size = options["width"] * options.get("height", options["width"]) * 3
     errors = []
     with TemporaryDirectory() as folder:
         root = Path(folder)
@@ -157,7 +158,7 @@ def calibrate(session, options, runs):
         software=False,
         backend=adapter.backend,
         adapter=adapter.name,
-        width=options["width"],
+        width=options["width"], height=options.get("height", options["width"]),
         spp=options["spp"],
         sha256=hashes if "start" in options else {k: v[0] for k, v in hashes.items()},
         cpu_ms=timings["cpu"],
@@ -181,4 +182,5 @@ def calibrated_choice(session, opts, profile, unsupported):
     if reason:
         return device.Choice("cpu", reason)
     # Re-check limits, never let a profile enable a software adapter.
-    return device.select("gpu", opts["width"], opts["spp"], photoreal=True, probe=lambda: adapter)
+    return device.select("gpu", opts["width"], opts["spp"], photoreal=True,
+                         height=opts.get("height"), probe=lambda: adapter)

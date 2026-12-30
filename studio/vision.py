@@ -12,7 +12,9 @@ import zlib
 from model import require, tokens, number
 
 
-def coverage(session, width=192, side=False, fov=None, top=False):
+def coverage(session, width=192, side=False, fov=None, top=False, *, height=None):
+    rows = width if height is None else height
+    require(type(rows) is int and 1 <= rows <= 1024, "invalid mask height")
     c = session.model.camera
     if top:
         x, y, z, a, b, d = c[:6]
@@ -22,10 +24,11 @@ def coverage(session, width=192, side=False, fov=None, top=False):
     elif side:
         x, y, z, a, b, d = c[:6]
         c = [a + z - d, y, d - x + a, *c[3:]]
-    raw = session.request(tokens(["coverage", width, *c[:6], c[9] if fov is None else fov]))
+    gate = [] if rows == width else ["rect", rows]
+    raw = session.request(tokens([*gate, "coverage", width, *c[:6], c[9] if fov is None else fov]))
     names = session.model.names()
     size = 2 if len(names) < 65536 else 4
-    require(isinstance(raw, bytes) and len(raw) == width * width * size, "invalid coverage buffer")
+    require(isinstance(raw, bytes) and len(raw) == width * rows * size, "invalid coverage buffer")
     ids = memoryview(raw).cast("H" if size == 2 else "I")
     counts = Counter(ids)
     by_name = {key: counts[i + 1] for i, key in enumerate(names)}
@@ -36,8 +39,11 @@ def coverage(session, width=192, side=False, fov=None, top=False):
         + sum(mask[width:-width:width])
         + sum(mask[2 * width - 1 : -width : width])
     )
+    if rows == 1 or width == 1:
+        edges = sum(mask)
     return mask, dict(
         width=width,
+        **({} if height is None else dict(height=height)),
         visible_pixels=sum(mask),
         border_pixels=edges,
         first_hits=by_name,
@@ -181,17 +187,45 @@ def studio_mask(raw, w, h, ch, step, threshold):
     return mask
 
 
+def largest_island(mask, width):
+    """Discard isolated backdrop specks without filling a real handle hole."""
+    from array import array
+
+    pending = mask.copy()
+    largest = array("I")
+    for i in range(len(mask)):
+        if not pending[i]:
+            continue
+        group = array("I", [i])
+        pending[i] = 0
+        for p in group:
+            x = p % width
+            for j in (p-width, p+width, p-1 if x else p, p+1 if x+1 < width else p):
+                if 0 <= j < len(mask) and pending[j]:
+                    pending[j] = 0
+                    group.append(j)
+        if len(group) > len(largest):
+            largest = group
+    for i in largest:
+        pending[i] = 1
+    return pending
+
+
 class Reference:
-    def __init__(self, path, threshold=32, *, studio_contour=False):
+    def __init__(self, path, threshold=32, *, studio_contour=False, keep_rgb=False, isolate=False):
         require(type(studio_contour) is bool, "expected boolean studio_contour")
         number(threshold, 1, 255)
         w, h, ch, raw, self.digest = pixels(path)
-        self.w, self.h = w, h
+        self.source_height = h
+        self.threshold = threshold
         require(w >= 8 and h >= 8, "reference too small")
         # Subsample very large inputs before Python per-pixel operations.
-        step = math.ceil(max(w, h) / 1024)
+        self.sample_step = step = math.ceil(max(w, h) / 1024)
         coords = range(0, w, step)
         self.w, self.h = len(coords), len(range(0, h, step))
+        if keep_rgb:
+            # Use the exact sampling grid of the mask; never recenter individual parts.
+            self.rgb = bytearray(self.w * self.h * 3)
         corners = [0, ch * (w - 1), ch * w * (h - 1), ch * (h * w - 1)]
         bg = [median(raw[i + c] for i in corners) for c in range(3)]
         self.alpha = ch == 4 and any(raw[i + 3] < 128 for i in corners)
@@ -210,11 +244,18 @@ class Reference:
                         if self.alpha
                         else max(abs(raw[i + c] - bg[c]) for c in range(3)) > threshold
                     )
+                if keep_rgb:
+                    self.rgb[3 * index:3 * index + 3] = raw[i:i + 3]
                 fg = self.mask[index]
                 index += 1
                 if fg:
                     for c in range(3):
                         rgb[c] += raw[i + c]
+        if isolate:
+            self.mask = largest_island(self.mask, self.w)
+            self.method += "_largest"
+            rgb = [sum(raw[((i // self.w)*step*w+(i % self.w)*step)*ch+c]
+                       for i, flag in enumerate(self.mask) if flag) for c in range(3)]
         area = sum(self.mask)
         require(8 <= area < 0.99 * len(self.mask), "provide a contrasting background or alpha mask")
         self.srgb = [x / area for x in rgb]
@@ -368,8 +409,9 @@ def topology(session):
     return defects
 
 
-def review(session, reference=None, width=192, deep=False, side=None, fov=None, top=None):
-    mask, result = coverage(session, width, fov=fov)
+def review(session, reference=None, width=192, deep=False, side=None, fov=None, top=None, *, height=None):
+    rows = width if height is None else height
+    mask, result = coverage(session, width, fov=fov, height=height)
     info = session.inspection()
     floor = info["bounds_mm"][1]
     result.update(
@@ -392,25 +434,25 @@ def review(session, reference=None, width=192, deep=False, side=None, fov=None, 
             reference_sha256=reference.digest,
             reference_mask_sha256=reference.mask_sha256,
             reference_mask=reference.method,
-            silhouette_iou=iou(reference.normalized, normalize(mask, width, width)),
+            silhouette_iou=iou(reference.normalized, normalize(mask, width, rows)),
         )
     if side:
-        side_mask, stats = coverage(session, width, side=True, fov=fov)
+        side_mask, stats = coverage(session, width, side=True, fov=fov, height=height)
         if not stats["visible_pixels"] or stats["border_pixels"]:
             issues.append("check_side_framing")
         result.update(
             side_reference_sha256=side.digest,
             side_reference_mask_sha256=side.mask_sha256,
             side_mask_sha256=stats["mask_sha256"],
-            side_silhouette_iou=iou(side.normalized, normalize(side_mask, width, width)),
+            side_silhouette_iou=iou(side.normalized, normalize(side_mask, width, rows)),
         )
     if top:
-        mask, stats = coverage(session, width, top=True, fov=fov)
+        mask, stats = coverage(session, width, top=True, fov=fov, height=height)
         if not stats["visible_pixels"] or stats["border_pixels"]:
             issues.append("check_top_framing")
         result.update(top_reference_sha256=top.digest, top_reference_mask_sha256=top.mask_sha256,
                       top_mask_sha256=stats["mask_sha256"],
-                      top_silhouette_iou=iou(top.normalized, normalize(mask, width, width)))
+                      top_silhouette_iou=iou(top.normalized, normalize(mask, width, rows)))
     result["warnings"] = issues
     return result
 
@@ -493,7 +535,7 @@ def fit(session, reference, height=150, mode="lathe", depth=None, side=None, top
     return scene, stats, report
 
 
-def frame(session, ground=False, *, both_views=False, occupancy=0.82):
+def frame(session, ground=False, *, both_views=False, occupancy=0.82, gate=None):
     """Fit the bounds and then refine occupancy by actual first-hit rays."""
     from cli import edit
 
@@ -517,22 +559,30 @@ def frame(session, ground=False, *, both_views=False, occupancy=0.82):
     cam = current["camera"]
     direction = [a - b for a, b in zip(cam["eye"], cam["target"])]
     radius = math.dist(lo, hi) / 2
-    d = 1.08 * radius / math.sin(math.radians(cam["fov"]) * 0.5)
+    # FOV is vertical. Use the smaller half-angle for a portrait gate,
+    # then refine with the actual front AND side rays. Preserve the
+    # original square search when callers omit the output dimensions.
+    w, h = gate if gate is not None else (128, 128)
+    angle = math.radians(cam["fov"]) * 0.5
+    if w < h:
+        angle = math.atan(math.tan(angle) * w / h)
+    d = 1.08 * radius / math.sin(angle)
     best = None
-    for _ in range(5):
+    for _ in range(5 if w == h else 10):
         eye = [a + v * d / math.hypot(*direction) for a, v in zip(target, direction)]
         data = edit(current, {"camera": dict(cam, eye=eye, target=target)})
         session.update(data, session.time)
-        mask, r = coverage(session, 128)
-        box = bounds(mask, 128, 128)
+        mask, r = coverage(session, w, height=h)
+        box = bounds(mask, w, h)
         boxes = [box]
         if both_views:
-            side, other = coverage(session, 128, side=True)
-            boxes.append(bounds(side, 128, 128))
-        if not all(boxes) or r["border_pixels"] or (both_views and other["border_pixels"]):
-            d *= 1.2
+            side, other = coverage(session, w, side=True, height=h)
+            boxes.append(bounds(side, w, h))
+        clipped = r["border_pixels"] or (both_views and other["border_pixels"])
+        if not all(boxes) or clipped:
+            d *= 1.2 if clipped or w == h else .7
             continue
-        size = max(max(b[2] - b[0], b[3] - b[1]) + 1 for b in boxes) / 128
+        size = max(max((b[2] - b[0] + 1) / w, (b[3] - b[1] + 1) / h) for b in boxes)
         error = abs(size - occupancy)
         if best is None or error < best[0]:
             best = error, data

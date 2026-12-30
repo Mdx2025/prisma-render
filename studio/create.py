@@ -302,7 +302,7 @@ class Scene:
         with Path(path).open("xb") as f:
             f.write(payload)
 
-    def render(self, path, width=512, spp=8, photo=None, time=0, *, device="cpu"):
+    def render(self, path, width=512, spp=8, photo=None, time=0, *, device="cpu", height=None):
         """Render the current in-memory scene without writing a source file."""
         import tempfile
 
@@ -324,6 +324,8 @@ class Scene:
                 "--device",
                 device,
             ]
+            if height is not None:
+                cmd.extend(["--height", str(height)])
             if photo is not None:
                 cmd.extend(["--photo", photo])
             result = subprocess.run(cmd, stdout=subprocess.PIPE, check=False)

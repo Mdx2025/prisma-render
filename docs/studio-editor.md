@@ -24,6 +24,11 @@ python3 editor/server.py --port 8765      # or --port 0 for a free port
   it (kill after 3 s) and prints `STOPPED`. The worker also has
   `PR_SET_PDEATHSIG`, so it dies if the server is killed hard.
 - `make check-editor` runs `tests/check_editor.py`, the end-to-end check below.
+- With `build/studio` and Playwright 1.56.1 with Chromium installed,
+  `node tests/bottle-editor.cjs` checks a rapid dialog close and
+  reopen, rejection of a level that reaches the stopper, correction and
+  undo. Set `PRISMA_CHROMIUM` to use a specific Chromium executable.
+  The test starts and closes its own loopback server on a free port.
 
 ### Native studies without WebGL or WebGPU
 
@@ -41,10 +46,14 @@ not the resolution or samples of a CLI render.
 The **Photoreal device** selector is separate from the viewport. Leave it on
 CPU for a CPU-only session. Choose GPU to require WebGPU on the machine running
 the editor server (not necessarily the browser), or Auto for CPU fallback.
-Pick 8, 16 or 32 samples per pixel, then click **Render Photoreal**. The
-comparison shows the device actually used and any fallback reason. At 512 px,
-Auto needs at least 16 spp before it probes the adapter. A smaller viewport
-can produce a smaller frame. [Hardware setup and limits](compute.md#studio-photoreal-on-webgpu).
+Choose a frame before composing the shot: **View** follows the viewport
+(up to 512 px on the long edge); **1:1** is 512 × 512; **HD** is
+1280 × 720; **Full HD** is 1920 × 1080. The last three fit a fixed camera
+frame inside the stage. The bars are not in the output. Pick 8, 16 or 32
+samples per pixel, then click **Render Photoreal**. Compare the two images
+by dragging the divider or using its arrow keys. The readout shows the
+actual device and resolution. At 512 × 512, Auto needs at least 16 spp
+before it probes the adapter. [Hardware setup and limits](compute.md#studio-photoreal-on-webgpu).
 
 Choose any of the eight [native studies](agent-creation.md) in the scene
 menu. Try Dress or Splash and move the playhead back and forth. In raster
@@ -60,8 +69,40 @@ current simulated geometry. The JSON does not bake the playhead position,
 lighting, hidden tree rows or GPU-only overrides. Use
 [`--bake-cloth`](agent-creation.md) for animated cloth. These exports
 require a native scene, not a mesh imported from glTF or OBJ. **Save PNG**
-downloads the actual comparison frame (up to 512 px, 8 spp). For a larger
-image or a controlled benchmark use the CLI with the exported JSON.
+downloads the original comparison PNG, not a screenshot or a split image.
+Use the CLI with the exported JSON for a larger image, a different sample
+budget or a controlled benchmark.
+
+## From a bottle photo to three editable parts
+
+1. Choose **Fit bottle from photo** in the Scene panel or import a PNG or
+   JPEG. Use the full front of one upright round bottle, with a distinct cap
+   and liquid line against a plain background. Set the total height including
+   the cap. The default 150 mm is a scale assumption, not a measurement.
+2. **Create bottle** replaces the scene only after a valid fit. A rejection
+   leaves the existing edits and undo stack intact. The browser decodes a
+   photo of up to 32 MiB, scales the longer side down to 2048 px if needed and
+   sends a PNG to the loopback editor. The server discards the pixels. The
+   inspector shows boundaries on the sampled image grid, not on a resized
+   screenshot. Wall thickness, the hidden side and finish are assumptions.
+   If Studio misses an edge, enable **Set cap and liquid lines by hand**.
+   Drag the solid line to the bottom of the lid and the dashed line to the
+   liquid surface, or use the sliders and arrow keys. This marks an assisted
+   fit, not an automatic one. For a transparent neck against a pale wall,
+   try **Faint glass edges**. It lowers the outline threshold from 10 to 6
+   and may also include background texture. Studio keeps the original
+   image clean; the guides only specify rows. Uncheck the box to retry automatic fitting.
+3. In the inspector try **−20%** beside Cap height. Watch the height fall
+   without moving the base. You can also enter the exact cap height or
+   fill level in millimetres. Press Enter to apply or Escape to cancel.
+   Raise the liquid with **+5 mm**, then use
+   **Turn 45°** to inspect the other side. Turning changes the view, not the
+   recipe history. Undo restores each edit, redo reapplies it. These controls
+   operate on the static parts, not on arbitrary animated geometry.
+4. Download the scene as JSON to keep editing it, or GLB for a geometry
+   check. Reopening the JSON keeps the dimensions but does not reconstruct the
+   original photo evidence. The **Perfume** study also exposes the controls,
+   with its own geometry. See [the CLI equivalent](parts-and-sessions.md).
 
 ## Interface
 
@@ -140,7 +181,7 @@ change. Values outside their range answer 400 and nothing changes.
 ## API
 
 Bodies are JSON (`Content-Type: application/json`, 48 MiB max, finite
-numbers only), except file uploads, which have no size limit. Every mutating reply carries `worker_pid`, `bvh`, `time`,
+numbers only), except streamed model uploads, which have no size limit. Every mutating reply carries `worker_pid`, `bvh`, `time`,
 `undo`, `redo` and the cumulative `counts` of build, refit and reuse.
 
 | Method and path | Body | Result |
@@ -148,16 +189,23 @@ numbers only), except file uploads, which have no size limit. Every mutating rep
 | `GET /api/state` | | scene, worker, bvh telemetry, parts, objects with AABBs, materials, presets, camera, time, undo and redo |
 | `GET /api/mesh?keys=a,b` | | local meshes for the viewport; apply the instance transforms from state |
 | `POST /api/scene/load` | `{path}` | loads a repository scene or a named `study:<name>` into the same worker |
+| `POST /api/scene/bottle?height_mm=150&version=N` | front PNG as `application/octet-stream`, at most 32 MiB and 4096² pixels | creates a new native scene; stale versions return 409 |
 | `POST /api/scene/upload?name=room.glb` | the file, as `application/octet-stream` | loads a Studio JSON, `.glb`, `.gltf` or `.obj` into the same worker. `{filename, data_base64}` as JSON also works. |
 | `POST /api/export` | `{format: "json" or "glb", camera?, version?}` | downloads the native scene as an attachment. Camera applies to JSON; stale versions return 409. No output paths. |
 | `POST /api/pick` | `{u, v, camera, instance_id?}` | ray against worker AABBs then triangles, or traced by the worker for imported models; `mrt_agrees` compares with the GPU id buffer |
 | `POST /api/edit` | `{target: "part", name, transform: {pos, rot, scale}, transient?}` | atomic transform; `transient` updates the worker without an undo step (gizmo drag) |
 | `POST /api/edit` | `{target: "material", name, openpbr: {...}}` or `{..., preset}` | atomic material edit |
+| `POST /api/edit` | `{target: "bottle", version, cap_scale: 0.8}` or `cap_mm` / `level_mm` instead of `cap_scale` | keeps the cap base fixed or changes the level inside the wall |
 | `POST /api/edit` | `{target: "keyframe", name, time}` | stores the part's transform at `time` |
 | `POST /api/time` | `{time}` | evaluates motion at 0.0 to 4.0 s |
 | `POST /api/undo`, `POST /api/redo` | | restores the exact previous values; 409 when the stack is empty |
-| `POST /api/render/preview` | `{width, spp, camera}` | Studio Fast frame, PNG base64 |
-| `POST /api/render/photoreal` | `{width, spp, camera, settings?, device?}` | Photoreal frame with the study rig, daylight for imported models or `examples/studio/tabletop.json` by default: `requested_device`, `device`, `device_fallback?`, `png_base64`, `render_ms`, `worker_pid`, `bvh`, `scene_rebuilt` |
+| `POST /api/render/preview` | `{width, height?, spp, camera}` | Studio Fast frame, PNG base64 |
+| `POST /api/render/photoreal` | `{width, height?, spp, camera, settings?, device?}` | Photoreal frame with the study rig, daylight for imported models or `examples/studio/tabletop.json` by default: `requested_device`, `device`, `device_fallback?`, `png_base64`, `render_ms`, `worker_pid`, `bvh`, `scene_rebuilt` |
+
+Supply both dimensions for a rectangular PNG using the camera’s vertical
+field of view. Preview accepts 32–1024 per side. Photoreal accepts 64–1920
+per side up to 2,073,600 pixels. Supplying only width retains the previous
+square output (up to 1024 px) and the legacy camera adjustment.
 
 Each edit is applied to a copy, pushed to the worker and only committed when
 the worker answers `ok`; on any error the previous scene is pushed back and the

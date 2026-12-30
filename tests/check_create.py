@@ -72,7 +72,20 @@ def rpc(d):
         assert updated["parts"] == doc["parts"] and updated["camera"]["fov"] == 8
         for key in ("front", "side"):
             assert views[key]["visible_pixels"] and not views[key]["border_pixels"]
-        for bad in (dict(ground=1), dict(occupancy=1), dict(scene=dict(doc, **{"import": "x.obj"}))):
+        shots = []
+        for w, h in ((160, 90), (90, 160)):
+            gate = dict(scene=doc, width=w, height=h, occupancy=.73)
+            packet = send("tools/call", dict(name="prisma_reframe", arguments=gate))["result"]["content"]
+            shot, diagnostics = (json.loads(v["text"]) for v in packet)
+            assert shot["parts"] == doc["parts"]
+            for key in ("front", "side"):
+                view = diagnostics[key]
+                assert (view["width"], view["height"]) == (w, h)
+                assert view["visible_pixels"] > w*h/50 and not view["border_pixels"]
+            shots.append(shot["camera"]["eye"])
+        assert shots[0] != shots[1]
+        for bad in (dict(ground=1), dict(occupancy=1), dict(height=0),
+                    dict(scene=dict(doc, **{"import": "x.obj"}))):
             assert send("tools/call", dict(name="prisma_reframe", arguments={"scene": doc, **bad}))["result"]["isError"]
         for scene in ({}, dict(doc, extra="not allowed")):
             assert send("tools/call", dict(name="prisma_preview", arguments=dict(scene=scene)))[

@@ -11,7 +11,7 @@ namespace workbench {
 // Bounded checkpoints keyed by the entire local simulation specification
 // except for time. Never depend on object identity or render request order.
 struct Checkpoints {
-  using State = std::variant<prisma::dynamics::Cloth, prisma::dynamics::Liquid,
+  using State = std::variant<prisma::dynamics::Cloth, prisma::dynamics::Liquid, prisma::dynamics::Pour,
                              prisma::dynamics::MagneticSurface, prisma::dynamics::Membrane>;
   struct Entry {
     int tick;
@@ -97,6 +97,15 @@ prisma::Mesh simulation(const std::string &kind, int resolution, Reader &r, Chec
   V initial = r.vec();
   float viscosity = r.input.eof() ? 0 : r.number();
   float surface = r.input.eof() ? 1.26f : r.number();
+  if (kind == "pour") {
+    V nozzle = r.vec();
+    int layers = r.count(), interval = r.count(72000);
+    bool matchVolume = r.count(1);
+    auto &pour = store.get<Pour>(
+        key, ticks, [&] { return Pour(n, pitch, floor, width, nozzle, initial, layers, interval); },
+        [&](Pour &p) { p.advance(acceleration, obstacles, viscosity); });
+    return pour.mesh(resolution, surface, matchVolume);
+  }
   bool thermal = !r.input.eof();
   std::array<float, 7> heat{};
   if (thermal)

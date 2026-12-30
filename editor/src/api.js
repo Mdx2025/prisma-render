@@ -39,6 +39,8 @@ export const api = {
   meshes: keys => call('GET', '/api/mesh?keys=' + keys.join(',')),
   load: path => call('POST', '/api/scene/load', { path }),
   upload: file => call('POST', '/api/scene/upload?name=' + encodeURIComponent(file.name), file),
+  fitBottle: (blob, height, version, guides) =>
+    call('POST', '/api/scene/bottle?' + new URLSearchParams({ height_mm: height, version, ...guides }), blob),
   download: body => call('POST', '/api/export', body, true),
   pick: body => call('POST', '/api/pick', body),
   edit: body => call('POST', '/api/edit', body),

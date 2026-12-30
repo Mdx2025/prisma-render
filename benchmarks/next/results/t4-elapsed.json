@@ -1,0 +1,16 @@
+{
+  "field": {
+    "case": "field",
+    "clock": "proc start ticks to final PNG mtime, seconds",
+    "launch_to_last_png": 436.83,
+    "wall_s": 436.7056958560006,
+    "last_png_sha256": "ab561571df5c6b093ebc2ad26a821eef5d7b20d4a1f0ccc2399d693b80890ca4"
+  },
+  "perfume": {
+    "case": "perfume",
+    "clock": "proc start ticks to final PNG mtime, seconds",
+    "launch_to_last_png": 839.842,
+    "wall_s": 839.8248859119994,
+    "last_png_sha256": "d26a6a8a22f44edb2c7da43b0ed57b640c8f8a2789549aa3b1ad48bb29782900"
+  }
+}

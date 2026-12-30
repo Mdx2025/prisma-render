@@ -17,7 +17,7 @@ import urllib.request
 import zlib
 from pathlib import Path
 
-from check_scenes import glowing, quad
+from check_scenes import bottle_front, glowing, quad
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "editor" / "server.py"
@@ -71,7 +71,10 @@ class Client:
                 return err.code, {"error": raw[:200].decode("utf-8", "replace")}
 
     def upload(self, name, body):
-        req = urllib.request.Request(self.base + "/api/scene/upload?name=" + name, data=body, method="POST")
+        return self.binary("/api/scene/upload?name=" + name, body)
+
+    def binary(self, path, body):
+        req = urllib.request.Request(self.base + path, data=body, method="POST")
         req.add_header("Content-Type", "application/octet-stream")
         try:
             with urllib.request.urlopen(req, timeout=120) as res:
@@ -89,6 +92,7 @@ class Client:
 def pixels(data):
     """(x, y) -> RGB of the unfiltered PNG the server writes."""
     width = int.from_bytes(data[16:20], "big")
+    height = int.from_bytes(data[20:24], "big")
     at, packed = 8, b""
     while at < len(data):
         size = int.from_bytes(data[at : at + 4], "big")
@@ -96,7 +100,8 @@ def pixels(data):
             packed += data[at + 8 : at + 8 + size]
         at += 12 + size
     raw = zlib.decompress(packed)
-    assert all(raw[y * (3 * width + 1)] == 0 for y in range(width)), "filtered PNG"
+    assert len(raw) == height * (3 * width + 1)
+    assert all(raw[y * (3 * width + 1)] == 0 for y in range(height)), "filtered PNG"
     return lambda x, y: tuple(raw[y * (3 * width + 1) + 1 + 3 * x :][:3])
 
 
@@ -121,12 +126,85 @@ def start():
 def stop(proc, sig):
     proc.send_signal(sig)
     try:
-        out, _ = proc.communicate(timeout=20)
+        out, err = proc.communicate(timeout=20)
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.communicate()
         raise AssertionError("server did not exit after " + sig.name)
+    check("Traceback (most recent call last)" not in err, "no unhandled bridge errors", err[-400:] if "Traceback" in err else "")
     return proc.returncode, out
+
+
+def check_bottle(api, pid):
+    def state():
+        return api.get("/api/state")[1]
+
+    def scene():
+        return api.post("/api/export", {"format": "json"})[1]
+
+    start = state()
+    v = start["version"]
+    endpoint = "/api/scene/bottle?height_mm=150&version="
+    photo = bottle_front()
+    for path, body, expected in ((endpoint+str(v), b"bad file", 400),
+                                 (endpoint+str(v-1), photo, 409),
+                                 (endpoint.replace("150", "nan")+str(v), photo, 400)):
+        status, _ = api.binary(path, body)
+        old = state()
+        check(status == expected and old["version"] == v and old["scene"] == start["scene"],
+              "reject invalid or stale bottle fit atomically")
+    for query in ("&cap=32", "&cap=32&fill=12", "&cap=32&fill=68&fill=61", "&cap=32&fill=nan",
+                  "&threshold=6", "&cap=32&fill=68&threshold=0", "&cap=32&fill=68&threshold=256"):
+        check(api.binary(endpoint + str(v) + query, photo)[0] == 400 and state()["version"] == v,
+              "reject ambiguous guide rows without touching the scene")
+    code, info = api.binary(endpoint+str(v), photo)
+    loaded = state()
+    check(code == 200 and info["worker_pid"] == pid and loaded["undo"]["count"] == 0,
+          "fit a photograph into the active worker", info.get("error", ""))
+    original = loaded["bottle"]
+    check(original["source"]["assumed"]["height_mm"] == 150
+          and original["source"]["observed"]["top"] == 12, "separate image evidence from assumptions")
+    before = scene()
+    edit = dict(target="bottle", version=loaded["version"], cap_scale=.8)
+    code, _ = api.post("/api/edit", edit)
+    scaled = scene()
+    now = state()
+    check(code == 200 and abs(original["cap_mm"]*.8 - now["bottle"]["cap_mm"]) < 1e-6
+          and abs(original["bottom_mm"] - now["bottle"]["bottom_mm"]) < 1e-6
+          and before["parts"]["bottle_shell"] == scaled["parts"]["bottle_shell"]
+          and before["parts"]["bottle_fill"] == scaled["parts"]["bottle_fill"], "seat the shorter cap")
+    check(api.post("/api/edit", edit)[0] == 409, "do not apply the same cap edit twice")
+    level = dict(target="bottle", version=now["version"], level_mm=500)
+    check(api.post("/api/edit", level)[0] == 400 and scene() == scaled, "an overflow keeps every part")
+    check(api.binary(endpoint+str(now["version"]), photo[:-4])[0] == 400 and state()["undo"]["count"] == 1,
+          "an invalid photo preserves pending undo")
+    level["level_mm"] = original["level_mm"] + 5
+    code, _ = api.post("/api/edit", level)
+    raised = scene()
+    check(code == 200 and state()["bottle"]["level_mm"] == level["level_mm"]
+          and raised["parts"]["bottle_cap"] == scaled["parts"]["bottle_cap"], "change only the liquid")
+    code, frame = api.post("/api/render/photoreal", dict(width=128, height=72, spp=2))
+    check(code == 200 and frame["settings"] == "bottle" and frame["worker_pid"] == pid,
+          "photo model has a scale-aware light rig", frame.get("error", ""))
+    check(api.post("/api/export", {"format": "glb"})[1][:4] == b"glTF", "save a fitted GLB")
+    for op, expected in (("undo", scaled), ("undo", before), ("redo", scaled)):
+        check(api.post("/api/"+op)[0] == 200 and scene() == expected, "exact bottle "+op)
+    exact = dict(target="bottle", version=state()["version"], cap_mm=18.75)
+    check(api.post("/api/edit", exact)[0] == 200 and state()["bottle"]["cap_mm"] == 18.75 and
+          abs(state()["bottle"]["bottom_mm"]-original["bottom_mm"]) < 1e-6, "absolute cap height")
+    check(api.post("/api/undo")[0] == 200 and scene() == scaled, "undo absolute cap height")
+    code, _ = api.upload("refit.json", json.dumps(scaled).encode())
+    reopened = state()
+    check(code == 200 and reopened["bottle"]["source"] is None
+          and reopened["bottle"]["cap_mm"] == now["bottle"]["cap_mm"],
+          "reload the geometry without inventing photo evidence")
+    version = reopened["version"]
+    code, _ = api.binary(endpoint + str(version) + "&cap=32&fill=68&threshold=6", photo)
+    fitted = state()["bottle"]["source"]
+    check(code == 200 and fitted["selected"]["assisted"] and fitted["edge_threshold"] == 6
+          and fitted["supplied"] == {"cap_end": 32, "liquid_line": 68}
+          and "cap_end" not in fitted["observed"] and "liquid_line" not in fitted["observed"],
+          "manually placed edges are not camera observations")
 
 
 def main():
@@ -270,6 +348,32 @@ def main():
         code, pv = api.post("/api/render/preview", {"width": 96, "spp": 2, "camera": cam})
         check(code == 200 and base64.b64decode(pv["png_base64"])[:4] == b"\x89PNG" and pv["worker_pid"] == pid,
               "Fast preview frame from the live worker", f"{pv.get('render_ms')} ms")
+        # A browser can leave a preview while the worker is sending it.
+        # The next request must use the same worker, not a restarted session.
+        with urllib.request.urlopen(urllib.request.Request(
+            url + "/api/render/preview", data=b'{"width":640,"height":360,"spp":1}',
+            headers={"Content-Type": "application/json"}), timeout=120) as preview:
+            check(preview.status == 200 and len(preview.read(32)) == 32, "cancel a partial preview")
+        code, resumed = api.get("/api/state")
+        check(code == 200 and resumed["worker_pid"] == pid, "worker survives client cancellation")
+        # Old width-only clients expect a square with extra horizontal coverage.
+        wide = dict(cam, aspect=16/9)
+        code, cover = api.post("/api/render/preview", dict(width=96, camera=wide))
+        check(code == 200 and cover["height"] == 96 and cover["fov_rendered"] > cam["fov"],
+              "legacy square preview still covers the viewport")
+        for mode in ("preview", "photoreal"):
+            route = "/api/render/" + mode
+            for w, h in ((128, 72), (79, 113)):
+                code, image = api.post(route, dict(width=w, height=h, camera=dict(cam, aspect=w/h), spp=2))
+                raw = base64.b64decode(image["png_base64"]) if code == 200 else b""
+                check(code == 200 and image["worker_pid"] == pid and not image["scene_rebuilt"]
+                      and (image["width"], image["height"]) == (w, h)
+                      and abs(image["fov_rendered"]-cam["fov"]) < .00001
+                      and raw[16:24] == w.to_bytes(4, "big")+h.to_bytes(4, "big")
+                      and len(pixels(raw)(w-1, h-1)) == 3, f"native {mode} {w} x {h} with vertical FOV")
+            for w, h in ((64, True), (96, 0), (1920, 1081), (1921, 64)):
+                code, rejection = api.post(route, dict(width=w, height=h))
+                check(code == 400, f"reject invalid {mode} gate {w} x {h}")
         check(after["bvh"]["counts"]["build"] == builds0, "no full rebuild since load", str(after["bvh"]["counts"]))
         code, saved = api.post("/api/export", {"format": "json", "camera": cam, "version": after["version"]})
         check(code == 200 and "aspect" not in saved["camera"] and saved["camera"]["eye"] == cam["eye"]
@@ -347,6 +451,8 @@ def main():
         code, et = api.post("/api/time", {"time": 2.5})
         check(code == 200 and et["bvh"] in ("refit", "reuse"), "animated espresso time refits", et.get("bvh"))
 
+        check_bottle(api, pid)
+
         # 13. Native studies share a worker. Scrubbing must not keep every
         # historic simulation mesh or serve stale bytes after seeking back.
         code, _ = api.post("/api/scene/load", {"path": "study:../dial"})
@@ -356,6 +462,16 @@ def main():
         for name in sorted(studies):
             code, info = api.post("/api/scene/load", {"path": name})
             check(code == 200 and info["worker_pid"] == pid, "loads " + name)
+            meta = api.get("/api/state")[1]["bottle"]
+            check((meta and meta["group"] == "flacon" and meta["source"] is None)
+                  if name == "study:perfume" else meta is None, "clear the fit on scene change")
+            if name == "study:perfume":
+                change = dict(target="bottle", version=api.get("/api/state")[1]["version"])
+                check(api.post("/api/edit", dict(change, level_mm=132))[0] == 400,
+                      "native stopper blocks the liquid below the glass rim")
+                check(api.post("/api/edit", dict(change, level_mm=129))[0] == 200
+                      and api.get("/api/state")[1]["bottle"]["level_mm"] == 129,
+                      "fill follows the native curved shoulder")
             if name not in ("study:dress", "study:splash"):
                 continue
             part = "pour" if name == "study:splash" else "alma_skirt"

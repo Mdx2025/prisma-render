@@ -11,6 +11,15 @@ For an agent workflow, start with [Create a product](create-a-product.md).
 For `create`, `fit`, `review`, `challenge`, the local MCP tools and Python scene
 builders, see [Native creation](agent-creation.md).
 
+To fit a product from a PNG or edit without sending the whole model back
+and forth, see [Parts and sessions](parts-and-sessions.md). To render a
+landscape or portrait frame, set both `--width` and `--height` in pixels
+on `preview`, `render` or `animate`. Omitting the latter still produces
+a square. The vertical field of view stays fixed. For example,
+`--width 1920 --height 1080` renders 16:9. A very wide camera may see
+the studio lighting panels; [Photoreal](photoreal.md) can hide them from
+primary rays without removing their reflections.
+
 ## First model
 
 Run from the repository root. Use a **new file** for every output. The commands

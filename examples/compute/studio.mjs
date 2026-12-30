@@ -6,7 +6,10 @@ import { isSoftware, makeKernel } from './kernel.mjs';
 
 async function main() {
   const [width, spp] = process.argv.slice(2, 4).map(Number);
-  if (!Number.isInteger(width) || width < 1 || width > 2048 ||
+  const flag = process.argv.indexOf('--height', 4);
+  const height = flag < 0 ? width : Number(process.argv[flag+1]);
+  if (!Number.isInteger(height) || height < 1 || height > 2048 ||
+      !Number.isInteger(width) || width < 1 || width > 2048 ||
       !Number.isInteger(spp) || spp < 1 || spp > 256) throw Error('Invalid WebGPU budget');
   const progressive = process.argv.indexOf('--progressive', 4);
   const folder = progressive < 0 ? null : process.argv[progressive + 1];
@@ -27,8 +30,8 @@ async function main() {
       readFileSync(new URL(name + '.wgsl', import.meta.url), 'utf8')).join('\n');
     const prepare = await makeKernel(device, globals, 'studio', code);
     device.pushErrorScope('validation');
-    const draw = prepare(bytes, 1, width, spp, { rough: 0, aperture: 0, density: 0, marine: 0 });
-    const output = Buffer.alloc(width * width * 3);
+    const draw = prepare(bytes, 1, width, spp, { rough: 0, aperture: 0, density: 0, marine: 0, height });
+    const output = Buffer.alloc(width * height * 3);
     function pack(data) {
       for (let j = 0, i = 0; j < data.length; j += 4) {
         output[i++] = data[j];
@@ -41,7 +44,7 @@ async function main() {
     function checkpoint(data, count) {
       pack(data);
       const path = join(folder, String(count).padStart(3, '0') + '.ppm');
-      const header = Buffer.from('P6\n' + width + ' ' + width + '\n255\n');
+      const header = Buffer.from('P6\n' + width + ' ' + height + '\n255\n');
       const tmp = path + '.partial';
       writeFileSync(tmp, Buffer.concat([header, output]), { flag: 'wx' });
       try { linkSync(tmp, path); } finally { unlinkSync(tmp); }

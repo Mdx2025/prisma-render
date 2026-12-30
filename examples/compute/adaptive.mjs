@@ -2,16 +2,17 @@
 // decision on the host between doubling passes: neighbours can live in a
 // different GPU page. Never trace a second, disjoint prefix at a stopped pixel.
 export class Adaptive {
-  constructor(width, spp, stride, packet) {
+  constructor(width, spp, stride, packet, height = width, slices = 1) {
     if (packet.length < 72*4) throw Error('Short adaptive header');
     this.noise = packet.readFloatLE(68*4);
     this.edge = packet.readUInt32LE(69*4);
     this.exposure = packet.readFloatLE(27*4);
     if (!(this.noise > 0 && this.noise <= 1) || this.edge > spp)
       throw Error('Invalid adaptive threshold or edge_samples exceeds spp');
+    this.edge = Math.ceil(this.edge / slices);
     this.width = width;
     this.step = stride/4;
-    const pixels = width*width;
+    const pixels = width*height;
     this.counts = new Uint32Array(pixels);
     this.light = new Float32Array(pixels);
     this.variance = new Float32Array(pixels);
@@ -73,5 +74,30 @@ export class Adaptive {
       this.samples += this.counts[i];
     }
     return Buffer.from(this.counts.buffer);
+  }
+}
+
+// Match Film::mergePose: equal exposure time even when different shutter
+// intervals stopped at different sample counts. Resolve only on the last pose.
+export class Exposure {
+  constructor(pixels, stride) {
+    this.means = new Float32Array(pixels*stride/4);
+    this.counts = new Uint32Array(pixels);
+    this.samples = 0;
+  }
+
+  add(data, adaptive, slices, last) {
+    const src = new Float32Array(data.buffer, data.byteOffset, data.byteLength/4);
+    this.samples += adaptive.samples;
+    for (let i = 0, j = 0; i < this.counts.length; i++) {
+      const n = adaptive.counts[i];
+      const all = this.counts[i] += n;
+      const scale = Math.fround(all/slices);
+      for (let c = 0; c < adaptive.step; ++c, ++j) {
+        this.means[j] += Math.fround(src[j]/n);
+        if (last) src[j] = this.means[j]*scale;
+      }
+    }
+    return last ? Buffer.from(this.counts.buffer) : null;
   }
 }

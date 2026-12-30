@@ -1,0 +1,85 @@
+{
+  "hosts": [
+    "Linux-6.8.0-151-generic-x86_64-with-glibc2.39",
+    "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  ],
+  "width": 1080,
+  "height": 1080,
+  "cases": {
+    "Lens": {
+      "png": [
+        "c913163f9c5666537d9497101c43f5689a2af55f8073ddad2b10714c064732ea",
+        "2f59aaf9946c3944acf6cbd24de723e174ad887131c04745c6649bac9d17d413"
+      ],
+      "rgb": [
+        "c104669a9c69c138c88cf5dd629c01b746e170d59485eccac8492807fc8e00f3",
+        "13aaacc3a20adbe04c0aa644867caf55e756b523a7e4977a6501fa0160331651"
+      ],
+      "absolute_channel_errors": {
+        "0": 3499159,
+        "1": 41
+      },
+      "rmse": 0.003423005094570808
+    },
+    "Field": {
+      "png": [
+        "1cce0986275524afc853f6ba4f203a03864d72e2de22140d277192b2234fb91f",
+        "72a55600bceb168f40ac8360f799d82f99b5df3e4c3fd60c95889ab9399a518b"
+      ],
+      "rgb": [
+        "864483cc3aa85321fca58ce8dcec8738dd391a6ffd0cd0ae76a6a94e820735ef",
+        "be417b35b4302645e6c0f9cff3b4a9316861cb135bff089642595caab922d204"
+      ],
+      "absolute_channel_errors": {
+        "0": 3499176,
+        "1": 24
+      },
+      "rmse": 0.0026189140043946205
+    },
+    "Bloom": {
+      "png": [
+        "70ebd1d17365aaa86551685c1c55e7576efaa0751c8cb26f907ac66b18d7de4e",
+        "54472b14f3aff0e7345e44d03a921558d7fa6d54e46f35bb8815d048c816c13f"
+      ],
+      "rgb": [
+        "d02f48421563066295f8e252dc4752473f1b51c939805b2298358dc3a575d83e",
+        "a615793cb1406723a98d2ad1b771a82676ca6135a105e361c0ea61571f0f6e18"
+      ],
+      "absolute_channel_errors": {
+        "0": 3499194,
+        "1": 6
+      },
+      "rmse": 0.0013094570021973102
+    },
+    "Wish": {
+      "png": [
+        "d42b6284abe03d06872216f43b059e2bc60c555e2974dcc3e78b5f4bee9373ff",
+        "91f48f95d9a0697a9a6f6006de1e00963dfbd7c3cf75e478390387272df99800"
+      ],
+      "rgb": [
+        "86560c081e3b23e961bc76f43533e1a6980dc492fd3a3be9abe274977734d9e0",
+        "b15318341cdf9e8f1821498b2fb5ec82e82e09ea863830e013a24f26e7f88af4"
+      ],
+      "absolute_channel_errors": {
+        "0": 3499195,
+        "1": 5
+      },
+      "rmse": 0.0011953652303109312
+    },
+    "Tide": {
+      "png": [
+        "599d51a5dc1bff88cbc1bcacedaaa77f9e96f83d9073efd3203c403520cb6582",
+        "7ff8008e7cb427efa6df615309d334f72c0bed7997728c707a5fd45d8671406e"
+      ],
+      "rgb": [
+        "27802a2004adc9252efeb6ef80aa9afd19377a515bc137be2e1a565c98349013",
+        "a330692703b537f156b68ceee454026ec49167e2b488d2fe31ec1e1f65ecb441"
+      ],
+      "absolute_channel_errors": {
+        "0": 3499191,
+        "1": 9
+      },
+      "rmse": 0.0016037507477489605
+    }
+  }
+}

@@ -109,11 +109,13 @@ template <class Row> void parallelRows(int width, int workers, Row draw) {
 // when other pixels exit early. A zero tolerance always takes the full budget.
 template <class Shader>
 Frame integrate(int width, int spp, int workers, Shader shade, float tolerance = 0,
-                uint32_t seed = 0) {
-  if (width < 1 || width > 8192 || spp < 1 || spp > 4096 || workers < 1 || workers > 128 ||
+                uint32_t seed = 0, int height = 0) {
+  if (!height)
+    height = width;
+  if (width < 1 || width > 8192 || height < 1 || height > 8192 || spp < 1 || spp > 4096 || workers < 1 || workers > 128 ||
       !(tolerance >= 0 && tolerance <= 1))
     throw std::out_of_range("outside render limits");
-  int size = width * width;
+  int size = width * height;
   Frame result{std::vector<V>(size)};
   constexpr int pilot = 8;
   const bool adaptive = tolerance > 0 && spp > pilot;
@@ -129,7 +131,7 @@ Frame integrate(int width, int spp, int workers, Shader shade, float tolerance =
     return vmin(c, 10);
   };
   int first = adaptive ? pilot : spp;
-  detail::parallelRows(width, workers, [&](int y) {
+  detail::parallelRows(height, workers, [&](int y) {
     for (int x = 0; x < width; ++x) {
       int index = y * width + x;
       uint32_t pixel = hash32(uint32_t(index) ^ seed);
@@ -164,7 +166,7 @@ Frame integrate(int width, int spp, int workers, Shader shade, float tolerance =
     if (i >= width)
       mark(i, i - width);
   }
-  detail::parallelRows(width, workers, [&](int y) {
+  detail::parallelRows(height, workers, [&](int y) {
     for (int x = 0; x < width; ++x) {
       int index = y * width + x;
       if (!edges[index])

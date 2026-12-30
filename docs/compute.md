@@ -162,7 +162,7 @@ the same `device` key. Compare `requested_device` with `device`.
 `cpu` is the default
 and does not probe for an adapter. Without a profile, `auto` tries WebGPU only for supported
 scenes, on a non-software adapter, and at or above 4,194,304 pixel-samples
-(`width * width * spp`). This cutoff is a policy, not a measured speed claim.
+(`width * height * spp`; height defaults to width). This cutoff is a policy, not a measured speed claim.
 If the probe fails or times out, or GPU rendering fails or exceeds its
 timeout (300 seconds by default; set `PRISMA_WEBGPU_TIMEOUT_SECONDS` for Photoreal), `auto` renders the frame on CPU. Read `device`
 for the actual choice and `device_fallback` for the reason when `auto` uses
@@ -186,16 +186,16 @@ the image and writing it. This is WebGPU, not a custom CUDA or Metal kernel.
 
 | Studio path | Limits and differences |
 | --- | --- |
-| Fast | WebGPU up to 2048 square and 256 spp, depth 1, RGB only. |
-| Photoreal | Up to 8192 square, 1–256 spp, subject to RAM, adapter limits and the timeout. CPU reference, not guaranteed bit-identical across devices. |
+| Fast | WebGPU up to 2048 per dimension and 256 spp, depth 1, RGB only. |
+| Photoreal | Up to 8192 per dimension, 1–256 spp, subject to RAM, adapter limits and the timeout. CPU reference, not guaranteed bit-identical across devices. |
 | Sampling | Up to four samples per GPU dispatch. Seeded blue noise, energy compensation, conductor edges, rough glass, dispersion, thin film, random walks, nested media, sky, haze and punctual lights. HDR CDF rounded onto the shared random grid. |
 | Imports | Surface colour, vertex tints, packed metal/roughness, UV transforms, normals and MASK/BLEND, emissive maps and sampling of luminous triangles. Check import notes for unsupported source data. |
-| Error budget | `noise` with an optional `edge_samples` minimum at contrasting edges. Per-pixel prefixes, at most one shutter slice. CPU or GPU; adaptive decisions use host memory. |
+| Error budget | `noise` with an optional `edge_samples` minimum at contrasting edges. Per-pixel prefixes for each shutter pose. Adaptive decisions use host memory by default or GPU storage with `--resident`. |
 | CPU-only controls | CPU worker overrides and resumable animation receipts. Progressive checkpoint output remains Fast-only. |
-| Image development | Linear EXR does not use display effects. RGB uses the same CPU denoiser, exposure, tone, glare and optional OIDN library. Pixel-level ray ties and transcendental arithmetic can still differ. |
+| Image development | Linear EXR does not use display effects. By default RGB uses the same CPU denoiser, exposure, tone, glare and optional OIDN library. Pixel-level ray ties and transcendental arithmetic can still differ. |
 
 The default accumulation page uses at most 64 MiB of storage on the device.
-Set `PRISMA_WEBGPU_PAGE_KIB` (1–65536) for diagnostics. This bounds the **device
+For the paged path set `PRISMA_WEBGPU_PAGE_KIB` (1–65536) for diagnostics. This bounds the **device
 accumulator**, not total RAM. Float sums take 16 bytes/pixel, 48 with guides.
 Multiple shutter pages also need host memory. Transfers above 64 MiB are
 staged via a temporary file on the Python side, so allow enough scratch
@@ -220,6 +220,54 @@ together or use them as reservations. These diagnostics run only on
 The shader, runtime, model, worker
 and referenced assets are included in the measurement key. For storage and
 timing details see the [workload controls](../benchmarks/advance/README.md).
+
+### Resident film
+
+For an [animation](animation.md) with `denoise` and `detail` both true in
+the photo settings, try:
+
+```sh
+./prisma animate scene.json --photo photo.json --camera camera.json \
+  --device gpu --resident --profile --width 1920 --height 1080 \
+  --spp 192 --slices 2 --shutter 0.42 --start 0 --end 2 --fps 24 \
+  --temporal --out out/resident
+```
+
+This is **opt in**. No CPU fallback, OIDN, alpha cutouts, CPU worker
+override or resume. Use 2–256 samples, divisible by the shutter count.
+There is a 2,764,800 pixel cap and individual storage limits still apply.
+The resident path keeps per-pixel moments, guides, exposure, adaptive
+decisions, the active pixel list and the spatial filter in GPU buffers.
+Only the resolved linear film (16 bytes/pixel) and sample count return
+to the host, apart from profiling data. Scene updates still cross the
+host boundary. Temporal reprojection, display effects and PNG output
+remain CPU work. Use the default paged route for larger images; even if
+one page fits, the extra resident buffers may not.
+
+For a resident animation with multiple shutter poses, one upload can
+proceed while the CPU prepares the next pose. Only one immutable packet
+is in flight; packets over 128 MiB and hosts without 1 GiB of known
+available memory use the sequential path. Set `PRISMA_WEBGPU_OVERLAP=0`
+to serialize for comparison. See `overlapped_slices` for the number of
+asynchronous pushes, not a guarantee that any work ran concurrently.
+Compare frame `total_ms` and launch to last PNG, not a sum of overlapping
+CPU, GPU and transfer stages. The next write always waits for the previous
+device receipt, including on the last shutter slice.
+
+The resident pipeline checks the feature flags and material tables of
+each packet. It specializes for the first pose, then switches to a
+general pipeline if the required features change. Both trace rays in
+software on WebGPU. Neither uses native ray-tracing hardware.
+
+`PRISMA_WEBGPU_BATCH` (1–64, default 16) groups consecutive compute
+dispatches without changing sample order. Frame records separate
+`compute_dispatches`, `compute_submissions` and explicit `queue_waits`.
+These are not all driver calls. With `--profile`, look under `gpu_profile`
+for host upload, submission, wait and copy times, transfer sizes and
+`compute_pass_gpu_ms` (null when hardware timing is unavailable). A pass
+can run while the host waits, so do not add these intervals together.
+See [recorded comparisons](../benchmarks/next/README.md) for device,
+resolution, sampling and quality limits.
 
 ### Choose by measurement
 
@@ -262,7 +310,8 @@ for this exact animation on a machine with a physical GPU:
 Use the same inputs for both commands, including camera, timing, shutter
 and optional vapor. A pilot samples the first, middle and last frame (or
 all available distinct positions for short takes). With `--temporal`, use
-that flag twice; the pilot takes the **first six consecutive** frames at
+the same history flags on both commands (including `--vertex-history` if
+requested); the pilot takes the **first six consecutive** frames at
 most so that history is valid. It does not predict later changes in cost.
 Each measured pair times the rendering of these poses as one take per
 device with one stream per GPU take, including stream startup, excluding

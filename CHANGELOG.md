@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- Add opt-in [product parts](docs/parts-and-sessions.md): fit a hollow
+  bottle, liquid and cap from one studio view, edit the height without
+  moving the seat, or supply a measured depth or side view for a carton.
+  Include container and visible-handle mug templates. Keep the generic
+  fit as the default. Expose local, revision-checked edits and undo over
+  JSON lines and MCP. Read a page of dimensions and finishes without
+  copying large arrays. Fit a front photo locally in the editor, optionally
+  mark the cap and liquid lines, adjust a piece, then undo or export.
+  Report manually supplied rows separately from detected edges. Keep
+  the liquid below the stopper and within the curved wall of the
+  exported mesh, even when the two parts use different polygon counts.
+- Add rectangular Studio cameras, stills, animation, calibration and
+  frame lanes. Support a per-pose adaptive shutter, primary-ray lighting
+  panel visibility, stage profiles, batched WebGPU submissions and an
+  optional [resident film](docs/compute.md#resident-film). Match the CPU
+  distance bound when the glass and floor meet. Offer opt-in
+  [vertex motion](docs/animation.md) for cloth, membranes
+  and magnetic surfaces. Keep CPU and
+  square dimensions as CLI defaults. Frame and download a native HD or
+  Full HD PNG in the [editor](docs/studio-editor.md).
+- Add a finite liquid inlet and mesh volume control, CPU grid transport,
+  a stylized emissive plume and a [procedural face](docs/portrait.md#sol-a-separate-procedural-control)
+  with a tracked blink. See [measured limits](benchmarks/next/README.md).
+
 - Extend Studio Photoreal to imported WebGPU scenes and multi-slice animation.
   Add paged readback, hardware calibration for stills and sequences,
   explicit CPU recovery, optional temporal filtering, resumable CPU takes

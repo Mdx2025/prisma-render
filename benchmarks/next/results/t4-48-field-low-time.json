@@ -1,0 +1,30 @@
+{
+  "case": "field",
+  "mode": "adaptive",
+  "device": "gpu",
+  "width": 1920,
+  "height": 1080,
+  "frames": 48,
+  "first": 0,
+  "launch_to_last_png": 302.303252268,
+  "wall_s": 302.20274241900006,
+  "sampled_peaks": {
+    "samples": 293,
+    "subtree_rss_bytes": 890499072,
+    "card_used_bytes": {
+      "nvidia-smi:0": 819986432
+    }
+  },
+  "seconds": {
+    "median": 6.1842845,
+    "p95": 10.051207,
+    "maximum": 10.068971
+  },
+  "cold_s": 4.264824,
+  "at_most_10": 45,
+  "all_under_10": false,
+  "timing": false,
+  "quality_qualified": null,
+  "last_png_sha256": "5348936a61ec24cb4d0ea5856511aff3c486c552dce7cbccb4423d343ef56f41",
+  "report_sha256": "4c146f3e5c943afb1d5e49f463274c795241a170be3ef47ca37f7949ce7474e0"
+}

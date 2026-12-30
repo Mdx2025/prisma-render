@@ -99,6 +99,8 @@ def run_lane(options):
         "--out",
         str(folder),
     ]
+    if args.height is not None:
+        command.extend(["--height", str(args.height)])
     if device == "cpu":
         command.extend(["--workers", str(args.workers)])
     if args.camera:
@@ -145,6 +147,7 @@ def main():
     run.add_argument("--fps", type=float, default=24)
     run.add_argument("--end", type=float, required=True)
     run.add_argument("--width", type=int, required=True)
+    run.add_argument("--height", type=int)
     run.add_argument("--spp", type=int, required=True)
     for section in (merge, run):
         section.add_argument("--out", type=Path, required=True)
@@ -176,6 +179,7 @@ def main():
                 action=a.action,
                 lanes=lanes,
                 width=a.width,
+                height=a.width if a.height is None else a.height,
                 spp=a.spp,
                 fps=a.fps,
                 shutter=a.shutter,

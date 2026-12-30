@@ -1,0 +1,39 @@
+{
+  "case": "field",
+  "a": "resfield",
+  "b": "fastfieldb",
+  "checks": [
+    {
+      "frame": 24,
+      "rmse": 0.0,
+      "within_two": 1.0,
+      "peak": 0,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 25,
+      "rmse": 0.0,
+      "within_two": 1.0,
+      "peak": 0,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 26,
+      "rmse": 0.0,
+      "within_two": 1.0,
+      "peak": 0,
+      "sample_delta": 0,
+      "passed": true
+    },
+    {
+      "frame": 27,
+      "rmse": 0.0,
+      "within_two": 1.0,
+      "peak": 0,
+      "sample_delta": 0,
+      "passed": true
+    }
+  ]
+}

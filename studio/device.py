@@ -69,21 +69,25 @@ def unsupported_photo(options, extensions, imported=None):
     # The packet builder checks imported skins, lights and instancing: the
     # container format alone cannot tell us whether the model is supported.
     supported = {'tonemap', 'glare', 'blue_noise', 'seed', 'energy', 'metal_edge', 'detail', 'oidn', 'sample_clamp',
-                 'glass_rough', 'noise', 'edge_samples', 'micro_levels', 'caustics', 'abbe', 'dispersion', 'films', 'scattering', 'nested_media', 'sky', 'haze'}
+                 'glass_rough', 'hide_panels', 'noise', 'edge_samples', 'micro_levels', 'caustics', 'abbe', 'dispersion', 'films', 'scattering', 'nested_media', 'sky', 'haze'}
     unknown = sorted(options.keys() & (extensions.keys() | {'sky', 'haze', 'films', 'scattering'}) - supported)
     return 'Photoreal GPU does not support: ' + ', '.join(unknown) if unknown else ''
 
 
-def select(mode, width, spp, *, unsupported='', allow_software=False, photoreal=False, probe=probe_adapter):
+def select(mode, width, spp, *, unsupported='', allow_software=False, photoreal=False,
+           probe=probe_adapter, height=None):
     if mode == 'cpu':
         return Choice('cpu')
     if mode not in ('auto', 'gpu'):
         raise ValueError('device must be auto, cpu or gpu')
+    height = width if height is None else height
     limit = 8192 if photoreal else 2048
     reason = unsupported or (f'WebGPU needs width <= {limit}' if width > limit else '')
+    if not reason and height > limit:
+        reason = f'WebGPU needs height <= {limit}'
     if not reason and spp > 256:
         reason = 'WebGPU needs spp <= 256'
-    if not reason and mode == 'auto' and width * width * spp < AUTO_MIN_WORK:
+    if not reason and mode == 'auto' and width * height * spp < AUTO_MIN_WORK:
         reason = f'work below GPU threshold ({AUTO_MIN_WORK} pixel-samples)'
     if not reason:
         adapter = probe()
@@ -115,15 +119,23 @@ def render(mode, choice, cpu, gpu):
     return body, dict(meta, device='cpu', **({'device_fallback': reason} if reason else {}))
 
 
-def develop(photo, width, spp, linear, camera, extra, body):
+def gate(width, height):
+    return [] if width == height else ['rect', height]
+
+
+def develop(photo, width, spp, linear, camera, extra, body, height=None, slices=1):
+    height = width if height is None else height
     size = stride(photo, linear)
     guided = size >= 48
-    if len(body) != width * width * size:
+    if len(body) != width * height * size:
         raise ValueError('incomplete Photoreal sums')
     command = 'photo-guides' if guided else 'photo-develop'
     if photo.get('noise'):
         command = 'photo-adapt-guides' if guided else 'photo-adapt'
-    return [command, width, spp, int(linear), *camera, *extra]
+        if slices > 1:
+            command = 'photo-adapt-shutter-guides' if guided else 'photo-adapt-shutter'
+            return [*gate(width, height), command, slices, width, spp, int(linear), *camera, *extra]
+    return [*gate(width, height), command, width, spp, int(linear), *camera, *extra]
 
 
 # The staging threshold is deliberately independent of the adapter limit.
@@ -203,9 +215,10 @@ def available_memory():
     return min(limits) if limits else None
 
 
-def check_memory(width, photo, linear, gpu, temporal=False):
+def check_memory(width, photo, linear, gpu, temporal=False, height=None, slices=1):
     """Conservative headroom for a frame, not a promise about driver or scene RAM."""
-    if width <= 2048:
+    height = width if height is None else height
+    if max(width, height) <= 2048:
         return
     clean = not linear and photo.get('denoise')
     per_pixel = 64 if linear else 96 if photo.get('oidn') else 72 if clean else 40
@@ -213,7 +226,9 @@ def check_memory(width, photo, linear, gpu, temporal=False):
         per_pixel += 208
     if gpu:
         per_pixel += stride(photo, linear) + (9 if photo.get("noise") else 0)
-    need = width * width * per_pixel + (256 << 20)
+    if slices > 1 and photo.get('noise'):
+        per_pixel += 52  # Sum of per-pose means, moments, guides and counts.
+    need = width * height * per_pixel + (256 << 20)
     free = available_memory()
     if free is not None and free < need:
         raise ValueError(f'insufficient host memory: frame estimate {need >> 20} MiB, '
@@ -269,8 +284,15 @@ def render_timeout():
 class PhotoStream:
     """One Node/Dawn device per animation. No output until a full shutter commits."""
 
-    def __init__(self, width, spp, slices, software):
+    def __init__(self, width, spp, slices, software, height=None, profile=False, resident=False):
         self.args = ['node', PHOTO_RUNNER, str(width), str(spp), '--stream', str(slices), '--pages']
+        if resident:
+            self.args.append("--resident")
+        if profile:
+            self.args.append("--profile")
+        self.height = width if height is None else height
+        if self.height != width:
+            self.args.extend(['--height', str(self.height)])
         if software:
             self.args.append('--allow-software')
         self.errors = tempfile.TemporaryFile()
@@ -279,8 +301,9 @@ class PhotoStream:
         self.width, self.spp, self.slices = width, spp, slices
 
     def push(self, packet, expected):
-        pixels = self.width ** 2
+        pixels = self.width * self.height
         if (self.software and expected > SOFTWARE_BAND_BYTES and self.slices == 1
+                and '--resident' not in self.args
                 and expected in (16 * pixels, 48 * pixels) and probe_adapter().software):
             return self._bands(packet, expected // pixels)
         return self._push(packet, expected)
@@ -288,14 +311,14 @@ class PhotoStream:
     def _bands(self, packet, stride):
         # Single uniform exposure only: no cross-band adaptive decisions.
         # Stage the full image before development, never a partial frame.
-        pixels = self.width ** 2
+        pixels = self.width * self.height
         step = max(1, SOFTWARE_BAND_BYTES // stride)
         frame = Readback(None, 0)
         combined = None
         try:
             for start in range(0, pixels, step):
                 end = min(start + step, pixels)
-                part = PhotoStream(self.width, self.spp, 1, True)
+                part = PhotoStream(self.width, self.spp, 1, True, self.height, "--profile" in self.args)
                 part.args.extend(['--band', str(start), str(end)])
                 try:
                     _, meta = part._push(packet, (end - start) * stride, frame)
@@ -355,6 +378,9 @@ class PhotoStream:
                     stamp = json.loads(footer)
                     if not isinstance(stamp, dict) or stamp.get('complete') is not True:
                         raise ValueError('uncommitted GPU readback')
+                    for k in ('compute_submissions', 'compute_dispatches', 'queue_waits', 'batch_size', 'gpu_profile'):
+                        if k in stamp:
+                            meta[k] = stamp[k]
                     meta['compute_readback_ms'] = stamp.get('compute_readback_ms')
                 except BaseException:
                     if isinstance(body, Readback):

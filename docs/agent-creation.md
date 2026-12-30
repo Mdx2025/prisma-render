@@ -6,6 +6,12 @@ inspect the result. No Blender, Three.js, Node, hosted service, API key or GPU i
 needed here. Use a C++20 compiler, GNU Make and Python 3.9+ on a little-endian
 machine. Run from the repository root. Choose a fresh output path every time.
 
+For a clear bottle from a single front view, a carton with measured
+depth, a capped container or a mug with a visible handle, go to
+[part templates and revisioned sessions](parts-and-sessions.md).
+The template is a modeling assumption, not a recovered identity.
+Keep the input and report alongside the editable recipe.
+
 ## From a brief to a deliverable
 
 1. Identify the subject, scale, parts, repeated features, viewpoint, material
@@ -252,10 +258,18 @@ subset over stdio (2025-06-18). Initialize the client, then call:
 | Tool | Arguments | Result |
 | --- | --- | --- |
 | `prisma_study` | `{"subject":"sneaker"}` | Editable JSON |
-| `prisma_fit` | Base64 PNG in `png`, optional `mode`, `height`, `threshold` and hull `side_png` / `top_png` | Editable JSON and silhouette diagnostics |
-| `prisma_reframe` | `scene` or `subject`; optional `set`, `time`, `width`, `ground` and `occupancy` | Edited native model, camera and first-hit review |
-| `prisma_preview` | `scene` or `subject`; optional edit map `set`, `time`, `width`, `device` | First-hit review and a Fast PNG |
+| `prisma_fit` | Base64 PNG in `png`, optional `mode`, `height`, `threshold` and `side_png` / `top_png` for hull or carton; `elevation` and `depth_ratio` on applicable templates | Editable JSON and silhouette diagnostics |
+| `prisma_reframe` | `scene` or `subject`; optional `set`, `time`, `width`, `height`, `ground` and `occupancy` | Edited native model, camera and first-hit review |
+| `prisma_preview` | `scene` or `subject`; optional edit map `set`, `time`, `width`, `height`, `device` | First-hit review and a Fast PNG |
 | `prisma_render` | Same, plus optional `spp` (1–64) | Review and a Photoreal PNG with fitted tabletop lights |
+
+For rectangular PNGs supply `width` and `height` in pixels (32–512 each).
+An explicit height uses that same rectangle for first-hit diagnostics.
+Omitting it preserves the square output and standard 192² review. This
+is independent of the object height in mm passed to `prisma_fit`.
+With `./prisma mcp --sessions` the sixth tool, `prisma_session`, also
+accepts those image dimensions on explicit previews and renders.
+See [open, edit, inspect and undo](parts-and-sessions.md#versioned-local-sessions).
 
 Both image tools and Python `Scene.render` accept `device`: `cpu` (default),
 `gpu` (hardware required), or `auto` (CPU fallback allowed). The MCP text
@@ -296,6 +310,12 @@ not just the selected shape. A good silhouette cannot recover hidden
 cavities, a scale without a reference length, or a complete material model.
 This is fitting to segmented views, not arbitrary-camera photogrammetry.
 `prisma_reframe` edits a native scene and chooses a camera before checking it.
+For a rectangle, give it the same width and height as the preview (for
+example, 320 × 180). The camera has a vertical field of view. Occupancy
+is the larger of fraction of width and fraction of height, over both
+views. The session operation `reframe` accepts the same gate and can be
+undone. Dimensions are not stored in the scene; specify them again when
+rendering.
 
 ## Turn references into an editable kit
 

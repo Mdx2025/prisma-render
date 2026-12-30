@@ -1,0 +1,472 @@
+{
+  "count": 11,
+  "totals": {
+    "existing": {
+      "shape": 0,
+      "edited": 4,
+      "joint": 0
+    },
+    "parts": {
+      "shape": 6,
+      "edited": 11,
+      "joint": 6
+    }
+  },
+  "pitch": 18,
+  "mask_threshold": 12,
+  "material_votes": null,
+  "results": [
+    {
+      "id": 50,
+      "family": "container",
+      "route": "existing",
+      "shape": false,
+      "edited": false,
+      "joint": false,
+      "recipe_sha256": "8ebc61d8ced5c34c002cf591566a36e5c863f14a5e78cb7949f5dec8b05e000f",
+      "views_pass": true,
+      "iou": {
+        "0": 0.9645963813500348,
+        "45": 0.9631907153992725,
+        "90": 0.9607266435986159
+      },
+      "edits": {
+        "lid": false,
+        "finish": false,
+        "camera": true
+      }
+    },
+    {
+      "id": 50,
+      "family": "container",
+      "route": "parts",
+      "shape": true,
+      "edited": true,
+      "joint": true,
+      "recipe_sha256": "f42c8d5447d96208342b3af136d5f62620b9ec8f6962e6fd67accd25401ade25",
+      "views_pass": true,
+      "iou": {
+        "0": 0.9516347619854312,
+        "45": 0.958912233141308,
+        "90": 0.9504006748207507
+      },
+      "edits": {
+        "lid": true,
+        "finish": true,
+        "camera": true
+      }
+    },
+    {
+      "id": 70,
+      "family": "container",
+      "route": "existing",
+      "shape": false,
+      "edited": false,
+      "joint": false,
+      "recipe_sha256": "7a6f6a4fc1a5bae002b8f9864de4db65172bb24822028615acb578dfdd9ca571",
+      "views_pass": true,
+      "iou": {
+        "0": 0.9359276540478138,
+        "45": 0.9391493475108749,
+        "90": 0.9389386963896292
+      },
+      "edits": {
+        "lid": false,
+        "finish": false,
+        "camera": true
+      }
+    },
+    {
+      "id": 70,
+      "family": "container",
+      "route": "parts",
+      "shape": true,
+      "edited": true,
+      "joint": true,
+      "recipe_sha256": "98dc5e5ee69610098776195609e3b5ef8d704b3b5f9a29558e29e9365115af5c",
+      "views_pass": true,
+      "iou": {
+        "0": 0.9466960141633571,
+        "45": 0.9560646250301422,
+        "90": 0.9628281651865871
+      },
+      "edits": {
+        "lid": true,
+        "finish": true,
+        "camera": true
+      }
+    },
+    {
+      "id": 72,
+      "family": "container",
+      "route": "existing",
+      "shape": false,
+      "edited": false,
+      "joint": false,
+      "recipe_sha256": "0679f91835b965b62f2c4e9cab1b0e0519d9d9fb1c434d8875bfffe627fc68bc",
+      "views_pass": true,
+      "iou": {
+        "0": 0.8724423724423724,
+        "45": 0.8736951983298539,
+        "90": 0.884547533485789
+      },
+      "edits": {
+        "lid": false,
+        "finish": false,
+        "camera": true
+      }
+    },
+    {
+      "id": 72,
+      "family": "container",
+      "route": "parts",
+      "shape": true,
+      "edited": true,
+      "joint": true,
+      "recipe_sha256": "9f19cac6b80bec8c3db7123e3f9d351ddf6ab71928e38eecc702f5ce48adb39f",
+      "views_pass": true,
+      "iou": {
+        "0": 0.8987797559511902,
+        "45": 0.8982345438678928,
+        "90": 0.9091825759612799
+      },
+      "edits": {
+        "lid": true,
+        "finish": true,
+        "camera": true
+      }
+    },
+    {
+      "id": 95,
+      "family": "container",
+      "route": "existing",
+      "shape": false,
+      "edited": false,
+      "joint": false,
+      "recipe_sha256": "52c271da8ef29c48796c56f074af7e47cd82b52c74ad80f9eab4e9ecd2f90153",
+      "views_pass": true,
+      "iou": {
+        "0": 0.9177083836092476,
+        "45": 0.9212370137714424,
+        "90": 0.9148255813953489
+      },
+      "edits": {
+        "lid": false,
+        "finish": false,
+        "camera": true
+      }
+    },
+    {
+      "id": 95,
+      "family": "container",
+      "route": "parts",
+      "shape": true,
+      "edited": true,
+      "joint": true,
+      "recipe_sha256": "d7b364c344ad928097013746c09e2b852f21042b0da6fb93c6c8c28b4d205622",
+      "views_pass": true,
+      "iou": {
+        "0": 0.9410718695974315,
+        "45": 0.9462509279881217,
+        "90": 0.9406186385978849
+      },
+      "edits": {
+        "lid": true,
+        "finish": true,
+        "camera": true
+      }
+    },
+    {
+      "id": 39,
+      "family": "carton",
+      "route": "existing",
+      "shape": false,
+      "edited": true,
+      "joint": false,
+      "recipe_sha256": "510c76fccb4cadd1875329d29f6fb0fd1138b5dba7c9071b87086a3960a5bb50",
+      "views_pass": false,
+      "iou": {
+        "0": 0.8925867376653632,
+        "45": 0.8899198445470002,
+        "90": 0.8311440822160212
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      }
+    },
+    {
+      "id": 39,
+      "family": "carton",
+      "route": "parts",
+      "shape": false,
+      "edited": true,
+      "joint": false,
+      "recipe_sha256": "2111dc44271aa4337a4d389e32cca3312c67b6ac74e366c64de518957b13208e",
+      "views_pass": false,
+      "iou": {
+        "0": 0.9490569079477672,
+        "45": 0.6871461078478065,
+        "90": 0.13101867016049787
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      }
+    },
+    {
+      "id": 84,
+      "family": "carton",
+      "route": "existing",
+      "shape": false,
+      "edited": true,
+      "joint": false,
+      "recipe_sha256": "d06ed3f54e8a933a77702d0e4861d3def5e14ef98ee8991854ca962700264d4b",
+      "views_pass": false,
+      "iou": {
+        "0": 0.611991928509657,
+        "45": 0.6983855447450016,
+        "90": 0.5836513712612053
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      }
+    },
+    {
+      "id": 84,
+      "family": "carton",
+      "route": "parts",
+      "shape": false,
+      "edited": true,
+      "joint": false,
+      "recipe_sha256": "14f5df4b44fb3d9ad39fafd7f8dd0bd7ac5c2977e56b3b3dd4f83826d52f3e09",
+      "views_pass": false,
+      "iou": {
+        "0": 0.9270190895741557,
+        "45": 0.7821592241287435,
+        "90": 0.1933859325163673
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      }
+    },
+    {
+      "id": 96,
+      "family": "carton",
+      "route": "existing",
+      "shape": false,
+      "edited": true,
+      "joint": false,
+      "recipe_sha256": "a55ced527ed3cd45872a2ecd81d0ba7834092119a9d3319f911971046908167e",
+      "views_pass": false,
+      "iou": {
+        "0": 0.7417622488894782,
+        "45": 0.7318801509666487,
+        "90": 0.8105806984914239
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      }
+    },
+    {
+      "id": 96,
+      "family": "carton",
+      "route": "parts",
+      "shape": false,
+      "edited": true,
+      "joint": false,
+      "recipe_sha256": "c3680ed322384781ce514327dae963b38f48ca914efdde36d6d5ea82b67493ff",
+      "views_pass": false,
+      "iou": {
+        "0": 0.9333665255995353,
+        "45": 0.6025123090518874,
+        "90": 0.15030079565301765
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      }
+    },
+    {
+      "id": 98,
+      "family": "carton",
+      "route": "existing",
+      "shape": false,
+      "edited": true,
+      "joint": false,
+      "recipe_sha256": "34a1f6adcb6e89413644d0d5023653210754f759c8b14b3dc228e3d84c0d1783",
+      "views_pass": false,
+      "iou": {
+        "0": 0.6008592071860964,
+        "45": 0.6972428419936373,
+        "90": 0.5468432671081678
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      }
+    },
+    {
+      "id": 98,
+      "family": "carton",
+      "route": "parts",
+      "shape": false,
+      "edited": true,
+      "joint": false,
+      "recipe_sha256": "688c369ab50fc61b878f5130df9d823ab41787b8efb193af8af066eb00a1af62",
+      "views_pass": false,
+      "iou": {
+        "0": 0.9651344590368981,
+        "45": 0.8391131324616259,
+        "90": 0.14789069990412274
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      }
+    },
+    {
+      "id": 11,
+      "family": "mug",
+      "route": "existing",
+      "shape": false,
+      "edited": false,
+      "joint": false,
+      "recipe_sha256": "805f06b8799bba73c5a067e31a883ab89db240ed85e2ab7b46e406e9646f1405",
+      "handle_pixels": 512,
+      "reference_handle_pixels": 519,
+      "views_pass": false,
+      "iou": {
+        "0": 0.9620311492028385,
+        "45": 0.854578923147722,
+        "90": 0.7476535400938584
+      },
+      "edits": {
+        "turn": true,
+        "finish": false,
+        "camera": true
+      }
+    },
+    {
+      "id": 11,
+      "family": "mug",
+      "route": "parts",
+      "shape": true,
+      "edited": true,
+      "joint": true,
+      "recipe_sha256": "13b4971df42d72056e2ab6facd9d9a97f911c0683076cf05469de9a43a53b707",
+      "handle_pixels": 277,
+      "reference_handle_pixels": 519,
+      "views_pass": true,
+      "iou": {
+        "0": 0.8942715700141443,
+        "45": 0.9128910085565998,
+        "90": 0.8873819970748571
+      },
+      "edits": {
+        "turn": true,
+        "finish": true,
+        "camera": true
+      }
+    },
+    {
+      "id": 89,
+      "family": "mug",
+      "route": "existing",
+      "shape": false,
+      "edited": false,
+      "joint": false,
+      "recipe_sha256": "d373452c02a1bf3d876a1842c1e5c09ffa193d874ac5582b39102a85cb1663a2",
+      "handle_pixels": 33,
+      "reference_handle_pixels": 958,
+      "views_pass": false,
+      "iou": {
+        "0": 0.8333443467917796,
+        "45": 0.7137413394919169,
+        "90": 0.8243457847131119
+      },
+      "edits": {
+        "turn": true,
+        "finish": false,
+        "camera": true
+      }
+    },
+    {
+      "id": 89,
+      "family": "mug",
+      "route": "parts",
+      "shape": true,
+      "edited": true,
+      "joint": true,
+      "recipe_sha256": "714230a3fe464d291f2f5cb45739c619304612104af20343f68575a9503cd29c",
+      "handle_pixels": 1899,
+      "reference_handle_pixels": 958,
+      "views_pass": true,
+      "iou": {
+        "0": 0.8455767000886706,
+        "45": 0.8931324704717448,
+        "90": 0.9475679090334808
+      },
+      "edits": {
+        "turn": true,
+        "finish": true,
+        "camera": true
+      }
+    },
+    {
+      "id": 97,
+      "family": "mug",
+      "route": "existing",
+      "shape": false,
+      "edited": false,
+      "joint": false,
+      "recipe_sha256": "d6255e9d5d749994ba943799488375b3207dc731a95b6290012ed9ab9295ea85",
+      "handle_pixels": 1282,
+      "reference_handle_pixels": 1191,
+      "views_pass": false,
+      "iou": {
+        "0": 0.9357781315048366,
+        "45": 0.856734109952994,
+        "90": 0.7495256166982922
+      },
+      "edits": {
+        "turn": true,
+        "finish": false,
+        "camera": true
+      }
+    },
+    {
+      "id": 97,
+      "family": "mug",
+      "route": "parts",
+      "shape": false,
+      "edited": true,
+      "joint": false,
+      "recipe_sha256": "bdadc3f8891101d61c84a8165794cf302af61adf3a9a23482688538c995e78fd",
+      "handle_pixels": 7454,
+      "reference_handle_pixels": 1191,
+      "views_pass": false,
+      "iou": {
+        "0": 0.4775709854450012,
+        "45": 0.5353050892619238,
+        "90": 0.4867941047716329
+      },
+      "edits": {
+        "turn": true,
+        "finish": true,
+        "camera": true
+      }
+    }
+  ]
+}

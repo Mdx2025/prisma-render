@@ -69,10 +69,11 @@ All distances below are in millimetres, angles in degrees, colors in linear RGB.
 | `hdri` | Local latitude-longitude Radiance RGBE image, standard RLE, -Y +X, width 8–4096, height 1–2048. Not OpenEXR input. |
 | `rotation`, `gain` | Panorama yaw about +Y and linear intensity multiplier. Defaults 0 and 1. Without an HDRI the world is 0.16 times gain. |
 | `sky`, `haze` | A physical clear sky with its sun, and dust in the air. See [Sun, sky and haze](import.md#sun-sky-and-haze). |
+| `hide_panels` | If true, do not show area panels directly to the camera. They still light the scene and are visible to secondary rays. Off by default. |
 | `lights` | Any number of one-sided rectangles. Each has `pos`, `target`, `size` [width, height] and `radiance` [r, g, b]. With an HDRI an empty list means panorama only. |
 | `floor`, `floor_radius`, `floor_rough` | Albedo, radius (0 disables the floor), roughness. Defaults [0.4,0.4,0.4], 10000, 0.55. The floor is at y = 0. |
 | `marble`, `sweep` | Optional procedural stone or a continuous studio sweep. The latter takes `angle` (front direction from +Z), `start` (distance behind the origin) and `radius` (bend). With a sweep, floor_radius is half-width and front reach. |
-| `focal_mm` | Overrides scene FOV using a 36 mm square film gate. Otherwise the focal length is inferred from the FOV. |
+| `focal_mm` | Overrides scene FOV using a 36 mm tall film gate (square by default). Otherwise the focal length is inferred from the FOV. |
 | `f_stop`, `focus_mm` | Thin lens with circular entrance pupil of diameter focal length / f-number. Default pinhole. Focus plane perpendicular to the optical axis, at the target unless overridden. |
 | `ev` | Display exposure compensation in stops, −12 to 12. Independent of aperture. |
 | `bounces` | 1–32 scattering events, default 7. Not Fast's `--depth`. |
@@ -121,7 +122,7 @@ without them renders byte for byte as before.
 | `seed` | 0 to 65535. A different, repeatable noise pattern. |
 | `oidn` | `true` denoises display output with Intel Open Image Denoise and albedo and normal guides. Prisma does not ship or link it. Install version 2 and, if it is not on the library path, set `PRISMA_OIDN` to the full path of `libOpenImageDenoise`. Rendering stops with an error when it is missing. |
 | `detail` | With `denoise`, filters light apart from surface colour, so the built-in filter keeps marble veins and wood grain. |
-| `noise` | 0 to 1, for example `0.05`. Stops sampling a pixel when its estimated visible error is below this value; `spp` becomes the ceiling. Use it to stop at a quality; at equal time it added 0 to 0.6 dB over uniform sampling in our shots. Not available with several shutter slices. |
+| `noise` | 0 to 1, for example `0.05`. Stops sampling a pixel when its estimated visible error is below this value; `spp` becomes the ceiling. Use it to stop at a quality; at equal time it added 0 to 0.6 dB over uniform sampling in our shots. With [multiple slices](animation.md#camera-gate-and-error-budget), adapts each pose, then gives every pose the same exposure weight. |
 | `tonemap` | `aces` (default), `agx`, `agx-punchy` or `neutral`. AgX desaturates highlights like film. Neutral is the Khronos operator that keeps product colours below the highlight shoulder. |
 | `glare` | 0 to 0.5. Share of light scattered around bright areas, as inside a lens. |
 
@@ -220,7 +221,7 @@ changes. A material named below must be present in the scene palette.
 | `caustics: 65536` | Train a 128² directional guide with a pilot pass through glass. Requires a floor and rectangular light. The floor sampler mixes guided and ordinary proposals with PDFs; no visible photons are pasted into the image. 0 disables, maximum 2,097,152. Measure training cost and variance on the actual shot. |
 | `micro_levels: 1` | Subdivide triangles before height-map displacement (0–4 levels). Exponential triangle cost; use only where the silhouette or shadow needs it. |
 | `sample_clamp: 10` | Per-channel upper limit before accumulation in both EXR and display paths, 0.01–100000. Higher values retain bright paths but can increase variance. |
-| `noise: 0.06, edge_samples: 64` | Use adaptive sampling with extra minimum samples near high-contrast edges. The minimum must not exceed the requested spp. One shutter slice only. Compare actual `samples_taken`, time and image error to a uniform control; this is **not** bit-identical. |
+| `noise: 0.06, edge_samples: 64` | Use adaptive sampling with extra minimum samples near high-contrast edges. The minimum must not exceed the requested spp. Compare actual `samples_taken`, time and image error to a uniform control; this is **not** bit-identical. |
 
 For local mist, add up to 12 compact density lobes to the homogeneous
 medium. Position and radius use millimetres, extinction uses inverse metres.

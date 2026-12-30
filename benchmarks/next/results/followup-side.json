@@ -1,0 +1,111 @@
+{
+  "assisted": true,
+  "scored_view": 45,
+  "inputs": [
+    0,
+    90
+  ],
+  "boxes": [
+    {
+      "id": 39,
+      "reference_sha256": [
+        "125c6ad93d56d3f19138d5ab1cd3438ea9e29424096553d0a69bf5f226b8b64e",
+        "4765407b536fa18cff76bd75b5a7b286b1d15f32353f9dd3d5ab8d5f42ab4d54"
+      ],
+      "observed": {
+        "width_px": 119.0,
+        "depth_source": "front_side",
+        "depth_to_width": 0.5687265342889646
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      },
+      "iou_45": 0.9162366018261214
+    },
+    {
+      "id": 84,
+      "reference_sha256": [
+        "d1ab661f48060e1461aaa5d78b210e032f55b3b221b250a6a9ae3d44b8486acf",
+        "f07d58e70e3d9871d441a1bda518ad49776eed94dadfb78f362bf0f9bd276ad1"
+      ],
+      "observed": {
+        "width_px": 128.0,
+        "depth_source": "front_side",
+        "depth_to_width": 0.34255553930821747
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      },
+      "iou_45": 0.9399659195176301
+    },
+    {
+      "id": 96,
+      "reference_sha256": [
+        "b9a1f6bac0b84fdb85e578660118e2fbb6955bb8c4370a3f14c088d0395b16c2",
+        "97f11ea7703637c8092ac25ed7ba4906ce555386f431729784f19492144d20e3"
+      ],
+      "observed": {
+        "width_px": 125.0,
+        "depth_source": "front_side",
+        "depth_to_width": 0.677933691975484
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      },
+      "iou_45": 0.9500153014383352
+    },
+    {
+      "id": 98,
+      "reference_sha256": [
+        "b0fea1c91aaab34feecf3c75b51b9d39024d7f207ad8ffc45cc62268087a382e",
+        "e325a8fe9381c940dc0a80867b76348d215747716bc2d2d1debe94d1264b2a63"
+      ],
+      "observed": {
+        "width_px": 128.0,
+        "depth_source": "front_side",
+        "depth_to_width": 0.30801542531910797
+      },
+      "edits": {
+        "depth": true,
+        "finish": true,
+        "duplicate": true
+      },
+      "iou_45": 0.9030200468627961
+    }
+  ],
+  "synthetic": [
+    {
+      "size": [
+        72,
+        150,
+        32
+      ],
+      "estimated_depth_ratio": 0.45576923076923076,
+      "iou_45": 0.991535096062393
+    },
+    {
+      "size": [
+        111,
+        150,
+        103
+      ],
+      "estimated_depth_ratio": 0.9262295081967213,
+      "iou_45": 0.9922790646003444
+    },
+    {
+      "size": [
+        204,
+        150,
+        44
+      ],
+      "estimated_depth_ratio": 0.21299483648881237,
+      "iou_45": 0.9836759043332068
+    }
+  ]
+}

@@ -126,3 +126,32 @@ phase. Every frame traces 3,145,728 primary samples. Timings exclude
 chart decoding, process startup and output encoding; they are not latency
 guarantees or a comparison with another renderer. Floating-point and
 sampling differences across compilers may affect counts and pixels.
+
+## Sol: a separate procedural control
+
+The [Sol example](../examples/portrait/sol.hpp) uses an analytic head
+profile, coloured surfaces, two articulated eyes and 5,500 generated
+fibres. It does not use Mira's photograph, projected eye highlights or
+captured shadows. [Orbit](../include/prisma/eyelids.hpp) supplies the
+spherical globes and lid patches independently of the gaze.
+
+```sh
+make check-face build/face-track
+./build/sol build/open.ppm 0 512 16 30 right 8
+./build/sol build/blink.ppm 13 512 16 -30 left 8
+./build/face-track build/poses > build/poses.jsonl
+```
+
+`sol` takes a PPM destination, frame (0–47), size, samples, yaw
+(−30° to +30°), key light and workers. Give `face-track` a fresh
+directory to keep the 192 views, or omit the argument for just the
+measurements. Each pose has two cameras and two moving keys. The test
+checks that the eyelid triangles remain outside the analytical eye sphere,
+the open pupils and hair respond to light, and a full blink occludes both eyes.
+
+The [observations](../benchmarks/next/results/face.jsonl) compare
+first-visible samples to known locations on the synthetic head chart.
+The scale is projected interpupillary distance, not image size. They
+test projection, geometry and visibility. They do **not** measure real
+face reconstruction, likeness, skin scattering accuracy or whether an
+observer would accept a portrait as a photograph.

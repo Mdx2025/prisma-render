@@ -465,6 +465,13 @@ def main():
             meta = api.get("/api/state")[1]["bottle"]
             check((meta and meta["group"] == "flacon" and meta["source"] is None)
                   if name == "study:perfume" else meta is None, "clear the fit on scene change")
+            if name == "study:perfume":
+                change = dict(target="bottle", version=api.get("/api/state")[1]["version"])
+                check(api.post("/api/edit", dict(change, level_mm=132))[0] == 400,
+                      "native stopper blocks the liquid below the glass rim")
+                check(api.post("/api/edit", dict(change, level_mm=129))[0] == 200
+                      and api.get("/api/state")[1]["bottle"]["level_mm"] == 129,
+                      "fill follows the native curved shoulder")
             if name not in ("study:dress", "study:splash"):
                 continue
             part = "pour" if name == "study:splash" else "alma_skirt"

@@ -207,7 +207,8 @@ class Documents:
                                                    arguments=dict(scene=doc.scene, **options)))]
 
         if op == "edit":
-            actions = {"set": edit, "adjust": adjust, "copy": duplicate, "finish": finish}
+            actions = {"set": edit, "adjust": lambda data, change: adjust(data, change, request=session.request),
+                       "copy": duplicate, "finish": finish}
             chosen = actions.keys() & args.keys()
             require(len(chosen) == 1, "choose one of set, adjust, copy or finish")
             key_name = chosen.pop()

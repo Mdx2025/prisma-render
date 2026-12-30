@@ -1,6 +1,7 @@
 """Exercise the MCP transport, not just the in-memory document table."""
 
 from base64 import b64decode, b64encode
+import math
 import struct
 import json
 from pathlib import Path
@@ -11,6 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "studio"))
 from check_scenes import bottle_front
+from check_studio import decode
 
 
 def compact(value):
@@ -176,6 +178,54 @@ def local_files(bottle, guided_scene):
         assert p.returncode == 0
 
 
+def curved_clearance(start, expected):
+    """Check actual exported rings, independently of the bottle recipe's control points."""
+    for sides in (128, 9):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            original, out, glb = path/"original.json", path/"out.json", path/"out.glb"
+            data = json.loads(compact(start))
+            data["parts"]["flacon_shell"]["sides"] = sides
+            original.write_text(compact(data))
+            commands = [{"adjust": {"bottle": "flacon", "level_mm": 129}},
+                        {"save": str(out)}, {"export": str(glb)}]
+            p = subprocess.run([ROOT/"prisma", "live", original], text=True, capture_output=True, check=True,
+                               input="".join(compact(cmd)+"\n" for cmd in commands))
+            assert all(json.loads(line)["ok"] for line in p.stdout.splitlines())
+            if sides == 128:
+                assert json.loads(out.read_text())["parts"]["flacon_fill"] == expected
+            doc, read = decode(glb)
+
+            def rings(name, count):
+                node = next(n for n in doc["nodes"] if n["name"] == name)
+                mesh = doc["meshes"][node["mesh"]]["primitives"][0]
+                points = read(mesh["attributes"]["POSITION"])
+                # Each lathe band has its own lower and upper ring, then
+                # one cap at either end. Extract meridian points in order.
+                assert len(points) % (2*count) == 0
+                bands = points[:-2*count]
+                return [(1000*y, 1000*math.hypot(x, z)) for x, y, z in
+                        [*bands[::2*count], bands[-count]]]
+
+            wall = rings("flacon_shell", sides)
+            peak = max(y for y, _ in wall)
+            rim = max(i for i, (y, _) in enumerate(wall) if y == peak)
+            inner = wall[rim:][::-1]
+            fill = rings("flacon_fill", 48)
+            assert abs(fill[-1][0]-129) < 1e-4 and inner[0][0] < fill[0][0] < fill[-1][0] < inner[-1][0]
+
+            def radius(rows, y):
+                return next(a + (b-a)*(y-lo)/(hi-lo) for (lo, a), (hi, b) in zip(rows, rows[1:])
+                            if lo <= y <= hi)
+
+            # Piecewise linear separation is minimal at a vertex of one
+            # of the two curves. Inscribe a circle in each shell ring.
+            gap = min(radius(inner, y)*math.cos(math.pi/sides)-radius(fill, y)
+                      for y, _ in inner+fill if fill[0][0] <= y <= fill[-1][0])
+            assert gap > .09, (sides, gap)
+            print("PASS actual GLB wall gap at 129 mm:", sides, "sides, at least", round(gap, 4), "mm")
+
+
 def main():
     def launch():
         return subprocess.Popen([sys.executable, ROOT / "studio/cli.py", "mcp", "--sessions"],
@@ -227,6 +277,16 @@ def main():
         tool("edit", short, set={"parts.flacon_cap.height": -20}, bad=True)
         tool("edit", short, set={"parts.flacon_cap.shape": "boolean"}, bad=True)
         tool("edit", short, adjust=dict(level_mm=1000, bottle="flacon"), bad=True)
+        # The neck reaches 135 mm, but the cap starts at 129.75 mm.
+        # A failed fill request must not change the revision or the undo stack.
+        liquid = start["parts"]["flacon_fill"]["profile"]
+        for change in (dict(level_mm=132), dict(level_delta_mm=132-max(p[1] for p in liquid))):
+            error = tool("edit", short, adjust=dict(change, bottle="flacon"), bad=True)
+            assert "cap" in error["error"]
+        assert tool("snapshot", short)["scene"]["parts"]["flacon_fill"]["profile"] == liquid
+        high = tool("edit", short, adjust=dict(level_mm=129, bottle="flacon"))
+        curved_clearance(start, tool("snapshot", high)["scene"]["parts"]["flacon_fill"])
+        short = tool("undo", high)
         tool("get", short, paths=[{}], bad=True)
         tool("get", short, paths=["camera.eye.200"], bad=True)
         cap = tool("get", short, paths=["parts.flacon_cap"])["values"]["parts.flacon_cap"]

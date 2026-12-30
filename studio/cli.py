@@ -254,7 +254,7 @@ class Session:
         if "adjust" in cmd:
             from bottle import adjust
 
-            return self.update(adjust(self.model.data, cmd["adjust"]), self.time)
+            return self.update(adjust(self.model.data, cmd["adjust"], request=self.request), self.time)
         if "set" in cmd or "time" in cmd:
             data = self.model.data
             if "set" in cmd:

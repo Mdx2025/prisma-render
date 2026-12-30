@@ -306,6 +306,16 @@ int main() {
         auto local = makeShape(r);
         r.end();
         geometryBytes(local);
+      } else if (command == "lathe-curve") {
+        // The liquid has to fit between the rendered rings, not just the
+        // control points. Return the same meridian without loading a scene.
+        auto sections = latheSections(r);
+        r.end();
+        auto wall = prisma::geometry::curve(sections);
+        std::cout << "ok";
+        for (auto s : wall)
+          std::cout << ' ' << s.radius << ' ' << s.y;
+        std::cout << '\n';
       } else if (command == "photo-history") {
         int enable = r.count(2);
         r.end();

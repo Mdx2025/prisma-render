@@ -6,10 +6,11 @@ nor a refractive index can be recovered from that evidence.
 """
 
 import math
+import struct
 from statistics import median
 
 from create import Scene, orbit
-from model import fields, name, number, require
+from model import fields, name, number, require, tokens
 from vision import review
 
 
@@ -109,7 +110,18 @@ def _radius(wall, y):
     raise ValueError("level outside the vessel")
 
 
-def _liquid(shell, y):
+def _curved(profile, request):
+    """Use the worker's tessellation, preserving recipe precision at unchanged knots."""
+    require(request is not None, "a smooth bottle needs the Studio geometry worker")
+    args = [number(v) for pair in profile for v in pair]
+    values = request(tokens(["lathe-curve", len(profile), *args]))
+    require(len(values) >= 4 and not len(values) % 2, "incomplete lathe curve")
+    knots = {struct.pack("<ff", *p): p for p in profile}
+    points = zip(map(float, values[::2]), map(float, values[1::2]))
+    return [knots.get(struct.pack("<ff", *point), point) for point in points]
+
+
+def _liquid(shell, y, cap_base=None, facet=1):
     """Clip the inner polyline, keeping every breakpoint and a radial clearance."""
     peak = max(p[1] for p in shell)
     last = max(i for i, p in enumerate(shell) if p[1] == peak)
@@ -119,8 +131,15 @@ def _liquid(shell, y):
     gap = min(.2, min(p[0] for p in wall) * .025)
     bottom = wall[0][1] + gap
     require(bottom + gap < y < peak - gap, "liquid would leave the glass")
+    if cap_base is not None:
+        require(y < cap_base - gap, "liquid would reach the cap")
     levels = [bottom, *(h for _, h in wall if bottom + 1e-4 < h < y - 1e-4), y]
-    return [[_radius(wall, h) - gap, h] for h in levels]
+    def inside(h):
+        r = _radius(wall, h)
+        # Different polygon counts can put a fill vertex opposite a flat
+        # face of the shell. In that case also respect the inscribed circle.
+        return min(r - gap, r * facet - gap/2)
+    return [[inside(h), h] for h in levels]
 
 
 def _profile(rows, scale, seat):
@@ -224,7 +243,7 @@ def fit_bottle(session, ref, height, guides=None):
     return data, {**review(session, ref), **report}
 
 
-def adjust(data, change):
+def adjust(data, change, *, request=None):
     """One copy-on-write operation. Never change sibling parts or the input document."""
     from cli import edit
 
@@ -261,5 +280,16 @@ def adjust(data, change):
         y = max(point[1] for point in fill["profile"]) + number(change["level_delta_mm"])
     else:
         y = number(change["level_mm"])
-    profile = _liquid(shell["profile"], y)
+    # The native perfume's stopper descends into the neck. Checking the
+    # inner wall alone allows liquid inside that solid, below the rim.
+    cap_base = None
+    if group + "_cap" in parts:
+        cap = part("cap", "cylinder")
+        cap_base = cap.get("pos", [0, 0, 0])[1] - cap["height"] / 2
+    require(not shell.get("closed") and not fill.get("closed"), "expected a bottle with a solid base")
+    sides = shell.get("sides", 128 if shell.get("smooth") else 48)
+    fill_sides = fill.get("sides", 48)  # the new fill always uses straight segments
+    facet = math.cos(math.pi / sides) if sides % fill_sides else 1
+    wall = _curved(shell["profile"], request) if shell.get("smooth") else shell["profile"]
+    profile = _liquid(wall, y, cap_base, facet)
     return edit(data, {"parts." + group + "_fill": dict(fill, profile=profile, smooth=False)})

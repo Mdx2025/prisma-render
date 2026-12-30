@@ -765,7 +765,7 @@ class StudioBridge:
         is_cap = set(change) in ({"cap_scale"}, {"cap_mm"})
         require(is_cap or set(change) == {"level_mm"}, "choose cap_scale, cap_mm or level_mm")
         try:
-            data = adjust(self.data, dict(change, bottle=recipe["group"]))
+            data = adjust(self.data, dict(change, bottle=recipe["group"]), request=self.session.request)
         except ValueError as exc:
             raise EditorError(str(exc)) from exc
         return self._commit("Cap height" if is_cap else "Fill level", data)

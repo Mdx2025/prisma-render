@@ -90,8 +90,12 @@ original base and reject caps too short for their bevel. Use just one
 adjustment per request. `{"adjust":{"level_mm":72}}` replaces the fill
 profile at that local height. For a relative change, send
 `{"adjust":{"level_delta_mm":5}}`: the current surface moves up 5 mm.
-Both forms reject levels outside the cavity instead of spilling through
-the shell. `turn` changes the camera. For the native perfume
+Both forms keep clearance from the inner wall and the underside of the
+cap. For smooth glass, Studio samples the same curved profile it uses for
+the exported mesh. A straight line between the control points can cross
+the glass near a curved shoulder. On the native perfume, the cap starts at 129.75 mm, below the
+135 mm glass rim. A request for 132 mm is rejected without changing
+the document. `turn` changes the camera. For the native perfume
 study use `{"adjust":{"bottle":"flacon","cap_scale":0.8}}`. Constrained edits
 expect the named static shapes; general `set` patches are not a joint solver.
 

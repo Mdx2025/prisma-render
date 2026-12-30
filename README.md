@@ -88,10 +88,32 @@ subtractive brushes, articulated figures, cloth, and small liquid simulations.
 The [eight CPU studies](benchmarks/create/README.md) run without Blender,
 Three.js or a GPU. A silhouette is a starting point, not a recovered 3D scan.
 
+To edit a [bottle from one front photo](docs/studio-editor.md#from-a-bottle-photo-to-three-editable-parts),
+run `python3 editor/server.py` and choose **Fit bottle from photo**. Set the
+height, check the estimated cap and liquid line, then use **−20%** to
+shorten the cap without lifting its base.
+
 Want to edit a study visually? Run `python3 editor/server.py --scene study:dress`
 and open [Studio in CPU mode](http://127.0.0.1:8765/?device=cpu). Choose a
 scene, scrub the timeline and export an editable JSON or GLB.
 See the [editor guide](docs/studio-editor.md) for what each export preserves.
+
+### Edit the cap, not the whole image
+
+For an upright transparent bottle on a plain background with a visible
+fill line and distinct cap, give Prisma a single PNG:
+
+```sh
+make build/studio
+./prisma product front.png --bottle --height 150 --width 640 --image-height 360 --spp 32 --out out/bottle
+```
+
+Open `before-45.png` and `after-45.png` in the kit. The cap gets shorter
+without leaving its seat. Inspect `report.json` for scale, fit and
+assumptions. The shell, fill and cap are separate in `scene.json`. See
+[part templates and compact edits](docs/parts-and-sessions.md) to change
+the liquid level or undo a revision. A single view cannot determine
+hidden dimensions or the real index of refraction.
 
 ## Choose CPU or GPU
 
@@ -107,14 +129,21 @@ pnpm --dir examples/compute install --frozen-lockfile --ignore-scripts
 ```
 
 Choose **GPU** to require hardware, or **Auto** to allow CPU fallback.
-In the editor, use the selector beside **Render Photoreal**. Check the
-actual device in the result. Without a profile, Auto uses a workload
+In the [editor](docs/studio-editor.md), choose **Full HD** to compose a
+1920 × 1080 shot. Choose the device, click **Render Photoreal**, then
+**Save PNG**. Check the actual device in the result. Without a profile, Auto uses a workload
 threshold, not a speed guarantee. To compare CPU and GPU on the target
 machine, use [`calibrate` for stills](docs/compute.md#choose-by-measurement)
 or [`calibrate-take` for animation](docs/compute.md#shutter-integration).
 
 [Supported settings](docs/compute.md#studio-photoreal-on-webgpu)
 · [Benchmark your machine](benchmarks/device/README.md)
+
+Use `--width 1920 --height 1080` on `render` and `animate` for a 16:9
+camera with square pixels. For animation, compare
+[optional GPU-resident filtering](docs/compute.md#resident-film) against
+your usual settings. The [evidence and reproduction guide](benchmarks/next/README.md)
+separates the tests on real GPUs from CPU controls and model assumptions.
 
 ## Render Espresso V2
 

@@ -1,0 +1,24 @@
+name: Studio preflight
+on:
+  pull_request:
+    branches: [dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  design-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Python and JavaScript syntax, device routing
+        run: |
+          python3 -m compileall -q studio editor tests benchmarks/next
+          for file in examples/compute/*.mjs; do node --check "$file"; done
+          for file in editor/app.js editor/src/*.js; do node --input-type=module --check < "$file"; done
+          node --check tests/bottle-editor.cjs
+          python3 tests/check_ballots.py
+          python3 benchmarks/next/assess.py
+          make check-device

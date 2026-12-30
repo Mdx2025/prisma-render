@@ -1,0 +1,26 @@
+name: Prisma release
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Core and CPU integrations
+        run: make -j2 ARCH= check check-studio check-photo check-create check-animation check-device
+      - name: Studio, sessions, animation, fluid and portrait
+        run: make -j2 ARCH= check-engine check-advance check-next check-pour check-plume check-face
+      - name: Editor, imported scenes and portable assets
+        run: make -j2 ARCH= check-editor check-scenes check-portable
+      - name: Photo, geometry, edit, undo and GLB round trip
+        run: |
+          python3 benchmarks/next/bottles.py build/bottle-proof --require-synthetic
+          python3 benchmarks/next/assess.py
+          sha256sum build/studio

@@ -28,6 +28,33 @@ def lines(name):
     return [json.loads(s) for s in (ROOT / (name + ".jsonl")).read_bytes().splitlines()]
 
 
+def original_frames():
+    """Compare pre- and post-motion controls with the same baseline PNG bytes."""
+    cases = {"Field", "Wish", "Lens", "Bloom", "Tide"}
+    hashes = {}
+    for name in ("square", "square-final"):
+        rows = lines(name)
+        p = rows[0]["parameters"]
+        check(rows[0]["event"] == "host" and p["width"] == 1080 and p["spp"] == 192
+              and p["format"] == "png" and p["workers"] == 16 and p["runs"] == 1
+              and p["warmup"] == 0, name + ": incorrect control settings")
+        frames = [r for r in rows if r["event"] == "frame"]
+        reports = [r for r in rows if r["event"] == "median"]
+        check(len(frames) == 2*len(cases) and len(reports) == len(cases)
+              and {r["case"] for r in reports if r["identical"] is True} == cases,
+              name + ": incomplete pair or changed image")
+        for case in cases:
+            pair = [r for r in frames if r["case"] == case]
+            check({r["tag"] for r in pair} == {"base", "candidate"}, "missing arm: " + case)
+            for r in pair:
+                digest = r["sha256"]
+                check(r["trial"] == 0 and len(bytes.fromhex(digest)) == 32
+                      and hashes.setdefault(case, digest) == digest,
+                      name + ": mismatched PNG digest for " + case)
+    check(len(set(hashes.values())) == len(cases), "duplicated original")
+    return sorted(hashes)
+
+
 def editing(name="agents"):
     items = lines(name)
     keys = {(task, run, method) for task in range(1, 21) for run in range(3) for method in METHODS}
@@ -445,6 +472,7 @@ def main():
     profiles = {key: profile(key) for key in ("48-field", "48-field-overlap", "48-perfume",
                                               "48-perfume-overlap", "specialized-clock", "specialized-micro")}
     print(json.dumps(dict(pilot=pilot, holdout=blind, followup=followup, edits=editing(),
+                          unchanged_square=original_frames(),
                           transport_replay=editing("agents-replay"),
                           vertex_motion={w: deformation(w) for w in (160, 288)},
                           research=research(), cpu_controls=controls, full_hd=gates,

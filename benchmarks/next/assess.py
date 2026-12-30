@@ -6,6 +6,7 @@ opens the worker, fetches photos or treats client traffic as model usage.
 
 from argparse import ArgumentParser
 from hashlib import sha256
+from fractions import Fraction
 from pathlib import Path
 from statistics import median
 import json
@@ -102,6 +103,75 @@ def editing(name="agents"):
         return 1 - rate("session") / best
     return dict(client="deterministic", totals=counts, wire_reduction=gain(False),
                 if_counting_local_files=gain(True), model_savings=None, billing_savings=None)
+
+
+def language_controls():
+    runs = ("full", "brief", "guided", "catalog")
+    records = {key: document("cpu-" + key) for key in runs}
+    for r in records.values():
+        check(r["model_sha256"] == "cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046"
+              and r["worker_sha256"] == records["full"]["worker_sha256"]
+              and len(bytes.fromhex(r["predictions_sha256"])) == 32, "wrong local inference control")
+    prompt_keys = ("input_tokens", "prompt_sha256")
+    for rows in zip(*(records[k]["runs"] for k in runs[1:])):
+        check(all(len({r[k] for r in rows}) == 1 for k in prompt_keys),
+              "changing grammar must not change the brief or prompt length")
+    return {k: language(k, records[k]) for k in runs}
+
+
+def language(projection, report):
+    rows = report["runs"]
+    keys = [(i, trial, METHODS[(i+trial+j) % 3])
+            for i in range(1, 21) for trial in range(3) for j in range(3)]
+    check(report["projection"] == ("full" if projection == "full" else "brief")
+          and report["structured"] is (projection in ("guided", "catalog"))
+          and report.get("catalog", False) is (projection == "catalog")
+          and report["attempts"] == len(rows) == 180
+          and [(r["task"], r["trial"], r["method"]) for r in rows] == keys, "wrong model schedule")
+    prompts = {}
+    rates = {}
+    table = {}
+    for r in rows:
+        prompt = r["prompt_sha256"]
+        key = (r["task"], r["method"] == "session" and r["task"] <= 5)
+        check(len(prompt) == 64 and prompts.setdefault(key, prompt) == prompt,
+              "input changed within a trial group")
+        check(r["status"] in ("length", "invalid", "mismatch", "correct")
+              and 0 < r["output_tokens"] <= 240 and r["input_tokens"] > 0 and r["elapsed_ms"] > 0,
+              "unknown language outcome or missing cost")
+    for name in METHODS:
+        stats = report["totals"][name]
+        selected = [r for r in rows if r["method"] == name]
+        solved = sum(r["status"] == "correct" for r in selected)
+        missed = [[r["task"], r["trial"]] for r in selected if r["status"] != "correct"]
+        protocol = [[r["task"], r["trial"]] for r in selected if r["protocol_error"]]
+        check(solved == stats["solved"] and missed == stats["missed"] and protocol == stats["protocol"],
+              "model outcomes do not match counts")
+        counts = ("input_tokens", "output_tokens", "calls", "images", "elapsed_ms")
+        check(all(sum(r[k] for r in selected) == stats[k] for k in counts)
+              and max(r["max_edit_bytes"] for r in selected) == stats["max_edit_bytes"]
+              and stats["cost_micros"] == stats["image_micros"] == stats["cached_tokens"] == 0,
+              "incorrect local model totals")
+        tokens = stats["input_tokens"] + stats["output_tokens"]
+        if solved:
+            rates[name] = Fraction(tokens, solved)
+        rate = float(rates[name]) if solved else None
+        check(rate == stats["tokens_per_success"], "incorrect model rate")
+        table[name] = dict(solved=solved, tokens=tokens, per_success=rate,
+                           truncated=sum(r["status"] == "length" for r in selected),
+                           protocol_errors=len(protocol))
+    incumbents = [r for r in ("mcp", "live") if r in rates]
+    gain, best, passed = None, [], False
+    if incumbents and "session" in rates:
+        baseline = min(rates[k] for k in incumbents)
+        best = [k for k in incumbents if rates[k] == baseline]
+        gain = 1 - rates["session"] / baseline
+        passed = (gain >= Fraction(2, 5) and table["session"]["protocol_errors"] == 0
+                  and all(table["session"]["solved"] >= table[k]["solved"] for k in best))
+        gain = float(gain)
+    check(best == report["best"] and gain == report["reduction"] and passed is report["target"],
+          "wrong model comparison")
+    return dict(rates=table, reduction=gain, best=best, target=passed)
 
 
 def fitting():
@@ -475,6 +545,7 @@ def main():
                           unchanged_square=original_frames(),
                           transport_replay=editing("agents-replay"),
                           vertex_motion={w: deformation(w) for w in (160, 288)},
+                          offline_model=language_controls(),
                           research=research(), cpu_controls=controls, full_hd=gates,
                           low_budget=faster, overlapped=overlap, calibrated_glass=calibrated, sweeps=sweeps, parity=pixels,
                           warm_profiles_ms=profiles, precision=precision), indent=2, allow_nan=False), flush=True)

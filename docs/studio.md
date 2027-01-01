@@ -108,6 +108,10 @@ Focus follows the scene's camera target unless you set `focus_mm`.
 JSONL
 ```
 
+For repeated Photoreal GPU renders, [add `--reuse-gpu`](compute.md#reuse-a-gpu-for-live-edits)
+and select `"device":"gpu"` in each render request. The CPU worker stays
+alive with or without that flag.
+
 Read the initial `ok` record, then send one JSON object per line. Normally each
 request returns one line, flushed immediately. `{"inspect":true}`,
 `{"time":1.2}` and `{"render":{"out":"out/live.exr","width":384,"spp":8}}`

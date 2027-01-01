@@ -63,6 +63,7 @@ build/studio: studio/main.cpp examples/compute/stream.hpp $(wildcard studio/*.hp
 check-studio: build/test-geometry build/studio
 	./build/test-geometry
 	python3 tests/check_studio.py
+	python3 tests/check_live.py
 
 .PHONY: check-scenes
 check-scenes: build/studio
@@ -202,16 +203,33 @@ check-engine: build/test-engine build/test-engine-portable build/studio
 .PHONY: check-device
 check-device:
 	python3 tests/check_device.py
+	python3 tests/check_stills.py
 # === /studio-device ===
+
+# Filter8 is opt-in. Like tuned, rebuild the worker even if one exists.
+.PHONY: filter8 check-filter8
+filter8: | build
+	$(CXX) $(CXXFLAGS) -DPRISMA_FILTER8 -Iinclude -pthread studio/main.cpp -o build/studio -ldl
+
+check-filter8: | build
+	$(CXX) $(CXXFLAGS) -DPRISMA_FILTER8 -Iinclude -pthread tests/filter8.cpp -o build/test-filter8 -ldl
+	./build/test-filter8
 
 # === tuned ===
 # Profile-guided worker (GCC): same pixels, faster. Rendering a few small
 # Photoreal frames teaches the compiler which branches a real frame takes.
+# For a combined Fast + Photoreal profile: make tuned PGO_FAST=1.
 .PHONY: tuned
+ifeq ($(FILTER8),1)
+tuned: override CXXFLAGS += -DPRISMA_FILTER8
+endif
 tuned: | build
 	rm -f build/tuned.gcda
 	$(CXX) $(CXXFLAGS) -fprofile-generate -fprofile-update=atomic -Iinclude -pthread -c studio/main.cpp -o build/tuned.o
 	$(CXX) -fprofile-generate -pthread build/tuned.o -o build/studio-train -ldl
+ifeq ($(PGO_FAST),1)
+	python3 benchmarks/v3/train.py build/studio-train --fast-only
+endif
 	python3 benchmarks/v3/train.py build/studio-train
 	$(CXX) $(CXXFLAGS) -fprofile-use -fprofile-partial-training -Iinclude -pthread -c studio/main.cpp -o build/tuned.o
 	$(CXX) -pthread build/tuned.o -o build/studio -ldl

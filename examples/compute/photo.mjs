@@ -73,7 +73,12 @@ async function main() {
   } });
   let failure;
   device.addEventListener('uncapturederror', e => { failure = e.error; });
-  device.lost.then(info => { if (info.reason !== 'destroyed') failure = Error(info.message || 'Device lost'); });
+  let loss;
+  device.lost.then(info => {
+    if (info.reason !== 'destroyed' && !failure) {
+      loss = failure = Error(info.message || 'Device lost');
+    }
+  });
   try {
     const { GPUBufferUsage: usage, GPUMapMode } = api.globals;
     const { queue } = device;
@@ -103,6 +108,12 @@ async function main() {
     let scene, sums, readback, groups, rowBytes, pagePixels, scratch, previous, exposure;
     let slice = 0, compute = 0, submissions = 0, waits = 0, dispatches = 0;
     for await (const bytes of packets(streaming, limit)) {
+      // A previous still completed and no work has started on this one.
+      // Never advise replay after submission or for a validation error.
+      if (previous && loss && failure === loss && slices === 1 && args.includes('--live-reuse')) {
+        await write(JSON.stringify({ error: 'device_lost_before_submit' }) + '\n');
+        return;
+      }
       if (bytes.readUInt32LE(8) > 48 && bytes.length < 208) throw Error('Incomplete PGP1 options');
       const guided = bytes.readUInt32LE(8) > 48 && (bytes.readUInt32LE(192) & 2);
       const stride = guided ? 48 : 16;

@@ -128,6 +128,10 @@ pnpm --dir examples/compute install --frozen-lockfile --ignore-scripts
   --device gpu --width 512 --spp 16 --out out/dial-gpu.png
 ```
 
+For repeated edits, [reuse a WebGPU process](docs/compute.md#reuse-a-gpu-for-live-edits)
+in `live` or `mcp`. For CPU denoising or a mix of Fast and Photoreal,
+see the [optional Studio builds](docs/setup.md#optional-studio-builds).
+
 Choose **GPU** to require hardware, or **Auto** to allow CPU fallback.
 In the [editor](docs/studio-editor.md), choose **Full HD** to compose a
 1920 × 1080 shot. Choose the device, click **Render Photoreal**, then

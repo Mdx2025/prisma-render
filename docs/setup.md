@@ -71,6 +71,41 @@ For a first model and animation, follow [Knot](knot.md). No Node.js packages
 are required. The optional sequence test uses Python 3.9+ and video encoding
 uses FFmpeg.
 
+## Optional Studio builds
+
+The standard `make build/studio` needs no tuning. For a local worker choose
+**one** of these alternatives. Each replaces `build/studio`:
+
+| Command | Change |
+| --- | --- |
+| `make filter8` | Process eight neighboring pixels at once in the CPU Photoreal denoiser on AVX2 builds with GCC or Clang. Other targets retain the scalar path. |
+| `make tuned PGO_FAST=1` | Train GCC on both Fast and Photoreal shots. Plain `make tuned` trains on Photoreal only. |
+| `make tuned PGO_FAST=1 FILTER8=1` | Combine both options. |
+
+Filter8 also applies when WebGPU returns samples for CPU denoising. It does
+not replace OIDN, filter linear EXR, or affect the resident GPU filter.
+The borders and narrow tails still use scalar arithmetic. Keep the supplied
+floating-point flags. A native build may require local CPU features.
+These options are not guaranteed to be faster for every scene.
+
+Run `make check-filter8` to compare AVX2 lanes and guard pixels against a
+scalar reference (reports a skip on non-AVX2 targets). To compare complete
+outputs on the same machine:
+
+```sh
+make -B build/studio
+cp build/studio build/reference-worker
+make tuned PGO_FAST=1 FILTER8=1
+python3 tests/compare_workers.py build/reference-worker build/studio
+```
+
+To time both workers on the same six Full HD cases, see the
+[paired CPU benchmark](../benchmarks/v3/README.md#paired-full-hd-cpu-builds).
+
+Restore the default worker with `make -B build/studio` or rebuild a portable
+one with `make -B ARCH= build/studio`. A change of compiler flags alone does
+not invalidate an existing Make target. Recalibrate Auto after a rebuild.
+
 ## Optional example tools
 
 Install Node.js 24 from [Node.js](https://nodejs.org/en/download) or your

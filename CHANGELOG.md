@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add [GPU process reuse](docs/compute.md#reuse-a-gpu-for-live-edits)
+  for explicit Photoreal renders in JSONL and MCP sessions. Retry once only
+  after a confirmed device loss before submission. Add [optional AVX2
+  denoising and mixed GCC training](docs/setup.md#optional-studio-builds).
 - Add opt-in [product parts](docs/parts-and-sessions.md): fit a hollow
   bottle, liquid and cap from one studio view, edit the height without
   moving the seat, or supply a measured depth or side view for a carton.

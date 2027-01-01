@@ -219,7 +219,8 @@ def call(session, params, documents=None):
     # explicit gate returns the centre-sampled mask of that exact rectangle.
     info = review(session, width=width, height=height) if "height" in args else review(session)
     info["render"] = {k: result[k] for k in (
-        "width", "spp", "backend", "requested_device", "device", "adapter", "device_fallback", "render_ms"
+        "width", "spp", "backend", "requested_device", "device", "adapter", "device_fallback", "render_ms",
+        "stream_reused", "stream_restarted", "stream_restart_reason"
     ) if k in result}
     if "height" in args:
         info["render"]["height"] = result["height"]

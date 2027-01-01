@@ -11,6 +11,48 @@ Photoreal permits 8192 square subject to memory, adapter and time limits.
 The device accumulator is paged; image comparisons use a 256-bin histogram.
 Neither removes the memory cost of the two final images or scene data.
 
+## Live edit sessions
+
+With Studio built and a physical adapter, run from the repository root:
+
+```sh
+python3 benchmarks/device/live.py > build/live-comparison.json
+```
+
+For each of Mill and Espresso, six pairs alternate the order of two new
+clients: normal `live` and [`live --reuse-gpu`](../../docs/compute.md#reuse-a-gpu-for-live-edits).
+Each writes five 320 × 180 PNGs at eight samples, rotating the environment
+through 0°, 30°, 60°, 90° and 0°. The wall clock includes process creation,
+the first render, encoding and shutdown. The separate frame values are not
+the full session cost. Driver caches are not flushed. Every image must match
+its counterpart byte for byte and the last must match the first. The run
+rejects software, restarts and changes in adapter identity. It compares GPU
+process lifetimes, not CPU against GPU or final image quality.
+
+For a smaller correctness check use `python3 tests/live_gpu.py`; on a
+software adapter add `--allow-software`. Use `make check-device check-studio`
+for protocol and client error handling without a GPU.
+
+### Five-edit results on one NVIDIA T4
+
+[Recorded times and PNG hashes](validation/live-t4.json) from Linux, Vulkan,
+driver 580.82.07, two host vCPUs and an x86-64-v3 Studio worker without
+Filter8 or profile training. Times below are median **seconds per client**,
+not seconds per frame. Each row contains six pairs.
+
+| Scene | Run | Fresh GPU per edit | Reused GPU | Less time | Pairs faster |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Mill | Initial | 5.869 | 2.466 | 58.0% | 6/6 |
+| Espresso | Initial | 5.820 | 2.674 | 54.1% | 6/6 |
+| Mill | Repeat | 5.647 | 2.460 | 56.4% | 6/6 |
+| Espresso | Repeat | 5.819 | 2.723 | 53.2% | 6/6 |
+
+The very first Mill client took 20.578 s, including a 15.942 s first
+render. We kept that pair and repeated the entire experiment on the same
+host without clearing caches. The 240 PNGs matched their respective controls;
+the file stores the five common hashes once per scene. These two scenes do
+not predict savings on other devices, resolutions or single renders.
+
 ## Plan and reproduction
 
 1. From the repository root build the worker and check the optional adapter.

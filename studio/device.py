@@ -281,8 +281,12 @@ def render_timeout():
     return value
 
 
+class _IdleDeviceLoss(ValueError):
+    """The renderer declined an entire still before any GPU submission."""
+
+
 class PhotoStream:
-    """One Node/Dawn device per animation. No output until a full shutter commits."""
+    """One Node/Dawn device for a take or compatible stills. No output until a full shutter commits."""
 
     def __init__(self, width, spp, slices, software, height=None, profile=False, resident=False):
         self.args = ['node', PHOTO_RUNNER, str(width), str(spp), '--stream', str(slices), '--pages']
@@ -346,6 +350,12 @@ class PhotoStream:
         from threading import Timer
         if len(packet) < 192 or int.from_bytes(packet[4:8], 'little') * 4 != len(packet):
             raise ValueError('incomplete Photoreal packet')
+        live = "--live-reuse" in self.args
+        # The process shares this file description. Discard diagnostics of
+        # completed frames instead of growing stderr for the whole session.
+        if live and self.proc:
+            self.errors.seek(0)
+            self.errors.truncate()
         if not self.proc:
             self.proc = subprocess.Popen(self.args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=self.errors)
@@ -358,6 +368,10 @@ class PhotoStream:
             header = proc.stdout.readline(65536)
             if not header:
                 raise BrokenPipeError()
+            # Require the exact, complete control line. A truncated object or
+            # duplicate JSON keys must never authorize a second submission.
+            if live and stage is None and header == b'{"error":"device_lost_before_submit"}\n':
+                raise _IdleDeviceLoss("device_lost_before_submit")
             meta = json.loads(header)
             if (not isinstance(meta, dict) or type(meta.get('fallback')) is not bool
                     or meta.get('readback_bytes') != expected or (meta['fallback'] and not self.software)):
@@ -411,3 +425,84 @@ class PhotoStream:
                 self.proc.wait()
             self.proc = None
         self.errors.close()
+
+
+class StillStream:
+    """One bounded Photoreal stream, owned by a serial editing session."""
+
+    def __init__(self):
+        self.stream = None
+        self.key = None
+        self.adapter = None
+
+    def probe(self, width, height, spp, size, software):
+        # Only a successfully used, still-running instance can attest to
+        # its own adapter. Never reuse this result for Auto or a new stream.
+        if self.stream is not None:
+            proc = self.stream.proc
+            if (self.key == (width, height, spp, size, software)
+                    and proc is not None and proc.poll() is None and self.adapter is not None):
+                return self.adapter
+            # Release the old buffers before probing for the new format.
+            self.close()
+        return probe_adapter()
+
+    def close(self):
+        self.key = None
+        self.adapter = None
+        if self.stream is not None:
+            old, self.stream = self.stream, None
+            old.close()
+
+    def _open(self, key):
+        self.close()
+        width, height, spp, _, software = key
+        self.stream = PhotoStream(width, spp, 1, software, height)
+        self.stream.args.append("--live-reuse")
+        self.key = key
+
+    def push(self, packet, size, width, height, spp, software):
+        # The shader fixes pixel stride at the first packet. A new guide
+        # format, sampling budget or frame shape requires fresh buffers.
+        key = (width, height, spp, size, software)
+        body = None
+        try:
+            if self.key != key or self.stream is None:
+                self._open(key)
+            prior = self.adapter
+            restarted = False
+            try:
+                body, meta = self.stream.push(packet, size)
+            except _IdleDeviceLoss:
+                if prior is None:
+                    raise
+                # Only the explicit pre-submit notification is retryable.
+                # The original timer is cancelled and the old process closed
+                # before creating a single replacement. Keep adapter checks.
+                self._open(key)
+                body, meta = self.stream.push(packet, size)
+                restarted = True
+            # Surface malformed replies via the ordinary live error channel.
+            # The adapter description can legitimately be an empty string.
+            if (not isinstance(meta, dict) or type(meta.get("fallback")) is not bool
+                    or (meta["fallback"] and not software)
+                    or not isinstance(meta.get("backend"), str) or not meta["backend"]
+                    or not isinstance(meta.get("adapter"), str)):
+                raise ValueError("invalid live WebGPU adapter metadata")
+            current = Adapter(software=meta["fallback"], backend=meta["backend"], name=meta["adapter"])
+            if prior is not None and current != prior:
+                raise ValueError("WebGPU adapter changed during live render")
+            if meta.keys() & {"stream_restarted", "stream_restart_reason", "stream_reused"}:
+                raise ValueError("unexpected live WebGPU restart metadata")
+            if restarted:
+                meta = dict(meta, stream_restarted=True, stream_restart_reason="device_lost_before_submit")
+            elif prior is not None and self.stream.proc is not None:
+                meta = dict(meta, stream_reused=True)
+            self.adapter = current
+            return body, meta
+        except BaseException:
+            # Neither a short read nor a device loss may poison the next edit.
+            if isinstance(body, Readback):
+                body.file.close()
+            self.close()
+            raise

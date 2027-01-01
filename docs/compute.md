@@ -269,6 +269,46 @@ can run while the host waits, so do not add these intervals together.
 See [recorded comparisons](../benchmarks/next/README.md) for device,
 resolution, sampling and quality limits.
 
+### Reuse a GPU for live edits
+
+Use this when a client will render several Photoreal stills, not to
+accelerate a single command. After the [Node setup](#render-from-the-command-line),
+start one process and send it multiple lines. Use fresh output paths.
+
+```sh
+make build/studio
+./prisma live examples/studio/dial.json --reuse-gpu <<'JSONL'
+{"render":{"device":"gpu","photo":{"gain":1},"width":320,"height":180,"spp":8,"out":"dial-a.png"}}
+{"render":{"device":"gpu","photo":{"gain":0.5},"width":320,"height":180,"spp":8,"out":"dial-b.png"}}
+JSONL
+```
+
+For an agent, launch `./prisma mcp --reuse-gpu` and pass `"device":"gpu"`
+to `prisma_render`. Both commands also support `--sessions`.
+`PRISMA_WEBGPU_STILLS=1` enables the same option for clients that cannot
+pass a flag. The owner of the process controls reuse, not a tool argument.
+It is off by default. CPU remains the default device. Auto retains its
+existing routing and calibration behavior.
+
+The first eligible render starts a WebGPU process. A later reply with
+`stream_reused: true` means it used that process. Each request still sends
+the current scene and computes new samples. No previous photo is blended
+in. The stream can keep buffers allocated while idle; close stdin to
+release it. Changes to width, height, sample count, readback layout or
+software permission replace it. CPU, Fast, Auto, profiling and animation
+requests release it rather than competing for the same memory.
+
+If the device reports a loss **before** submission of a subsequent still,
+Prisma starts a replacement once and resends the same packet. A successful
+retry reports `stream_restarted: true` and
+`stream_restart_reason: "device_lost_before_submit"`. It must match the
+previous backend, adapter description and software status. An ambiguous
+failure (timeout, broken pipe or partial output) is never replayed. Explicit
+GPU requests never silently fall back to CPU. Check each reply for errors.
+
+See [the five-edit comparison](../benchmarks/device/README.md#live-edit-sessions)
+to measure the complete client lifetime on your machine.
+
 ### Choose by measurement
 
 For a native or imported Photoreal still, create a local profile on the target hardware:

@@ -1,4 +1,4 @@
-"""Exercise a profile-instrumented worker with small, varied Photoreal frames."""
+"""Exercise a profile-instrumented worker with small, varied Photoreal or Fast frames."""
 
 import sys
 import tempfile
@@ -11,6 +11,15 @@ with tempfile.TemporaryDirectory() as tmp:
     for shot in SHOTS:
         scene, photo = take(shot, tmp)
         s.update(scene)
+        if "--fast-only" in sys.argv[2:]:
+            for depth in (1, 2):
+                out = str(Path(tmp) / f"{shot}-{depth}.ppm")
+                result = s.action({"render": dict(
+                    out=out, width=128, spp=16, depth=depth, device="cpu"
+                )})
+                if result["device"] != "cpu" or not Path(out).is_file():
+                    raise RuntimeError("incomplete Fast training frame")
+            continue
         for name, extra in dict(plain={}, blue={"blue_noise": True, "detail": True}).items():
             out = str(Path(tmp) / f"{shot}-{name}.ppm")
             s.action({"render": dict(out=out, width=128, spp=8, photo={**photo, **extra})})

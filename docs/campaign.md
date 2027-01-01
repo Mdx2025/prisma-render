@@ -13,7 +13,9 @@ label. This is an **opt-in CPU** pipeline, not a new default for
 
 Select a frame for its recipe. See [the measurements and replay
 commands](../benchmarks/campaign/README.md) to compare weight, contact
-and recovery.
+and recovery. For a side-by-side comparison, [generate eight fabrics
+and eight lighting variations](../benchmarks/campaign/README.md#change-one-setting-at-a-time)
+of the same jar.
 
 ## First take
 

@@ -14,6 +14,8 @@
   simulations, motion and image diagnostics, replay comparison, local
   editor controls and an opt-in `prisma_campaign` MCP tool. Adapt
   a fitted Studio bottle to an editable film with `--from-bottle`.
+  [Generate a swatch book](benchmarks/campaign/README.md#change-one-setting-at-a-time)
+  with separate textile and lighting series and a shared control.
 - Add opt-in [product parts](docs/parts-and-sessions.md): fit a hollow
   bottle, liquid and cap from one studio view, edit the height without
   moving the seat, or supply a measured depth or side view for a carton.

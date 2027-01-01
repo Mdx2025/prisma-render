@@ -270,6 +270,25 @@ def free_landings(tmp):
     print("PASS: Orbit and Wave keep support after landing at all three masses")
 
 
+def swatches(tmp):
+    target = tmp / "swatches"
+    script = ROOT / "benchmarks/campaign/swatches.py"
+    args = [sys.executable, str(script), str(target), "--recipes-only"]
+    subprocess.run(args, cwd=tmp, check=True)
+    assert (target / "orbit.svg").read_bytes() == (EXAMPLES / "orbit.svg").read_bytes()
+    assert {p.stem for p in target.glob("*.json")} == set(FABRICS) | set(LOOKS)
+    reference = read(EXAMPLES / "orbit.json")
+    reference["product"]["label"]["resolution"] = 1024
+    for name in (*FABRICS, *LOOKS):
+        scene = read(target / (name + ".json"))
+        group, key = ("fabric", "material") if name in FABRICS else ("lighting", "preset")
+        assert scene[group][key] == name
+        scene[group][key] = reference[group][key]
+        assert scene == reference
+    assert subprocess.run(args, cwd=tmp, capture_output=True).returncode != 0
+    print("PASS: independent fabric and light variations, portable artwork and fresh output")
+
+
 def diagnostics():
     images = {}
     states = []
@@ -394,6 +413,7 @@ if __name__ == "__main__":
     with TemporaryDirectory() as work:
         folder = Path(work)
         recipes(folder)
+        swatches(folder)
         diagnostics()
         edit(folder)
         interfaces(folder)

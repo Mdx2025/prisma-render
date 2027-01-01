@@ -87,3 +87,20 @@ never compares across edits. No threshold warnings were raised for the
 three nominal films. This is a sampled diagnostic, not proof that every
 triangle is collision-free or every edit looks good. Inspect the PNGs and
 use the profile, contact and strain layers to investigate a new design.
+
+## Change one setting at a time
+
+Run `python3 benchmarks/campaign/swatches.py out/swatches` in the repository
+root. Choose a **new** directory. The [script](swatches.py) produces 16
+editable recipes, one shared SVG, a Markdown contact sheet and measurements.
+Use `--recipes-only` to generate the inputs without a build or SVG libraries.
+
+The first eight recipes change the textile under the technology rig. The
+second eight keep satin and change the light preset, including the palette.
+Each has the same 260 g jar, motion settings, lens and 1024 px artwork.
+The images are frame 45 at 320 × 452 and four samples per pixel. Descent
+is measured over all 90 frames. In the reference run, leather gave 31.84 mm
+and gauze 48.23 mm. All eight light variations gave 40.23 mm. The script
+checks every body pose across the lighting series, and compares the RGB
+of the repeated satin/technology control. Read the warnings before using
+a variant as a starting point for a different product.

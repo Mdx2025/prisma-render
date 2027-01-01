@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Product campaigns · Prisma Studio</title>
+  <link rel="stylesheet" href="/editor/styles.css">
+  <link rel="stylesheet" href="/editor/campaign.css">
+  <script type="module" src="/editor/src/campaign.js"></script>
+</head>
+<body>
+  <a href="#controls" class="skip">Skip to film settings</a>
+  <header>
+    <h1><span>Prisma</span>Product campaigns</h1>
+    <nav aria-label="Downloads">
+      <button class="btn btn--ghost" id="inspect" disabled>Save 3D inspector</button>
+      <button class="btn" id="download" disabled>Download project</button>
+    </nav>
+  </header>
+  <main>
+    <section aria-label="Preview" id="preview">
+      <div class="viewport">
+        <img id="beauty" alt="Rendered frame" hidden>
+        <div id="working">Loading examples…</div>
+      </div>
+      <div class="transport">
+        <div class="row">
+          <label for="frame">Frame <output id="frame-label"></output></label>
+          <output id="duration"></output>
+        </div>
+        <input id="frame" form="controls" name="frame" type="range" min="0" max="1" value="0" disabled>
+        <dl>
+          <div><dt>First support</dt><dd><button type="button" id="contact" title="Render first support" disabled>–</button></dd></div>
+          <div><dt>Lowest point</dt><dd><button type="button" id="bottom" title="Render lowest point" disabled>–</button></dd></div>
+          <div><dt>Max. drop</dt><dd id="descent">–</dd></div>
+          <div><dt>Recovery</dt><dd id="recovery">–</dd></div>
+        </dl>
+      </div>
+    </section>
+    <form id="controls">
+      <div class="settings">
+        <div class="row"><h2>Product</h2><button class="btn btn--ghost" id="reset" type="button" disabled>Reset</button></div>
+        <fieldset disabled>
+          <label>Example <select name="product"></select></label>
+          <label>Finish <select name="surface"></select></label>
+          <label>Mass (kg) <input name="mass" type="number" min="0.02" max="2" step="0.001" required></label>
+          <label>Liquid <select name="liquid"></select></label>
+          <label>Fill fraction <input type="number" name="fill" min="0" max="1" required step="0.01"></label>
+          <label>Artwork <input type="file" id="artwork" accept=".png,image/png" aria-describedby="label-help"></label>
+          <p id="label-help">Optional PNG, up to 8 MiB. Replaces the print.</p>
+          <details>
+            <summary>Finish and print</summary>
+            <label>Roughness <input type="number" name="roughness"></label>
+            <label>Grooves <input type="number" name="grooves"></label>
+            <label>Viscosity <input type="number" name="viscosity"></label>
+            <label>Print <select name="print"></select></label>
+            <label>Foil <select name="foil"></select></label>
+            <label>Relief <input type="number" name="emboss"></label>
+            <label>Varnish <input type="number" name="varnish"></label>
+            <p>Negative relief engraves the ink. Foil and varnish follow the dark areas of the artwork.</p>
+          </details>
+        </fieldset>
+        <h2>Suspension</h2>
+        <fieldset disabled>
+          <label>Fabric <select name="fabric"></select></label>
+          <label>Motion <select name="interaction"></select></label>
+          <label>Sling angle (°) <input type="number" name="angle"></label>
+          <label>Wind <select name="wind"></select></label>
+          <label>Mesh <select name="quality"></select></label>
+          <details>
+            <summary>Supports and contact</summary>
+            <label>Support <select name="suspension"></select></label>
+            <label>Stiffness <input type="number" name="stiffness"></label>
+            <label>Damping <input type="number" name="damping"></label>
+            <label>Friction <input type="number" name="friction"></label>
+            <label>Occlusion <select name="occlusion"></select></label>
+            <p>Rotate the sling to expose the print. Protect label makes foreground folds more transparent in the render only.</p>
+            <p>Mesh resolution changes the simulation, not just the preview. Use the same mesh to compare takes.</p>
+          </details>
+        </fieldset>
+        <h2>Direction</h2>
+        <fieldset disabled>
+          <label>Light <select name="lighting"></select></label>
+          <label>Light path <select name="movement"></select></label>
+          <label>Camera <select name="camera"></select></label>
+          <label>Intensity <input type="number" name="intensity"></label>
+          <label>Shutter <input type="number" name="shutter"></label>
+        </fieldset>
+        <p>Choose one shot or keep the example’s edit. The inspector compares three masses. Shutter blur is visible in the final multisample render.</p>
+      </div>
+      <div class="action">
+        <div role="status" id="status" aria-live="polite"></div>
+        <button id="render" type="submit" class="btn btn--primary" disabled>Render preview</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

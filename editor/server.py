@@ -41,6 +41,7 @@ STATIC_TYPES = {
     ".json": "application/json",
 }
 MAX_BODY = 48 << 20
+CAMPAIGN_SLOT = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -91,6 +92,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(403, "host not allowed")
         path = urlsplit(self.path).path
         try:
+            if path == "/api/campaign":
+                from campaign.workshop import catalog
+
+                return self._send(200, catalog())
             if path == "/api/state":
                 return self._send(200, self.bridge.state())
             if path == "/api/health":
@@ -193,6 +198,25 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return self._error(400, "expected JSON object")
         b = self.bridge
+        if path in ("/api/campaign/preview", "/api/campaign/inspect", "/api/campaign/download"):
+            from campaign.workshop import render
+
+            if not CAMPAIGN_SLOT.acquire(blocking=False):
+                return self._error(409, "Another campaign preview is running")
+            try:
+                action = path.rsplit("/", 1)[1]
+                result = render(body, action, width=960)
+                if action == "preview":
+                    return self._send(200, result)
+                name = "inspector.html" if action == "inspect" else "campaign.zip"
+                mime = "text/html; charset=utf-8" if action == "inspect" else "application/zip"
+                return self._send(200, result, mime, {"Content-Disposition": f'attachment; filename="{name}"'})
+            except ValueError as exc:
+                return self._error(400, str(exc))
+            except (OSError, OverflowError, RecursionError):
+                return self._error(500, "Campaign preview failed")
+            finally:
+                CAMPAIGN_SLOT.release()
         if path == "/api/export":
             try:
                 payload = b.download(body)

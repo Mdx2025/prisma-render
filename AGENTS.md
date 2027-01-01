@@ -16,6 +16,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 
 ## Commands
 
+- Product campaigns: see [recipes and limits](docs/campaign.md). `make check-campaign` covers the public C++ helpers, `./prisma campaign`, motion reports, the inspector, editor and opt-in MCP. Keep product art in `examples/campaign/`.
 - Native authoring: `make check-create` verifies `./prisma create`, `fit`, `review`, `challenge`, `mcp` and cloth GLB baking. For timing, see [the protocol](benchmarks/create/README.md).
 - For interactive review links, use `make preview` after installing example dependencies. Serve only `build/preview/`. Reuse `viewer/camera.mjs` for smooth interaction; do not replace the viewer with stills.
 - Run `make check` for the core. Use the README for Berry POP dependencies and `make demo`.

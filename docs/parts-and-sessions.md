@@ -60,6 +60,11 @@ corresponding recipes. Compare them at the same angle. Turning the camera
 does not imply a second photograph was available. To animate, pass
 `--frames 48 --fps 24` to `product`, or use the saved camera track.
 
+To put that fitted bottle on a simulated sling, build `make build/campaign`
+and run `./prisma campaign out/bottle/scene.json --from-bottle --out out/landing --simulate`.
+Edit `out/landing/campaign.json` to add a separate label or set the load.
+See [what transfers](campaign.md#bring-a-fitted-studio-bottle).
+
 - `bottle_shell` includes an inner wall. `bottle_fill` follows its profile,
   including the base clearance. `bottle_cap` is a separate cylinder.
 - Inspect the **observed** row boundaries and colours as well as the

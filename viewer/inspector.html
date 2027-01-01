@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion inspector · Prisma Studio</title>
+<style>
+__THEME__
+:root { --control-height:38px }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 var(--sans);
+  min-height:620px; height:100dvh; display:grid; grid-template-rows:auto minmax(300px,1fr) auto }
+header, footer { padding:12px 20px; background:var(--panel) }
+header, nav, .row, .tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+header { justify-content:space-between; border-bottom:1px solid var(--line-2) }
+h1 { margin:0; font-size:16px; font-weight:600 }
+h1 span { color:var(--accent-hi); margin-right:12px }
+button, select { font:inherit; font-size:13px; color:inherit; cursor:pointer; min-height:var(--control-height);
+  border:1px solid var(--edge); background:var(--panel-2); border-radius:var(--radius); padding:8px 12px }
+button:hover, select:hover { border-color:var(--text) }
+button[aria-pressed=true] { color:var(--accent-hi); border-color:var(--accent); background:#30251a }
+button:disabled { color:var(--muted); opacity:.65; cursor:default }
+:focus-visible { outline:2px solid var(--sel); outline-offset:2px }
+#play { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); min-width:76px; font-weight:650 }
+main { min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 244px }
+section { position:relative; min-height:0; overflow:hidden; background:radial-gradient(ellipse at 48% 50%,#35291f,#13161b 72%) }
+#view { width:100%; height:100%; display:block; cursor:grab; touch-action:none; outline-offset:-3px }
+#view:active { cursor:grabbing }
+#phase, #hint, #legend { position:absolute; background:#0b0d10cf; padding:4px 8px; border-radius:4px; pointer-events:none }
+#phase { top:10px; left:12px; color:var(--accent-hi) }
+#hint { bottom:8px; left:12px; font-size:12px; color:var(--muted) }
+#legend { right:12px; top:10px; font-size:12px }
+#legend i { display:inline-block; width:68px; height:7px; margin:0 8px; background:linear-gradient(90deg,#2370ce,#ffd147,#ff3e21) }
+aside { padding:16px; background:var(--panel); border-left:1px solid var(--line-2); overflow:auto }
+h2 { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin:0 0 12px }
+dl { margin:0; display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center }
+dt { color:var(--muted); font-size:13px } dd, output { margin:0; font:13px var(--mono) }
+#plot { width:100%; height:84px; display:block; margin:16px 0 12px; border-block:1px solid var(--line-2) }
+#issues { color:var(--warn); font-size:13px; margin-top:16px }
+footer { border-top:1px solid var(--line-2); display:grid; gap:12px }
+input { flex:1; min-width:40px; margin:0; accent-color:var(--accent); height:var(--control-height); cursor:pointer }
+#clock { min-width:84px; text-align:center }
+nav label, .muted { color:var(--muted); font-size:13px }
+#event { margin-left:auto }
+#error { margin:48px 12px; position:absolute; top:0; color:var(--err) }
+@media(max-width:760px){
+  body { min-height:730px; grid-template-rows:auto minmax(400px,1fr) auto }
+  main { grid-template-columns:1fr; grid-template-rows:minmax(290px,1fr) auto }
+  header,footer,aside { padding:12px }
+  aside { border-left:0; border-top:1px solid var(--line-2) }
+  aside h2,#plot,#hint,.muted { display:none }
+  dl { grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px }
+  dt { grid-row:1 }
+  dt:nth-of-type(n+4){ grid-row:3; margin-top:4px }
+  dd { grid-row:2 }
+  dd:nth-of-type(n+4){ grid-row:4 }
+  #event { flex:1 0 40% }
+  #peak { flex:1 0 40% }
+  #display { flex:1 }
+  nav button:not(#event,#peak) { flex:1 }
+  #issues { margin:4px 0 0 }
+  nav, .row, .tools { gap:8px }
+  button,select { padding:8px; min-height:var(--control-height) }
+  #event { margin-left:0 }
+  .tools { width:100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(68px,1fr)) }
+  .tools button { flex:1 }
+  #play { min-width:58px }
+  #clock { min-width:62px }
+}
+@media(max-width:400px){
+  nav label { position:absolute; clip-path:inset(50%) }
+  button, select, dd, dt { font-size:12px }
+  dl { gap:4px }
+  #legend i { width:40px }
+}
+@media(max-width:355px){
+  .tools button { padding-inline:4px }
+  #legend { top:44px }
+}
+</style>
+<header>
+  <h1><span>Prisma</span>Motion inspector</h1>
+  <div class="tools" role="group" aria-label="Layers and view">
+    <button id="cloth" aria-pressed="true">Cloth</button>
+    <button id="product" aria-pressed="true">Product</button>
+    <button id="cap" aria-pressed="true" hidden>Cap</button>
+    <button id="particles" aria-pressed="false" hidden>Liquid</button>
+    <button id="grid" aria-pressed="false">Grid</button>
+    <button id="side" aria-pressed="false">Side</button>
+    <button id="reset">Reset</button>
+  </div>
+</header>
+<main>
+  <section aria-label="3D view">
+    <canvas id="view" tabindex="0" aria-label="Technical mesh. Drag or use arrows to rotate, scroll to zoom."></canvas>
+    <div id="phase">Loading meshes…</div><div id="hint">Drag to orbit · Scroll to zoom · Shift to pan</div>
+    <div id="legend" hidden>0% <i></i> 10%+</div>
+    <div id="error" role="alert"></div>
+  </section>
+  <aside>
+    <h2>Simulation</h2>
+    <dl>
+      <dt>Mass</dt><dd id="mass"></dd><dt>Drop</dt><dd id="drop"></dd>
+      <dt>Mean strain</dt><dd id="strain"></dd><dt>Contacts</dt><dd id="nodes"></dd>
+      <dt>Intrusion</dt><dd id="intrusion"></dd><dt>Reaction</dt><dd id="force"></dd>
+    </dl>
+    <svg id="plot" role="img" aria-label="Vertical drop over time" viewBox="0 0 200 80">
+      <path id="curve" fill="none" stroke="#f2a33a" stroke-width="2"/>
+      <line id="cursor" x1="0" x2="0" y1="0" y2="80" stroke="#e8ebf0"/>
+    </svg>
+    <div class="muted" id="note">Technical mesh · Not final shading</div>
+    <div id="issues"></div>
+  </aside>
+</main>
+<footer>
+  <nav aria-label="Compare takes">
+    <label>Mass</label>
+    <button id="light" aria-pressed="false">0.5×</button>
+    <button id="normal" aria-pressed="true">1×</button>
+    <button id="heavy" aria-pressed="false">1.5×</button>
+    <select id="display" aria-label="Analysis mode">
+      <option>Surface</option><option>Strain</option><option>Contact</option>
+    </select>
+    <button id="event">Contact</button><button id="peak">Lowest point</button>
+  </nav>
+  <div class="row">
+    <button id="play">Play</button>
+    <input type="range" aria-label="Film frame" step="1" value="0" min="0" max="1">
+    <output id="clock"></output>
+    <select id="rate" aria-label="Playback speed"><option>0.25×</option><option selected>0.5×</option><option>1×</option></select>
+  </div>
+</footer>
+__BINARY__
+<script type="module">
+__CAMERA__
+const model = __MODEL__;
+__SCRIPT__
+</script>
+</html>

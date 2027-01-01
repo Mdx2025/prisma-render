@@ -16,7 +16,7 @@ from vision import Reference, coverage, fit, frame, review
 VERSION = "2025-06-18"
 
 
-def definitions(sessions=False):
+def definitions(sessions=False, campaigns=False):
     subject = dict(type="string", enum=list(studies()))
 
     def tool(name, description, properties, required=()):
@@ -85,6 +85,14 @@ def definitions(sessions=False):
         ),
     ]
 
+    if campaigns:
+        from campaign.workshop import PROPERTIES
+        tools.append(tool(
+            "prisma_campaign",
+            "Preview a bundled product film on CPU. Returns recipe, frame, physical measurements "
+            "and PNG. No caller paths. Default camera keeps the original edit.",
+            PROPERTIES, ["product"],
+        ))
     if sessions:
         tools.append(tool(
             "prisma_session",
@@ -118,6 +126,11 @@ def text(value):
 def call(session, params, documents=None):
     name = params.get("name")
     args = params.get("arguments", {})
+    if name == "prisma_campaign":
+        from campaign.workshop import render
+        preview = render(args)
+        image = preview.pop("png")
+        return [text(preview), dict(type="image", mimeType="image/png", data=image)]
     if name == "prisma_session" and documents is not None:
         result = documents.request(session, args)
         return result if isinstance(result, list) else [text(result)]
@@ -227,12 +240,12 @@ def call(session, params, documents=None):
     return [text(info), dict(type="image", mimeType="image/png", data=image)]
 
 
-def serve(binary, session_type, sessions=False):
+def serve(binary, session_type, sessions=False, campaigns=False):
     def reply(ident, **value):
         print(json.dumps(dict(jsonrpc="2.0", id=ident, **value), allow_nan=False), flush=True)
 
     documents = Documents() if sessions else None
-    tools = {d["name"]: d for d in definitions(sessions)}
+    tools = {d["name"]: d for d in definitions(sessions, campaigns)}
     with subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
         session = session_type(worker)
         source = sys.stdin.buffer

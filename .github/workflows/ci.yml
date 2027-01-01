@@ -18,7 +18,7 @@ jobs:
       - name: Studio, sessions, animation, fluid and portrait
         run: make -j2 ARCH= check-engine check-advance check-next check-pour check-plume check-face
       - name: Editor, imported scenes and portable assets
-        run: make -j2 ARCH= check-editor check-scenes check-portable
+        run: make -j2 ARCH= check-editor check-scenes check-portable check-campaign
       - name: Photo, geometry, edit, undo and GLB round trip
         run: |
           python3 benchmarks/next/bottles.py build/bottle-proof --require-synthetic

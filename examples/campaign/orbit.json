@@ -1,0 +1,12 @@
+{
+  "product": {"type": "jar", "material": "ceramic", "color": "#175286",
+              "height": 108, "radius": 53, "mass": 0.26, "axis": [0.04, 1, -0.12],
+              "finish": {"roughness": 0.34},
+              "label": {"file": "orbit.svg", "width": 90, "height": 37.5,
+                        "center": 44, "foil": "silver", "emboss": 0.35, "direct": true}},
+  "fabric": {"material": "satin", "interaction": "free", "quality": 1, "angle": -90, "slack": 22,
+             "wind": {"amplitude": 28, "frequency": 1.5, "radius": 180, "center": [0, 70, 0]}},
+  "lighting": {"preset": "technology", "movement": "sweep", "start": -68, "end": 45},
+  "cinematic": {"shots": [{"type": "orbital", "span": 1.8, "azimuth": 0, "target_x": 0, "travel": 0.78}]},
+  "animation": {"duration": 3, "fps": 30}
+}

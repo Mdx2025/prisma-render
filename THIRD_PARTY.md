@@ -9,6 +9,7 @@ under their own terms.
 | File | Author | License |
 | :--- | :--- | :--- |
 | [`benchmarks/espresso/photo/studio.hdr`](benchmarks/espresso/photo/studio.hdr), unmodified [Brown Photostudio 02](https://polyhaven.com/a/brown_photostudio_02) | Sergej Majboroda, Poly Haven | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Letter outlines in [`examples/campaign/amber.svg`](examples/campaign/amber.svg), from [Liberation Sans Bold and Liberation Serif Regular](https://github.com/liberationfonts/liberation-fonts) | Google Corporation (2010), Red Hat, Inc. (2012) | [SIL OFL 1.1](examples/campaign/OFL.txt) |
 
 The test models in [`tests/fixtures/gltf/`](tests/fixtures/gltf/SOURCES.md) are
 unmodified copies from the
@@ -66,6 +67,10 @@ SOFTWARE.
 ```
 
 ## Optional tools, not included
+
+For SVG label artwork, the campaign CLI uses the system [librsvg](https://gnome.pages.gitlab.gnome.org/librsvg/)
+and [Cairo](https://www.cairographics.org/) libraries to rasterize the source
+at the chosen label resolution. Neither is bundled or required for PNG inputs.
 
 Some examples and tests install packages such as Three.js, esbuild, `webgpu`,
 Manifold and NumPy, or load a copy of Open Image Denoise or Embree that you

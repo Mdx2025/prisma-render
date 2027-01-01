@@ -312,3 +312,14 @@ check-face: build/sol build/test-eyelids
 
 build/face-track: benchmarks/next/face.cpp $(SOL) $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/campaign: studio/campaign/main.cpp $(wildcard studio/campaign/*.hpp) $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/test-campaign: tests/campaign.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-campaign
+check-campaign: build/test-campaign build/campaign build/studio
+	./build/test-campaign
+	python3 tests/check_campaign.py

@@ -16,7 +16,7 @@ jobs:
       - name: Python and JavaScript syntax, device routing
         run: |
           python3 -m compileall -q studio editor tests benchmarks/next
-          for file in examples/compute/*.mjs; do node --check "$file"; done
+          for file in examples/compute/*.mjs viewer/inspector.mjs; do node --check "$file"; done
           for file in editor/app.js editor/src/*.js; do node --input-type=module --check < "$file"; done
           node --check tests/bottle-editor.cjs
           python3 tests/check_ballots.py

@@ -277,7 +277,6 @@ public:
     check(halfWidth > 0 && halfWidth <= 100000 && p.size() == velocity.size(),
           "invalid liquid tank");
     check(heat.empty() || heat.size() == p.size(), "thermal particle count changed");
-    auto old = p;
     auto confine = [&](V x) {
       for (auto b : obstacles)
         x = outside(x, {b.center, b.radius + .5f * spacing});
@@ -286,8 +285,22 @@ public:
       x.z = std::clamp(x.z, -halfWidth, halfWidth);
       return x;
     };
+    advanceIn(dt, [=](V, V) { return acceleration; }, confine, viscosity, floor);
+  }
+
+  // The container can be animated: constrain each predicted position AND each
+  // density projection, before reconstructing velocity. Forces may depend on
+  // both position and velocity (e.g. the rotating frame of a vessel).
+  template <class Force, class Boundary>
+  void advanceIn(float dt, Force force, Boundary confine, float viscosity = 0, float floor = 0,
+                 float repulsion = .005f) {
+    check(dt > 0 && dt <= 1 && viscosity >= 0 && viscosity <= 1 && repulsion >= 0 &&
+              repulsion <= .01f &&
+              p.size() == velocity.size() && (heat.empty() || heat.size() == p.size()),
+          "invalid bounded liquid state");
+    auto old = p;
     for (size_t i = 0; i < p.size(); i++) {
-      V travel = (velocity[i] + acceleration * dt) * dt;
+      V travel = (velocity[i] + force(p[i], velocity[i]) * dt) * dt;
       p[i] = confine(p[i] + (heat.empty() ? travel : travel * sq(fraction(i))));
     }
     std::vector<float> lambda(p.size());
@@ -335,7 +348,7 @@ public:
         V dp;
         for (int j : nearby[i]) {
           V d = (p[i] - p[j]) / h;
-          dp += grad(d) * (lambda[i] + lambda[j] - .005f * sq(kernel(d)));
+          dp += grad(d) * (lambda[i] + lambda[j] - repulsion * sq(kernel(d)));
         }
         delta[i] = dp * (h / max(1.f, 5 * length(dp)));
       }
@@ -368,6 +381,12 @@ public:
   }
   // Finite feeds use the same solver, not a second lattice that disappears
   // into the tank. Counts/velocities remain paired on every emission.
+  void seed(V point, V speed = {}) {
+    check(heat.empty() && p.size() < 48 * 48 * 48 && dot(point, point) <= 3.e10f &&
+              dot(speed, speed) <= 3.e10f, "invalid liquid sample");
+    p.push_back(point);
+    velocity.push_back(speed);
+  }
   static Liquid empty(float pitch) { return Liquid(pitch); }
   void layer(int n, V center, V speed, int parity = -1) {
     check(n >= 2 && n <= 48 && parity >= -1 && parity < 2 && heat.empty() &&

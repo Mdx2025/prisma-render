@@ -271,6 +271,14 @@ With `./prisma mcp --sessions` the sixth tool, `prisma_session`, also
 accepts those image dimensions on explicit previews and renders.
 See [open, edit, inspect and undo](parts-and-sessions.md#versioned-local-sessions).
 
+For [product films](campaign.md) build `make build/studio build/campaign`
+and launch `./prisma mcp --campaign`. This adds `prisma_campaign` without
+changing the default tools. For example, `{"product":"wave","mass":0.42,"frame":28}`
+returns a CPU preview, editable campaign JSON, pose, contact and motion
+measurements. It accepts template names and optional base64 PNG art, not
+arbitrary file paths. Keep any supplied artwork alongside the recipe.
+The flag can be combined with `--sessions`.
+
 Both image tools and Python `Scene.render` accept `device`: `cpu` (default),
 `gpu` (hardware required), or `auto` (CPU fallback allowed). The MCP text
 result includes `render.requested_device`, `render.device` and, when relevant,

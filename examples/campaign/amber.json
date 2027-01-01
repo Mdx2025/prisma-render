@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "product": {
+    "type": "bottle", "height": 164.4, "mass": 0.35, "material": "fluted_glass",
+    "profile": [[0,43.2],[0.4,49],[1.6,52],[4.6,53.2],[14.8,53.4],[120,47.2],
+                [125.4,45.8],[130,40.4],[132.2,30],[133.6,22.4],[136.4,22],
+                [137,24.2],[161.6,24.2],[164.4,22]],
+    "label": {"file": "amber.svg", "width": 76.8, "height": 36, "center": 37.2}
+  },
+  "fabric": {"material": "silk", "suspension": "elastic", "interaction": "two_way",
+             "wind": "gentle", "quality": 2, "friction": 0.065,
+             "rail_mass": 0.15, "stiffness": 5, "damping": 2.84},
+  "liquid": {"fill": 0.72, "motion": "cinematic", "viscosity": 0.15},
+  "lighting": {"preset": "luxury_perfume", "movement": "orbital"},
+  "cinematic": {"protect_label": true, "shots": [
+    {"type": "macro_glass", "frames": 118},
+    {"type": "macro_label", "frames": 146},
+    {"type": "low_angle_impact", "frames": 180}
+  ]},
+  "animation": {"duration": 7.4, "fps": 60}
+}

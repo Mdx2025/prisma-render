@@ -839,6 +839,8 @@ def main():
     import author
 
     jobs.add_parser("devices", help="check the optional WebGPU adapter without rendering")
+    from campaign import commands
+    commands(jobs)
     author.commands(jobs)
     for name in (
         "validate",
@@ -941,6 +943,10 @@ def main():
             for key in ("width", "spp", "workers", "depth"):
                 p.add_argument("--" + key, type=int)
     args = parser.parse_args()
+    if args.job == "campaign":
+        from campaign import execute
+        output(ok=True, **execute(args, ROOT / "build/campaign"))
+        return
     binary = ROOT / "build/studio"
     if args.job == "devices":
         adapter = device.probe_adapter()

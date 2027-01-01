@@ -15,6 +15,15 @@ python3 editor/server.py --port 8765      # or --port 0 for a free port
 # LISTENING http://127.0.0.1:8765
 ```
 
+For **Product campaigns**, also run `make build/campaign` and select the
+link next to **Fit bottle from photo**. It opens a separate local tab; your
+current scene and its undo history are not replaced. Pick Ámbar, Orbit or
+Wave. Change a setting, render a frame, then click the first support or
+lowest point number to see that instant. **Download project** saves a ZIP
+with the editable recipe and artwork. **Save 3D inspector** runs three
+loads and downloads an offline technical viewer. See
+[campaign controls and requirements](campaign.md) for the film export.
+
 - The server binds `127.0.0.1` only. `--host` accepts `127.0.0.1` or
   `localhost`; anything else (for example `0.0.0.0`) exits with status 2 before
   binding. Requests with a foreign `Host` header get 403.

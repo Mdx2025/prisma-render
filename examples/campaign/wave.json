@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "product": {
+    "type": "cylinder", "material": "glass", "height": 136, "radius": 48,
+    "color": "#96eced", "mass": 0.31, "cap": 0.91, "axis": [0, 1, 0],
+    "velocity": [14, -15, 1], "omega": [0, 12, -10],
+    "finish": {"absorption": "#805832", "roughness": 0.12, "wall": 3.8}
+  },
+  "fabric": {"material": "organza", "interaction": "free", "wind": "still", "quality": 1},
+  "liquid": {"motion": "physical", "fill": 0.51, "viscosity": 0.24, "resolution": 9,
+             "height": 119, "radius": 42},
+  "lighting": {"preset": "dark_premium", "movement": "backlight"},
+  "cinematic": {"shots": [{"type": "dolly_in", "travel": 0.54, "target_x": 0, "azimuth": 15}]},
+  "animation": {"duration": 2.5, "fps": 24}
+}

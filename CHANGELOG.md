@@ -6,6 +6,14 @@
   for explicit Photoreal renders in JSONL and MCP sessions. Retry once only
   after a confirmed device loss before submission. Add [optional AVX2
   denoising and mixed GCC training](docs/setup.md#optional-studio-builds).
+- Add [Product campaigns](docs/campaign.md), an opt-in CPU renderer for
+  product films. Couple one rigid load to an elastic sling, animate a
+  meniscus or confined particles, and combine glass, textile, foil and
+  printed finishes with timed cameras and light paths. Include three
+  editable examples, an offline WebGL inspector with independent mass
+  simulations, motion and image diagnostics, replay comparison, local
+  editor controls and an opt-in `prisma_campaign` MCP tool. Adapt
+  a fitted Studio bottle to an editable film with `--from-bottle`.
 - Add opt-in [product parts](docs/parts-and-sessions.md): fit a hollow
   bottle, liquid and cap from one studio view, edit the height without
   moving the seat, or supply a measured depth or side view for a carton.

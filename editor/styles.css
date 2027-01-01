@@ -376,8 +376,9 @@ input[type="range"]:focus-visible { outline: 2px solid var(--sel); outline-offse
 .toast.is-info { background: #13202c; border-color: #26415a; color: #d6ebff; }
 
 /* Front-photo fit and reversible bottle adjustments */
-#fit-btn { margin: 4px 12px; justify-content: center; }
-#fit-btn svg { color: var(--accent-hi); }
+#campaign-link { text-decoration: none; }
+#campaign-link, #fit-btn { margin: 4px 12px; justify-content: center; }
+#campaign-link svg, #fit-btn svg { color: var(--accent-hi); }
 #fit-dialog {
   width: min(420px, 94vw); max-height: 94dvh; overflow: auto; padding: 20px;
   border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel); color: var(--text);

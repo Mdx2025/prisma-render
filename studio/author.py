@@ -26,6 +26,7 @@ def commands(jobs):
         if name == "mcp":
             p.add_argument("--reuse-gpu", action="store_true",
                            help="keep one WebGPU process for explicit Photoreal GPU requests")
+            p.add_argument("--campaign", action="store_true", help="enable CPU product film previews")
             p.add_argument("--sessions", action="store_true", help="enable versioned local documents")
             continue
         p.add_argument(
@@ -97,7 +98,7 @@ def run(args, binary, session_type):
     if args.job == "mcp":
         from agent_stdio import serve
 
-        return serve(binary, session_type, args.sessions)
+        return serve(binary, session_type, args.sessions, args.campaign)
     if args.job == "product":
         from product import assemble
 
